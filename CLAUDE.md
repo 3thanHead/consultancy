@@ -21,7 +21,7 @@ Work is tracked on the "Automated Consultancy" GitHub project board (project 9).
 
 ## Pull requests
 
-PRs go into `develop`, and the owner reviews and merges them. After opening a PR, run the `github-review` skill: post the bug-finding review as inline comments, fix the important findings, reply to every thread, then leave the PR for the owner.
+PRs go into `develop`, and the owner reviews and merges them. Tag every commit with `Refs #N` for its tickets, and list them in the PR description with `Closes #N` or `Refs #N`, so issues link to the PR. After opening a PR, run the `github-review` skill: post the bug-finding review as inline comments, fix the important findings, reply to every thread, then leave the PR for the owner.
 
 ## Commands
 
