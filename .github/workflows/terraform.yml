@@ -10,10 +10,13 @@ on:
     paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
   workflow_dispatch:
 
-# One run at a time against the shared state; never cancel an apply halfway.
+# Applies get their own group, so a plan can never replace a pending apply
+# (a group keeps only one pending run). Applies are never cancelled; stale
+# plans for the same ref are. Plans run with -lock=false and don't block
+# applies.
 concurrency:
-  group: terraform
-  cancel-in-progress: false
+  group: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && 'terraform-apply' || format('terraform-plan-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/develop' }}
 
 permissions:
   contents: read
@@ -56,7 +59,7 @@ jobs:
             if [[ $mode == apply ]]; then
               terraform -chdir="$dir" apply -auto-approve -lock-timeout=5m -no-color | tee "$RUNNER_TEMP/out.txt"
             else
-              terraform -chdir="$dir" plan -lock-timeout=5m -no-color | tee "$RUNNER_TEMP/out.txt"
+              terraform -chdir="$dir" plan -lock=false -no-color | tee "$RUNNER_TEMP/out.txt"
             fi
             {
               echo "### $mode: \`$root\`"
