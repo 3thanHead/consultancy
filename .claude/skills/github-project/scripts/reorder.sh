@@ -27,8 +27,8 @@ done
 seq=()
 for n in "${order[@]}"; do
   seq+=("$n")
-  mapfile -t subs < <(gh api "repos/$REPO/issues/$n/sub_issues" --paginate --jq '.[].number')
-  seq+=("${subs[@]}")
+  subs=$(gh api "repos/$REPO/issues/$n/sub_issues" --paginate --jq '.[].number') # exits on a bad number
+  [[ -n $subs ]] && mapfile -t sub_list <<<"$subs" && seq+=("${sub_list[@]}")
 done
 
 if [[ $dry == 1 ]]; then
@@ -38,7 +38,7 @@ fi
 
 project_id=$(gh project view "$PROJECT" --owner "$OWNER" --format json --jq .id)
 items=$(gh project item-list "$PROJECT" --owner "$OWNER" --limit 1000 --format json \
-  --jq '[.items[] | select(.content.number) | {(.content.number | tostring): .id}] | add // {}')
+  --jq "[.items[] | select(.content.repository == \"$REPO\" and .content.number) | {(.content.number | tostring): .id}] | add // {}")
 item_id() { jq -r --arg n "$1" '.[$n] // empty' <<<"$items"; }
 
 prev=""

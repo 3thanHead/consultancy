@@ -58,17 +58,34 @@ for a in "$@"; do
 done
 [[ -f $plan ]] || usage
 
+# A numeric parent is an existing issue: it keeps its own title and epic, and a new
+# body needs both summary and e2e. A new parent needs title, epic, summary and e2e.
 jq -e --argjson qa "$QA" '
   type == "array" and all(.[];
     (.subs | type == "array")
-    and ((.parent | type) == "number" or (.title and .epic and .summary and .e2e))
+    and (if (.parent | type) == "number"
+         then (has("title") | not) and (has("epic") | not) and ((has("summary") | not) or (.summary and .e2e))
+         else .title and .epic and .summary and .e2e end)
     and ((.kind // "app") as $k | $qa | has($k))
     and all(.subs[]; .title and .summary and (.ac | type == "array") and ((.kind // "app") as $k | $qa | has($k))))
 ' "$plan" >/dev/null || { echo "invalid plan: see the format in SKILL.md" >&2; exit 1; }
 
-existing=$(gh issue list --repo "$REPO" --state all --limit 1000 --json number,title \
+# Only open issues are reused; a title matching a closed issue gets a new issue.
+existing=$(gh issue list --repo "$REPO" --state open --limit 1000 --json number,title \
   --jq 'map({(.title): .number}) | add // {}')
 existing_number() { jq -r --arg t "$1" '.[$t] // empty' <<<"$existing"; }
+
+# epic_of NUMBER -> the issue's epic label; fails if it has none.
+epic_of() {
+  local epic
+  epic=$(gh issue view "$1" --repo "$REPO" --json labels \
+    --jq '[.labels[].name | select(startswith("epic:"))][0] // empty')
+  [[ -n $epic ]] || { echo "#$1 has no epic: label; add one first" >&2; return 1; }
+  echo "$epic"
+}
+for n in $(jq -r '.[] | select((.parent | type) == "number") | .parent' "$plan"); do
+  epic_of "$n" >/dev/null
+done
 
 dupes=$(jq -r '[.[] | (.title // empty), .subs[].title] | group_by(.) | map(select(length > 1)[0]) | .[]' "$plan")
 if [[ -n $dupes ]]; then
@@ -89,22 +106,27 @@ status=$(gh project field-list "$PROJECT" --owner "$OWNER" --format json --jq '.
 status_field=$(jq -r .id <<<"$status")
 status_option=$(jq -r --arg s "$NEW_STATUS" '.options[] | select(.name == $s) | .id' <<<"$status")
 
-add_to_board() {
-  local number=$1 item err
+# to_board NUMBER [if-unset]: put the issue on the board and set its status to
+# $NEW_STATUS. With if-unset, an issue that already has a status keeps it, so
+# reused issues (including ones left behind by a failed run) are fixed up
+# without resetting work in progress.
+to_board() {
+  local number=$1 err found item current
   err=$(mktemp)
-  if ! item=$(gh project item-add "$PROJECT" --owner "$OWNER" --format json --jq .id \
-    --url "https://github.com/$REPO/issues/$number" 2>"$err"); then
-    if ! grep -q "already exists" "$err"; then
-      cat "$err" >&2
-      rm -f "$err"
-      return 1
-    fi
-    # The board auto-adds new repo issues; look the item up instead.
-    item=$(gh api graphql -F n="$number" -f owner="${REPO%/*}" -f name="${REPO#*/}" \
-      -f query='query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){projectItems(first:20){nodes{id project{id}}}}}}' \
-      --jq ".data.repository.issue.projectItems.nodes[] | select(.project.id == \"$project_id\") | .id")
+  # The board auto-adds new repo issues, so "already exists" is expected.
+  if ! gh project item-add "$PROJECT" --owner "$OWNER" --url "https://github.com/$REPO/issues/$number" \
+    >/dev/null 2>"$err" && ! grep -q "already exists" "$err"; then
+    cat "$err" >&2
+    rm -f "$err"
+    return 1
   fi
   rm -f "$err"
+  found=$(gh api graphql -F n="$number" -f owner="${REPO%/*}" -f name="${REPO#*/}" \
+    -f query='query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){projectItems(first:20){nodes{id project{id} status:fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}}}' \
+    --jq ".data.repository.issue.projectItems.nodes[] | select(.project.id == \"$project_id\") | \"\(.id) \(.status.optionId // \"-\")\"")
+  read -r item current <<<"$found"
+  [[ -n $item ]] || { echo "#$number: not found on the board after adding it" >&2; return 1; }
+  [[ ${2:-} == if-unset && $current != - ]] && return 0
   gh project item-edit --project-id "$project_id" --id "$item" \
     --field-id "$status_field" --single-select-option-id "$status_option" >/dev/null
 }
@@ -113,8 +135,9 @@ add_to_board() {
 create() {
   local out
   out=$(gh api "repos/$REPO/issues" -f title="$1" -f body="$2" -f "labels[]=$3" --jq '"\(.number) \(.id)"')
-  sleep 1 # stay under GitHub's content-creation rate limit
-  add_to_board "${out% *}"
+  echo "   created #${out% *}" >&2 # recorded even if the board step below fails
+  sleep 1                           # stay under GitHub's content-creation rate limit
+  to_board "${out% *}"
   echo "$out"
 }
 
@@ -130,15 +153,16 @@ for i in $(seq 0 $(($(jq length "$plan") - 1))); do
   if title=$(jq -er '.title' <<<"$p"); then # new parent
     epic=$(jq -r .epic <<<"$p")
     parent_no=$(existing_number "$title")
-    if [[ -z $parent_no ]]; then
-      read -r parent_no _ < <(create "$title" "$parent_body" "$epic")
+    if [[ -n $parent_no ]]; then
+      to_board "$parent_no" if-unset
+    else
+      out=$(create "$title" "$parent_body" "$epic")
+      parent_no=${out% *}
       echo "NEW parent #$parent_no $title"
     fi
   else # existing parent: fill in its body; keep its epic
     parent_no=$(jq -r .parent <<<"$p")
-    epic=$(jq -r '.epic // empty' <<<"$p")
-    [[ -n $epic ]] || epic=$(gh issue view "$parent_no" --repo "$REPO" --json labels \
-      --jq '[.labels[].name | select(startswith("epic:"))][0]')
+    epic=$(epic_of "$parent_no")
     if jq -e '.summary' <<<"$p" >/dev/null; then
       gh api -X PATCH "repos/$REPO/issues/$parent_no" -f body="$parent_body" --silent
     fi
@@ -153,11 +177,13 @@ for i in $(seq 0 $(($(jq length "$plan") - 1))); do
     number=$(existing_number "$title")
     if [[ -n $number ]]; then
       sub_id=$(gh api "repos/$REPO/issues/$number" --jq .id)
+      to_board "$number" if-unset
     else
       body=$(jq -r --argjson qa "$QA" --arg parent "$parent_no" --arg kind "$kind" "
         \"## Summary\n\n\(.summary)\n\nPart of #\(\$parent).\n\n## Acceptance criteria\n\n\(.ac | $checklist)\" +
         \"\n\n## QA\n\n\(\$qa[.kind // \$kind] | $checklist)\"" <<<"$sub")
-      read -r number sub_id < <(create "$title" "$body" "$epic")
+      out=$(create "$title" "$body" "$epic")
+      read -r number sub_id <<<"$out"
     fi
     gh api -X POST "repos/$REPO/issues/$parent_no/sub_issues" -F sub_issue_id="$sub_id" --silent
     echo "   └ #$number $title"

@@ -103,8 +103,9 @@ Then the platform epic: #201, #206, #213, #210, #217, #4, #17, #2, #21, #220, #2
       "epic": "epic: sales", "summary": "...", "e2e": "...", "subs": []}
    ]
    ```
-   - A numeric `parent` is an existing issue; its body is rewritten from `summary` and `e2e`. Leave out `summary` to only add sub-issues and keep its body.
+   - A numeric `parent` is an existing issue. It keeps its own title and epic label (don't set `title` or `epic`), and its sub-issues get that epic. Give `summary` and `e2e` to rewrite its body, or leave both out to only add sub-issues.
    - A new parent needs `title`, `epic`, `summary` and `e2e`.
+   - Titles that match an **open** issue are reused, and are put on the board in Backlog if they have no status yet. A title that only matches a closed issue gets a new issue.
    - `kind` (`app`, `infra`, `ci`, `docs` or `research`; default `app`) picks the QA checklist. A sub-issue's own `kind` overrides its parent's.
 3. **Dry run:**
    ```bash
