@@ -23,6 +23,8 @@ case $cmd in
     pr=${1:-} file=${2:-} dry=${3:-}
     num "$pr"
     [[ -f $file ]] || usage
+    # Anything other than exactly --dry-run (a typo, an extra argument) must not post.
+    [[ $# -le 3 && ( -z $dry || $dry == --dry-run ) ]] || usage
     jq -e 'type == "array" and length > 0 and all(.[];
       (.path | type == "string") and (.line | type == "number")
       and (.severity == "important" or .severity == "nit")
