@@ -18,12 +18,13 @@ The project runs on **Google Cloud's free tier**. Treat cost as a hard constrain
 
    The question must include the resource, why it is needed, the estimated monthly cost (with a link to the pricing page), and the free alternative you considered. "Not now" must be one of the options. A yes covers only that resource at that size. It does not carry over to later changes.
 
-3. **Never apply without approval.** `terraform plan` and `make tf-plan` are fine. `terraform apply`/`destroy`, `make tf-apply`, and any `gcloud` command that creates, deploys, updates or deletes resources always need the user's go-ahead. `.claude/settings.json` forces a permission prompt for these; don't work around it (for example by wrapping the command in a script).
-4. **Free limits change.** Before relying on a limit, check https://cloud.google.com/free/docs/free-cloud-features. If it differs from this file, tell the user and update this file.
-5. **Local first.** Every GCP dependency needs a local default: an env-selected implementation or emulator, with the GCP setting supplied only by Terraform. `make dev` must keep working with no GCP access. See "Local-first rule" in `CLAUDE.md`.
-6. **Minimal, no placeholders.** Add a resource only when something real uses it. No sample images, commented-out blocks, disabled `count = 0` stubs, or modules for a single use.
-7. **Keep the guardrails** unless the user approves removing them: the free-region validation and the Artifact Registry cleanup policies.
-8. **When Cloud Run is added** (once CI pushes real images): `min_instance_count = 0`, `cpu_idle = true`, `max_instance_count` of 1 or 2, a dedicated service account per service, and only the gateway public. The internal services grant `roles/run.invoker` to the gateway's service account, and the gateway runs with `UPSTREAM_AUTH=google`.
+3. **PR first; apply only after merge to `develop`.** Infrastructure changes go up as a PR with the plan and cost summary. Apply only from `develop` after the user merges it, and only with their go-ahead. Never apply from a feature branch, even with `-target`.
+4. **Never apply without approval.** `terraform plan` and `make tf-plan` are fine. `terraform apply`/`destroy`, `make tf-apply`, and any `gcloud` command that creates, deploys, updates or deletes resources always need the user's go-ahead. `.claude/settings.json` forces a permission prompt for these; don't work around it (for example by wrapping the command in a script).
+5. **Free limits change.** Before relying on a limit, check https://cloud.google.com/free/docs/free-cloud-features. If it differs from this file, tell the user and update this file.
+6. **Local first.** Every GCP dependency needs a local default: an env-selected implementation or emulator, with the GCP setting supplied only by Terraform. `make dev` must keep working with no GCP access. See "Local-first rule" in `CLAUDE.md`.
+7. **Minimal, no placeholders.** Add a resource only when something real uses it. No sample images, commented-out blocks, disabled `count = 0` stubs, or modules for a single use.
+8. **Keep the guardrails** unless the user approves removing them: the free-region validation and the Artifact Registry cleanup policies.
+9. **When Cloud Run is added** (once CI pushes real images): `min_instance_count = 0`, `cpu_idle = true`, `max_instance_count` of 1 or 2, a dedicated service account per service, and only the gateway public. The internal services grant `roles/run.invoker` to the gateway's service account, and the gateway runs with `UPSTREAM_AUTH=google`.
 
 ## Free-tier catalog (verify against the link above)
 
@@ -52,10 +53,12 @@ Cloud SQL, AlloyDB, Memorystore, GKE nodes, load balancers or API Gateway, Cloud
 - `infra/terraform/projects/`: what spans environments: one GCP project per environment and the billing budget. Run it with `make tf-plan TF_DIR=infra/terraform/projects`.
   - Projects: dev is `auto-consultant-515504`, prod is `auto-consultant-prod` (planned, not yet applied). Staging is added when #43 is picked up.
   - Budget: $1/month on the whole billing account, alerting billing admins at 50%, 90% and 100% of gross spend (credits excluded). It's live. Don't raise it without the user's approval.
+  - Terraform service account `terraform@auto-consultant-515504.iam.gserviceaccount.com` (`service_account.tf`): no keys. Members in the `impersonators` tfvar can impersonate it with their own gcloud login.
+- **Credentials:** every root impersonates the Terraform service account. Never use a service account key. The one exception is the first apply of `projects/`, which creates the account with `-var impersonate=false` (your own login).
 - `infra/terraform/environments/dev/`: root module for the dev project. Today it holds only the provider, project/region variables and the Artifact Registry repo (`registry.tf`).
 - Enable each API with `google_project_service` next to the resource that needs it, with `disable_on_destroy = false`.
 - State is local for now (#42 moves it to GCS). Don't delete a local `terraform.tfstate`. Move it to a GCS bucket (free up to 5 GB in a free-tier region) when there is something worth sharing; ask first.
-- Variables go in `terraform.tfvars` (gitignored); copy `terraform.tfvars.example`.
+- Variables that differ per person (org, billing account, impersonators) go in `terraform.tfvars` (gitignored); copy `terraform.tfvars.example`. Fixed per-environment values such as the dev project ID are variable defaults, so no tfvars is needed there.
 - Only the gateway is public (`public = true`). Internal services grant `roles/run.invoker` to the gateway's service account only.
 - Pin provider versions (`~> 7.0`) and commit `.terraform.lock.hcl`.
 - After changes, run `make tf-fmt tf-validate`, then `make tf-plan` and summarize what will be created and what it costs (expected: $0) for the user before any apply.

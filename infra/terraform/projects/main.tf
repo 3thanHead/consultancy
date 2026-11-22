@@ -7,8 +7,6 @@ locals {
   }
 }
 
-provider "google" {}
-
 # The dev project was created in the console before Terraform managed it.
 import {
   to = google_project.env["dev"]
