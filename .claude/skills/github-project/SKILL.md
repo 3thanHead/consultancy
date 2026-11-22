@@ -1,0 +1,165 @@
+---
+name: github-project
+description: Manage the "Automated Consultancy" GitHub project board and its issues. Covers writing tickets (titles, acceptance criteria and QA), breaking work into sub-issues, epic labels, converting drafts, board status and priority order. Use for any request about tickets, issues, epics, sub-issues, drafts, the backlog or the project board.
+---
+
+# GitHub project and tickets
+
+- **Board:** project 9 "Automated Consultancy", owned by `3thanHead`, at https://github.com/users/3thanHead/projects/9
+- **Repo:** `3thanHead/auto-consultant`. Every ticket is an issue here.
+- **Reference flow:** [lifecycle.md](lifecycle.md) has the client lifecycle flowchart and maps each step to its ticket.
+
+## Before you start
+
+1. **Check access.** Run `gh auth status`. Board work needs the `project` scope. If it's missing, ask the user to run `gh auth refresh -s project`. It opens a browser, so you can't run it for them.
+2. **Snapshot the board first. Always.** The user edits it while you work: new drafts appear, issues get converted and titles change. Re-read it right before any bulk change, and never act on an old listing:
+   ```bash
+   gh project item-list 9 --owner 3thanHead --limit 1000 --format json \
+     --jq '.items[] | "\(.content.type)\t#\(.content.number)\t\(.status)\t\(.labels // [] | join(","))\t\(.title)"'
+   ```
+
+## Conventions
+
+### Ticket types
+- **Board items are issues, not drafts.** When asked to clean up, convert drafts to issues. GitHub can turn a draft into an issue but not an issue back into a draft.
+- **New items go to Backlog.** The Status options are Backlog, Todo, In Progress, QA and Done.
+
+### Titles
+- Use the imperative, sentence case and specific wording, with product names spelled correctly. Examples: "Implement e-signature flow for document handling", "Configure IAP and IAM service account authentication".
+- Keep the user's meaning. If cleaning up a title changes its meaning (for example "home compute" → "self-hosted"), say so in your reply.
+
+### Epics
+Epics are labels, and every issue has **exactly one**. Sub-issues take their parent's epic.
+
+| Label | Scope |
+|---|---|
+| `epic: platform init` | Foundations other work depends on. Done first. |
+| `epic: platform` | Shared platform capabilities: services, observability, security, releases. |
+| `epic: sales` | Lead generation, intake, discovery, proposals, CRM, renewals. |
+| `epic: client experience` | Public site, client portal, login, timeline, demos, video. |
+| `epic: operations` | Delivery and internal workflows: agreements, onboarding, backlog, QA, change requests, UAT, release, handoff, billing, support. |
+
+- Keep epics very high level. Only add a new epic, or split one (for example "delivery" out of operations), when the user agrees.
+- When moving an issue to another epic, remove its old epic label.
+
+### Priority
+- Priority is the order on the board; there is no Priority field. Platform init comes first, then platform, then everything else.
+- Within an epic, order by dependency. Each parent is followed by its sub-issues.
+
+The current platform init order is:
+1. #169 bootstrap GCP and billing guardrails
+2. #198 ADRs
+3. #8 infra split
+4. #22 dev and staging environments
+5. #181 secrets
+6. #173 database
+7. #177 migrations
+8. #185 tenancy
+9. #189 API contracts
+10. #194 images in CI
+11. #29 Cloud Run
+12. #27 IAM
+13. #10 sanity tests
+
+Then the platform epic: #201, #206, #213, #210, #217, #4, #17, #2, #21, #220, #223 (low-cost LLM gateway for client chatbots), #230 (self-hosted Documenso e-signatures).
+
+### MVP label
+`MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a proposal, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP.
+- Label sub-issues individually. A parent gets `MVP` if any of its sub-issues has it.
+- The label sits alongside the epic label; it is not an epic. Add or remove it only when the user asks or agrees.
+
+### Ticket structure
+- **Parents** are a feature area. Their body has a `## Summary` (with flow steps, if any) and an `## Acceptance criteria` checklist covering:
+  - the end-to-end outcome;
+  - "All sub-issues are complete";
+  - an end-to-end QA pass.
+- **Sub-issues** are one specific piece of work, typically 2–5 per parent. Their body has:
+  - a `## Summary` with "Part of #N.";
+  - an `## Acceptance criteria` checklist of 2–4 testable statements;
+  - a `## QA` checklist.
+- Tickets should be less detailed than the flowchart. A small decision step becomes an acceptance criterion or a sub-issue on a related ticket, not its own parent.
+
+### Acceptance criteria
+- Write each criterion as something a QA pass can check: observable behaviour, an error status, or what is blocked until a condition is met.
+- Bake the project rules into the criteria:
+  - **Local-first:** works with `make dev`, with a fake or local implementation behind an interface.
+  - **Free tier:** anything that could cost money says "$0 or approved" or "confirm cost with the owner".
+  - **Security:** least privilege and access logging, where they apply.
+  - The rules themselves are in `CLAUDE.md` and the `infra` skill.
+- The QA checklist depends on the kind of work (`app`, `infra`, `ci`, `docs` or `research`). Use `research` for investigation tickets: the deliverable is a written recommendation, and any spend to run it needs approval. It is defined in `scripts/apply_plan.sh`, and #10 and #25 implement the QA flow it relies on.
+
+## Bulk ticket creation (the process)
+
+1. **Snapshot** the board and all issue titles. Map the request (or the flowchart) to existing tickets, and list the gaps.
+2. **Write a JSON plan file** in the scratchpad, not the repo. The scripts are Bash with `jq`; don't add Python to this project.
+   ```json
+   [
+     {"parent": 19, "summary": "...", "e2e": "...", "kind": "app",
+      "subs": [
+        {"title": "Title", "summary": "One-line summary.", "ac": ["criterion", "criterion"]},
+        {"title": "Title", "summary": "Summary.", "ac": ["criterion"], "kind": "research"}
+      ]},
+     {"parent": "new:proposal", "title": "Build project proposal creation and review flow",
+      "epic": "epic: sales", "summary": "...", "e2e": "...", "subs": []}
+   ]
+   ```
+   - A numeric `parent` is an existing issue. It keeps its own title and epic label (don't set `title` or `epic`), and its sub-issues get that epic. Give `summary` and `e2e` to rewrite its body, or leave both out to only add sub-issues.
+   - A new parent needs `title`, `epic`, `summary` and `e2e`.
+   - Titles that match an **open** issue are reused, and are put on the board in Backlog if they have no status yet. A title that only matches a closed issue gets a new issue.
+   - `kind` (`app`, `infra`, `ci`, `docs` or `research`; default `app`) picks the QA checklist. A sub-issue's own `kind` overrides its parent's.
+3. **Dry run:**
+   ```bash
+   .claude/skills/github-project/scripts/apply_plan.sh PLAN.json --dry-run
+   ```
+   It validates the plan, and reports duplicate titles in the plan and titles that already exist (those are reused, not recreated).
+4. **Apply:** run the same command without `--dry-run`, in the background for large plans. It creates each issue with its epic label, links sub-issues, and sets Backlog on the board. It sleeps 1s per issue to stay under GitHub's content rate limits. It is idempotent, so if it fails partway, fix the cause and re-run it.
+5. **Reorder** if priorities changed:
+   ```bash
+   .claude/skills/github-project/scripts/reorder.sh 169 198 8 ...
+   ```
+   Pass `--after N` to place the block after a given issue instead of at the top, and `--dry-run` to print the order without moving anything.
+6. **Verify:**
+   - no duplicate titles;
+   - every issue has exactly one `epic:` label;
+   - no drafts are left;
+   - each parent's sub-issue count matches the plan;
+   - all new items are in Backlog.
+
+   Then report the new issue numbers to the user, grouped by parent.
+7. **Update [lifecycle.md](lifecycle.md)** when a new parent covers flow steps.
+
+## Single operations
+
+```bash
+# Status (look up IDs; don't hard-code them)
+gh project view 9 --owner 3thanHead --format json --jq .id
+gh project field-list 9 --owner 3thanHead --format json --jq '.fields[] | select(.name=="Status")'
+gh project item-edit --project-id <PVT_id> --id <PVTI_item> --field-id <field> --single-select-option-id <option>
+
+# Convert a draft item to an issue
+gh api graphql -f query='mutation($i:ID!,$r:ID!){convertProjectV2DraftIssueItemToIssue(input:{itemId:$i,repositoryId:$r}){item{content{... on Issue{number}}}}}' \
+  -f i=<PVTI_item> -f r=$(gh repo view 3thanHead/auto-consultant --json id --jq .id)
+
+# Labels and titles
+gh issue edit N --repo 3thanHead/auto-consultant --add-label "epic: platform" --remove-label "epic: sales"
+gh issue edit N --repo 3thanHead/auto-consultant --title "..."
+
+# Sub-issues (REST takes the issue's numeric database id, not its number)
+gh api repos/3thanHead/auto-consultant/issues/PARENT/sub_issues
+gh api -X POST repos/3thanHead/auto-consultant/issues/PARENT/sub_issues -F sub_issue_id=$(gh api repos/3thanHead/auto-consultant/issues/CHILD --jq .id)
+```
+
+## Gotchas
+
+- **The board auto-adds new repo issues.** `gh project item-add` then fails with "Content already exists". Look up the existing item instead; `apply_plan.sh` does this.
+- **IDs:** project item IDs (`PVTI_…`) are not issue IDs. Read them from a fresh listing, and never type them from memory.
+- **Shell errors:** `set -e` doesn't stop a loop where a `gh` failure is piped or redirected. Check results afterwards.
+- **CodeQL:** private repos need paid GitHub Advanced Security for CodeQL. Use free scanners in criteria.
+
+## Ask first
+
+- **Closing, deleting or transferring issues**, or removing items from the board. Confirm each batch with the user.
+- **Changing the epic set**, or creating board fields or views.
+- **Anything that would notify other people**, such as `@mentions` or assigning others.
+
+Creating, labelling, renaming, converting and reordering tickets when the user asks is fine without a separate confirmation.

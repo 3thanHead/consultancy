@@ -8,7 +8,8 @@ SERVICES    := gateway leads scheduling contracts
 GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
 WEB_DIR     := web
 TF_ENV      ?= dev
-TF_DIR      := infra/terraform/environments/$(TF_ENV)
+TF_DIR      ?= infra/terraform/environments/$(TF_ENV)
+TF_ROOTS    := infra/terraform/projects $(wildcard infra/terraform/environments/*)
 
 # Load local settings from .env (optional; copy .env.example) and export
 # only the variables it defines to every recipe.
@@ -127,7 +128,7 @@ down: ## Stop the local stack
 logs: ## Tail local stack logs
 	docker compose logs -f
 
-##@ Terraform (TF_ENV=dev by default)
+##@ Terraform (TF_ENV=dev by default; TF_DIR=infra/terraform/projects for projects and budget)
 
 .PHONY: tf-init tf-fmt tf-fmt-check tf-validate tf-plan tf-apply
 tf-init: ## terraform init
@@ -139,9 +140,11 @@ tf-fmt: ## Format Terraform files
 tf-fmt-check: ## Check Terraform formatting
 	terraform fmt -recursive -check infra/terraform
 
-tf-validate: ## Validate Terraform without a backend
-	terraform -chdir=$(TF_DIR) init -backend=false -input=false >/dev/null
-	terraform -chdir=$(TF_DIR) validate
+tf-validate: ## Validate every Terraform root without a backend
+	@for d in $(TF_ROOTS); do \
+		terraform -chdir=$$d init -backend=false -input=false >/dev/null && \
+		terraform -chdir=$$d validate || exit 1; \
+	done
 
 tf-plan: ## terraform plan
 	terraform -chdir=$(TF_DIR) plan

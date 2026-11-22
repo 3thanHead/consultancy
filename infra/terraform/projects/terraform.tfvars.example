@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (gitignored).
+# gcloud organizations list / gcloud billing accounts list
+org_id          = "000000000000"
+billing_account = "XXXXXX-XXXXXX-XXXXXX"

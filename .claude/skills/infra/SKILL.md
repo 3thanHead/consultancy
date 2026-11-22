@@ -49,8 +49,12 @@ Cloud SQL, AlloyDB, Memorystore, GKE nodes, load balancers or API Gateway, Cloud
 
 ## Layout and conventions
 
-- `infra/terraform/environments/dev/`: root module. Today it holds only the provider, project/region variables and the Artifact Registry repo (`registry.tf`).
-- State is local for now. Move it to a GCS bucket (free up to 5 GB in a free-tier region) when there is something worth sharing; ask first.
+- `infra/terraform/projects/`: what spans environments: one GCP project per environment and the billing budget. Run it with `make tf-plan TF_DIR=infra/terraform/projects`.
+  - Projects: dev is `auto-consultant-515504`, prod is `auto-consultant-prod` (planned, not yet applied). Staging is added when #43 is picked up.
+  - Budget: $1/month on the whole billing account, alerting billing admins at 50%, 90% and 100% of gross spend (credits excluded). It's live. Don't raise it without the user's approval.
+- `infra/terraform/environments/dev/`: root module for the dev project. Today it holds only the provider, project/region variables and the Artifact Registry repo (`registry.tf`).
+- Enable each API with `google_project_service` next to the resource that needs it, with `disable_on_destroy = false`.
+- State is local for now (#42 moves it to GCS). Don't delete a local `terraform.tfstate`. Move it to a GCS bucket (free up to 5 GB in a free-tier region) when there is something worth sharing; ask first.
 - Variables go in `terraform.tfvars` (gitignored); copy `terraform.tfvars.example`.
 - Only the gateway is public (`public = true`). Internal services grant `roles/run.invoker` to the gateway's service account only.
 - Pin provider versions (`~> 7.0`) and commit `.terraform.lock.hcl`.
