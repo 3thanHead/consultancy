@@ -60,9 +60,13 @@ Work on feature branches off `develop`; merge to `main` for releases.
 ## Infrastructure (GCP free tier)
 
 ```sh
-cp infra/terraform/environments/dev/terraform.tfvars.example infra/terraform/environments/dev/terraform.tfvars
 gcloud auth application-default login
-make tf-init && make tf-plan
+make tf-init && make tf-plan                                       # dev environment
+cp infra/terraform/projects/terraform.tfvars.example infra/terraform/projects/terraform.tfvars
+make tf-init tf-plan TF_DIR=infra/terraform/projects               # projects, budget, Terraform service account
 ```
 
-Terraform holds only what is actually used: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit. Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
+Terraform runs as the `terraform` service account, which you impersonate with your own gcloud login. There are no keys. To be allowed to impersonate it, your account must be in the `impersonators` list in `infra/terraform/projects/terraform.tfvars`. Infrastructure changes are applied only after their PR is merged to `develop`.
+
+- `infra/terraform/projects/` holds one GCP project per environment, a $1/month budget alert, and the Terraform service account.
+- `infra/terraform/environments/dev/` holds an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit. Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.

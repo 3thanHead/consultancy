@@ -2,17 +2,11 @@
 # Budgets only alert; they don't stop charges. Alerts email the billing
 # account's admins.
 
-# The Budget API needs a quota project when called with user credentials.
+# The Budget API needs a quota project (the google.billing provider).
 resource "google_project_service" "billingbudgets" {
   project            = local.projects.dev.id
   service            = "billingbudgets.googleapis.com"
   disable_on_destroy = false
-}
-
-provider "google" {
-  alias                 = "billing"
-  user_project_override = true
-  billing_project       = local.projects.dev.id
 }
 
 resource "google_billing_budget" "account" {
