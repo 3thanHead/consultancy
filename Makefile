@@ -54,7 +54,7 @@ else
 	gcloud config set auth/impersonate_service_account $(GCP_IMPERSONATE)
 	@gcloud auth print-access-token >/dev/null \
 	  && echo "Signed in. gcloud and Terraform act as $(GCP_IMPERSONATE)." \
-	  || { echo "Can't impersonate $(GCP_IMPERSONATE). Has the one-time setup run, and are you in the impersonators list?"; exit 1; }
+	  || { echo "Can't impersonate $(GCP_IMPERSONATE). Has the one-time setup run, and are you a member of the admin group?"; exit 1; }
 endif
 
 ##@ Local dev (no GCP or Docker needed)

@@ -8,9 +8,14 @@ variable "billing_account" {
   type        = string
 }
 
-variable "impersonators" {
-  description = "Members allowed to impersonate the Terraform service account, e.g. [\"user:you@example.com\"]."
-  type        = list(string)
+variable "admin_group" {
+  description = "Email of the Google group whose members may impersonate the Terraform service account (infrastructure write access)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@:\\s]+@[^@:\\s]+\\.[a-z]+$", var.admin_group))
+    error_message = "Set admin_group to a Google group's email, such as auto-consultant-admins@googlegroups.com (no \"group:\" prefix)."
+  }
 }
 
 variable "impersonate" {

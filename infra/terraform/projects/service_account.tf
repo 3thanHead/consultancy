@@ -1,6 +1,8 @@
-# Terraform runs as this service account. People impersonate it with their own
-# gcloud login (roles/iam.serviceAccountTokenCreator); no keys are created
-# (the org blocks service account key creation).
+# Terraform runs as this service account. Members of the admin Google group
+# impersonate it with their own gcloud login (roles/iam.serviceAccountTokenCreator).
+# That group is the only way people get infrastructure write access: add or
+# remove admins in the group, not here. No keys are created (the org blocks
+# service account key creation).
 #
 # It lives in the dev project for now. Move it to a separate admin project
 # before prod holds client data, so a dev compromise can't reach prod.
@@ -34,12 +36,10 @@ resource "google_service_account" "terraform" {
   depends_on = [google_project_service.admin]
 }
 
-resource "google_service_account_iam_member" "impersonators" {
-  for_each = toset(var.impersonators)
-
+resource "google_service_account_iam_member" "admins" {
   service_account_id = google_service_account.terraform.name
   role               = "roles/iam.serviceAccountTokenCreator"
-  member             = each.value
+  member             = "group:${var.admin_group}"
 }
 
 # Manage everything inside each environment's project.

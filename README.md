@@ -68,7 +68,7 @@ Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terr
 Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
 
 **Credentials:** Terraform runs as the `terraform` service account, and there are no keys.
-- Run `make auth` to sign in with your own Google account. It sets up gcloud and Terraform to act as the `terraform` service account, the only one to impersonate. Your account must be in the `impersonators` list.
+- Run `make auth` to sign in with your own Google account. It sets up gcloud and Terraform to act as the `terraform` service account, the only one to impersonate. Only members of the admin Google group (`admin_group` in `terraform.tfvars`) can impersonate it, which makes that group the only way to get infrastructure write access. Add or remove admins in the group, not in Terraform.
 - CI impersonates it through Workload Identity Federation, which works only for workflows in this repo.
 
 State is in the `auto-consultant-515504-tfstate` bucket, with one prefix per root.
@@ -104,5 +104,5 @@ This is done once, by the owner, from `main` after a release that includes this 
    ```
 4. In the repo settings, under **Actions**:
    - add the variable `GCP_WORKLOAD_IDENTITY_PROVIDER`, set to the output of `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider`;
-   - add the secrets `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_IMPERSONATORS`, set to the values in your `terraform.tfvars`. The impersonators value is a list, such as `["user:you@example.com"]`.
+   - add the secrets `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_ADMIN_GROUP`, set to the values in your `terraform.tfvars`.
 5. Run the Terraform workflow on `main` (Actions → Terraform → Run workflow). It applies the dev environment, and shows the `projects` root has no changes.
