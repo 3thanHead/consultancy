@@ -13,7 +13,11 @@ An automated consultancy platform: lead discovery, appointment booking, contract
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
 - `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `environments/<env>/` roots. Minimal: only resources in real use, no placeholders.
-- `.claude/skills/`: project skills (add-go-service, add-web-page, infra, run-checks)
+- `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, infra, run-checks)
+
+## Tickets
+
+Work is tracked on the "Automated Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority order is platform init, then platform, then the rest.
 
 ## Commands
 
