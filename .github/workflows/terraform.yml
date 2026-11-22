@@ -1,0 +1,71 @@
+name: Terraform
+
+# Plans on pull requests and on develop, and applies on merge to main, so main
+# always matches the GCP projects. Merging the release PR is the approval.
+
+on:
+  pull_request:
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [develop, main]
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+  workflow_dispatch:
+
+# Applies get their own group, so a plan can never replace a pending apply
+# (a group keeps only one pending run). Applies are never cancelled; stale
+# plans for the same ref are. Plans run with -lock=false and don't block
+# applies.
+concurrency:
+  group: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'terraform-apply' || format('terraform-plan-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+  id-token: write # Workload Identity Federation
+
+jobs:
+  terraform:
+    name: Terraform ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'apply' || 'plan' }}
+    # Skipped until the one-time setup (README) has set this variable.
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+      TF_VAR_org_id: ${{ secrets.TF_VAR_ORG_ID }}
+      TF_VAR_billing_account: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
+      TF_VAR_impersonators: ${{ secrets.TF_VAR_IMPERSONATORS }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      - name: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'Apply' || 'Plan' }} every root
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          # Apply only on main; everything else (PRs, develop, other branches) plans.
+          mode=plan
+          if [[ $EVENT != pull_request && $REF == refs/heads/main ]]; then mode=apply; fi
+          # projects first: it owns the service account and the state bucket.
+          for root in projects environments/dev; do
+            dir=infra/terraform/$root
+            terraform -chdir="$dir" init -lock-timeout=5m
+            if [[ $mode == apply ]]; then
+              terraform -chdir="$dir" apply -auto-approve -lock-timeout=5m -no-color | tee "$RUNNER_TEMP/out.txt"
+            else
+              terraform -chdir="$dir" plan -lock=false -no-color | tee "$RUNNER_TEMP/out.txt"
+            fi
+            {
+              echo "### $mode: \`$root\`"
+              echo '```'
+              grep -E '^  # |^(Plan:|No changes|Apply complete)' "$RUNNER_TEMP/out.txt" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
