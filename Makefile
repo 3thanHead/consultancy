@@ -10,6 +10,10 @@ WEB_DIR     := web
 TF_ENV      ?= dev
 TF_DIR      ?= infra/terraform/environments/$(TF_ENV)
 TF_ROOTS    := infra/terraform/projects $(wildcard infra/terraform/environments/*)
+GCP_PROJECT := auto-consultant-515504
+# The only service account to impersonate. Empty (make auth GCP_IMPERSONATE=)
+# means use your own login, which is needed only for the one-time setup.
+GCP_IMPERSONATE ?= terraform@$(GCP_PROJECT).iam.gserviceaccount.com
 
 # Load local settings from .env (optional; copy .env.example) and export
 # only the variables it defines to every recipe.
@@ -34,8 +38,24 @@ help: ## Show this help
 
 ##@ Setup
 
-.PHONY: setup
+.PHONY: setup auth
 setup: go-tidy web-install ## Install all dependencies
+
+# Terraform impersonates through its provider config, so application-default
+# credentials stay your own login; gcloud impersonates through its config.
+auth: ## Sign in to GCP; gcloud and Terraform then act as the Terraform service account
+	gcloud auth login --update-adc
+	gcloud config set project $(GCP_PROJECT)
+	gcloud auth application-default set-quota-project $(GCP_PROJECT)
+ifeq ($(GCP_IMPERSONATE),)
+	gcloud config unset auth/impersonate_service_account
+	@echo "Signed in as yourself, with no impersonation (one-time setup only)."
+else
+	gcloud config set auth/impersonate_service_account $(GCP_IMPERSONATE)
+	@gcloud auth print-access-token >/dev/null \
+	  && echo "Signed in. gcloud and Terraform act as $(GCP_IMPERSONATE)." \
+	  || { echo "Can't impersonate $(GCP_IMPERSONATE). Has the one-time setup run, and are you in the impersonators list?"; exit 1; }
+endif
 
 ##@ Local dev (no GCP or Docker needed)
 

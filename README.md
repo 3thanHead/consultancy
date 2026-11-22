@@ -68,7 +68,7 @@ Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terr
 Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
 
 **Credentials:** Terraform runs as the `terraform` service account, and there are no keys.
-- You impersonate it with your own gcloud login. Your account must be in the `impersonators` list.
+- Run `make auth` to sign in with your own Google account. It sets up gcloud and Terraform to act as the `terraform` service account, the only one to impersonate. Your account must be in the `impersonators` list.
 - CI impersonates it through Workload Identity Federation, which works only for workflows in this repo.
 
 State is in the `auto-consultant-515504-tfstate` bucket, with one prefix per root.
@@ -76,7 +76,7 @@ State is in the `auto-consultant-515504-tfstate` bucket, with one prefix per roo
 To plan locally:
 
 ```sh
-gcloud auth application-default login
+make auth
 cp infra/terraform/projects/terraform.tfvars.example infra/terraform/projects/terraform.tfvars   # then fill it in
 make tf-init tf-plan TF_DIR=infra/terraform/projects
 make tf-init tf-plan
@@ -86,8 +86,9 @@ make tf-init tf-plan
 
 This is done once, by the owner, from `main` after a release that includes this setup. Until it is done, the Terraform workflow is skipped.
 
-1. Create the state bucket. Terraform then imports and manages it.
+1. Sign in as yourself, because the service account doesn't exist yet. Then create the state bucket, which Terraform imports and manages afterwards.
    ```sh
+   make auth GCP_IMPERSONATE=
    gcloud storage buckets create gs://auto-consultant-515504-tfstate --project=auto-consultant-515504 \
      --location=us-central1 --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
    ```
@@ -96,13 +97,10 @@ This is done once, by the owner, from `main` after a release that includes this 
    terraform -chdir=infra/terraform/projects init -migrate-state
    terraform -chdir=infra/terraform/environments/dev init -migrate-state
    ```
-3. Apply `projects` once with your own login, because the service account doesn't exist yet:
+3. Apply `projects` once with your own login, which creates the service account. Then switch to impersonating it:
    ```sh
    terraform -chdir=infra/terraform/projects apply -var impersonate=false
-   ```
-   If impersonation later fails with an API "has not been used in project" error naming another project, run:
-   ```sh
-   gcloud auth application-default set-quota-project auto-consultant-515504
+   make auth
    ```
 4. In the repo settings, under **Actions**:
    - add the variable `GCP_WORKLOAD_IDENTITY_PROVIDER`, set to the output of `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider`;
