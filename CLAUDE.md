@@ -12,7 +12,7 @@ An automated consultancy platform: lead discovery, appointment booking, contract
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
-- `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `environments/<env>/` roots. Minimal: only resources in real use, no placeholders.
+- `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget) and `environments/<env>/` roots. Minimal: only resources in real use, no placeholders.
 - `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, infra, run-checks)
 
 ## Tickets
