@@ -1,0 +1,38 @@
+# Auto Consultant
+
+An automated consultancy platform: lead discovery, appointment booking, contract e-signature, and a customer-facing web app.
+
+## Layout
+
+- `services/`: Go backend services, one Go module each, tied together by `go.work`
+  - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
+  - `leads` (:8081): lead discovery, enrichment, qualification
+  - `scheduling` (:8082): appointments and calendar integration
+  - `contracts` (:8083): contract generation and e-signature
+  - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
+- `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
+- `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
+- `infra/terraform/`: Google Cloud infrastructure on the **free tier** (Cloud Run, Artifact Registry); `modules/` reusable, `environments/<env>/` roots
+- `.claude/skills/`: project skills (add-go-service, add-web-page, infra, run-checks)
+
+## Commands
+
+Use the Makefile for everything (`make help`). Key ones:
+
+- `make ci`: everything CI runs. Run before committing.
+- `make run-<service>`, `make test-<service>`, `make build-<service>`
+- `make web-dev`, `make web-test`, `make web-lint`
+- `make up` / `make down`: full local stack via docker compose (includes Postgres)
+- `make tf-validate`, `make tf-plan TF_ENV=dev`
+
+## Conventions
+
+- Go: service code lives in `internal/`; HTTP handlers in `internal/httpapi`, domain logic in `internal/<domain>`. Routes are versioned (`/v1/...`). Configuration comes only from env vars via `pkg/config`. Log with `log/slog`.
+- Shared Go code goes in `pkg/` only when two or more services need it.
+- Web: talk to the backend only through `web/src/api/client.ts`; use the `@/` alias for `src/` imports.
+- Terraform: pin provider versions; never commit state or `*.tfvars`.
+- Branching: feature branches off `develop`; `main` is release.
+
+## Cloud cost rule (important)
+
+Infrastructure runs on GCP's free tier. Use free-tier resources first and get the user's explicit approval (state the estimated cost) before adding or resizing anything that can cost money, and before any `terraform apply` or resource-changing `gcloud` command. See the `infra` skill.

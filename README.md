@@ -1,1 +1,69 @@
 # auto-consultant
+
+Automated consultancy platform: finds leads, books appointments, handles contract e-signature, and serves a customer-facing web app.
+
+## Stack
+
+| Area             | Tech                                      |
+| ---------------- | ----------------------------------------- |
+| Backend services | Go (multi-module workspace via `go.work`) |
+| Web frontend     | React, TypeScript, Vite                   |
+| Infrastructure   | Terraform on Google Cloud (free tier)     |
+| CI               | GitHub Actions                            |
+| Local stack      | Docker Compose (Postgres + services)      |
+
+## Structure
+
+```
+.
+├── services/            # Go services (each its own module)
+│   ├── gateway/         # public API, proxies to internal services
+│   ├── leads/           # lead discovery & qualification
+│   ├── scheduling/      # appointment booking
+│   ├── contracts/       # contracts & e-signature
+│   └── Dockerfile       # shared service image build
+├── pkg/                 # shared Go library (config, logging, server)
+├── web/                 # React + TS frontend
+├── infra/terraform/     # modules/ + environments/<env>/
+├── .claude/skills/      # Claude Code project skills
+├── .github/workflows/   # CI
+├── docker-compose.yml
+├── go.work
+└── Makefile
+```
+
+## Prerequisites
+
+Go 1.27+, Node 24+, Terraform 1.9+, Docker (optional, for `make up`).
+
+## Getting started
+
+```sh
+make setup          # install deps
+make help           # list all commands
+
+# run individual pieces
+make run-gateway    # :8080
+make run-leads      # :8081
+make web-dev        # :5173, proxies /api to the gateway
+
+# or the whole stack
+cp .env.example .env
+make up             # web on :3000, gateway on :8080
+
+make ci             # lint + test + build (same as CI)
+```
+
+## Branching
+
+Work on feature branches off `develop`; merge to `main` for releases.
+
+## Infrastructure (GCP free tier)
+
+```sh
+cp infra/terraform/environments/dev/terraform.tfvars.example infra/terraform/environments/dev/terraform.tfvars
+gcloud auth application-default login
+make tf-init && make tf-plan
+```
+
+Everything is sized to stay in Google Cloud's free tier: scale-to-zero Cloud Run in `us-central1`, capped instances, an Artifact Registry cleanup policy, and an optional $1 budget alert. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.

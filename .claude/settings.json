@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(terraform apply*)",
+      "Bash(terraform destroy*)",
+      "Bash(terraform import*)",
+      "Bash(terraform * apply*)",
+      "Bash(terraform * destroy*)",
+      "Bash(terraform * import*)",
+      "Bash(make tf-apply*)",
+      "Bash(make * tf-apply*)",
+      "Bash(gcloud * create*)",
+      "Bash(gcloud * deploy*)",
+      "Bash(gcloud * update*)",
+      "Bash(gcloud * delete*)",
+      "Bash(gcloud * enable*)",
+      "Bash(gcloud billing*)",
+      "Bash(gcloud * add-iam-policy-binding*)"
+    ]
+  }
+}

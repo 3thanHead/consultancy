@@ -1,0 +1,143 @@
+# Auto Consultant monorepo task runner.
+# Run `make help` to list targets.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+SERVICES    := gateway leads scheduling contracts
+GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
+WEB_DIR     := web
+TF_ENV      ?= dev
+TF_DIR      := infra/terraform/environments/$(TF_ENV)
+
+# Default ports per service (override with PORT=...).
+PORT_gateway    := 8080
+PORT_leads      := 8081
+PORT_scheduling := 8082
+PORT_contracts  := 8083
+
+.PHONY: help
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*##"; printf "Usage: make <target>\n"} \
+	  /^[a-zA-Z0-9_%-]+:.*##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 } \
+	  /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) }' $(MAKEFILE_LIST)
+	@echo ""
+	@echo "Services: $(SERVICES)"
+
+##@ Setup
+
+.PHONY: setup
+setup: go-tidy web-install ## Install all dependencies
+
+##@ Aggregate
+
+.PHONY: build test lint fmt ci
+build: go-build web-build ## Build everything
+test: go-test web-test ## Run all tests
+lint: go-lint web-lint tf-fmt-check ## Lint everything
+fmt: go-fmt web-fmt tf-fmt ## Format everything
+ci: lint test build tf-validate ## Run the same checks as CI
+
+##@ Go services (all)
+
+.PHONY: go-build go-test go-lint go-fmt go-tidy
+go-build: $(addprefix build-,$(SERVICES)) ## Build all service binaries into ./bin
+
+go-test: ## Test all Go modules
+	@for m in $(GO_MODULES); do echo "==> test $$m"; (cd $$m && go test -race ./...) || exit 1; done
+
+go-lint: ## gofmt-check, vet (and golangci-lint if installed) all Go modules
+	@unformatted=$$(gofmt -l $(GO_MODULES)); \
+	  if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
+	@for m in $(GO_MODULES); do echo "==> vet $$m"; (cd $$m && go vet ./...) || exit 1; done
+	@if command -v golangci-lint >/dev/null; then \
+	  for m in $(GO_MODULES); do (cd $$m && golangci-lint run ./...) || exit 1; done; \
+	else echo "(golangci-lint not installed, skipping)"; fi
+
+go-fmt: ## Format all Go code
+	gofmt -w $(GO_MODULES)
+
+go-tidy: ## Tidy all Go modules and sync the workspace
+	@for m in $(GO_MODULES); do (cd $$m && go mod tidy) || exit 1; done
+	go work sync
+
+##@ Go services (single), e.g. make run-leads / make test-contracts
+
+# Note: these pattern rules are intentionally not .PHONY. GNU make skips
+# implicit-rule search for phony targets, which would make them no-ops.
+
+run-%: ## Run a service locally
+	cd services/$* && PORT=$${PORT:-$(PORT_$*)} go run ./cmd/$*
+
+build-%: ## Build one service binary into ./bin
+	cd services/$* && CGO_ENABLED=0 go build -trimpath -o ../../bin/$* ./cmd/$*
+
+test-%: ## Test one service
+	cd services/$* && go test -race ./...
+
+lint-%: ## Vet one service
+	cd services/$* && go vet ./...
+
+docker-%: ## Build one service's Docker image
+	docker build -f services/Dockerfile --build-arg SERVICE=$* -t auto-consultant/$*:local .
+
+##@ Web frontend
+
+.PHONY: web-install web-dev web-build web-test web-lint web-fmt
+web-install: ## Install web dependencies
+	cd $(WEB_DIR) && npm ci
+
+web-dev: ## Run the Vite dev server (proxies /api to the gateway)
+	cd $(WEB_DIR) && npm run dev
+
+web-build: ## Production build of the web app
+	cd $(WEB_DIR) && npm run build
+
+web-test: ## Run web unit tests
+	cd $(WEB_DIR) && npm test
+
+web-lint: ## ESLint, typecheck and Prettier check
+	cd $(WEB_DIR) && npm run lint && npm run typecheck && npm run format:check
+
+web-fmt: ## Format web code with Prettier
+	cd $(WEB_DIR) && npm run format
+
+##@ Local stack (docker compose)
+
+.PHONY: up down logs
+up: ## Start postgres, all services and web
+	docker compose up --build -d
+
+down: ## Stop the local stack
+	docker compose down
+
+logs: ## Tail local stack logs
+	docker compose logs -f
+
+##@ Terraform (TF_ENV=dev by default)
+
+.PHONY: tf-init tf-fmt tf-fmt-check tf-validate tf-plan tf-apply
+tf-init: ## terraform init
+	terraform -chdir=$(TF_DIR) init
+
+tf-fmt: ## Format Terraform files
+	terraform fmt -recursive infra/terraform
+
+tf-fmt-check: ## Check Terraform formatting
+	terraform fmt -recursive -check infra/terraform
+
+tf-validate: ## Validate Terraform without a backend
+	terraform -chdir=$(TF_DIR) init -backend=false -input=false >/dev/null
+	terraform -chdir=$(TF_DIR) validate
+
+tf-plan: ## terraform plan
+	terraform -chdir=$(TF_DIR) plan
+
+tf-apply: ## terraform apply
+	terraform -chdir=$(TF_DIR) apply
+
+##@ Housekeeping
+
+.PHONY: clean
+clean: ## Remove build artifacts
+	rm -rf bin web/dist web/coverage
