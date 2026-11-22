@@ -43,18 +43,31 @@ setup: go-tidy web-install ## Install all dependencies
 
 # Terraform impersonates through its provider config, so application-default
 # credentials stay your own login; gcloud impersonates through its config.
+# Impersonation is tested before it's saved, so a failure leaves gcloud on
+# your own login instead of on an account it can't use.
+# (On WSL, gcloud prints "gio: Operation not supported" when it can't open a
+# browser; open the printed URL yourself.)
 auth: ## Sign in to GCP; gcloud and Terraform then act as the Terraform service account
-	gcloud auth login --update-adc
-	gcloud config set project $(GCP_PROJECT)
-	gcloud auth application-default set-quota-project $(GCP_PROJECT)
+	gcloud auth login --update-adc --quiet
+	gcloud auth application-default set-quota-project $(GCP_PROJECT) --quiet
+	gcloud config set project $(GCP_PROJECT) --quiet
 ifeq ($(GCP_IMPERSONATE),)
-	gcloud config unset auth/impersonate_service_account
+	@gcloud config unset auth/impersonate_service_account --quiet 2>/dev/null
 	@echo "Signed in as yourself, with no impersonation (one-time setup only)."
 else
-	gcloud config set auth/impersonate_service_account $(GCP_IMPERSONATE)
-	@gcloud auth print-access-token >/dev/null \
-	  && echo "Signed in. gcloud and Terraform act as $(GCP_IMPERSONATE)." \
-	  || { echo "Can't impersonate $(GCP_IMPERSONATE). Has the one-time setup run, and are you a member of the admin group?"; exit 1; }
+	@if err=$$(gcloud auth print-access-token --impersonate-service-account=$(GCP_IMPERSONATE) 2>&1 >/dev/null); then \
+	  gcloud config set auth/impersonate_service_account $(GCP_IMPERSONATE) --quiet 2>/dev/null; \
+	  echo "Signed in. gcloud and Terraform act as $(GCP_IMPERSONATE)."; \
+	else \
+	  gcloud config unset auth/impersonate_service_account --quiet 2>/dev/null; \
+	  echo "Signed in as yourself, but can't impersonate $(GCP_IMPERSONATE)."; \
+	  case $$err in \
+	    *"Gaia id not found"*) echo "It doesn't exist yet. For the one-time setup (README), run: make auth GCP_IMPERSONATE=" ;; \
+	    *PERMISSION_DENIED*) echo "You don't have Token Creator on it. Ask an admin to add you to the admin group." ;; \
+	    *) echo "$$err" | grep -m1 '^ERROR' ;; \
+	  esac; \
+	  exit 1; \
+	fi
 endif
 
 ##@ Local dev (no GCP or Docker needed)
