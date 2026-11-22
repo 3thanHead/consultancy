@@ -48,6 +48,9 @@ setup: go-tidy web-install ## Install all dependencies
 # (On WSL, gcloud prints "gio: Operation not supported" when it can't open a
 # browser; open the printed URL yourself.)
 auth: ## Sign in to GCP; gcloud and Terraform then act as the Terraform service account
+	@# Start from your own login: a saved impersonation from an earlier run
+	@# would make the steps below act as the service account.
+	@gcloud config unset auth/impersonate_service_account --quiet 2>/dev/null
 	gcloud auth login --update-adc --quiet
 	gcloud auth application-default set-quota-project $(GCP_PROJECT) --quiet
 	gcloud config set project $(GCP_PROJECT) --quiet
