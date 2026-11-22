@@ -21,7 +21,9 @@ The project runs on **Google Cloud's free tier**. Treat cost as a hard constrain
 3. **Never apply without approval.** `terraform plan` and `make tf-plan` are fine. `terraform apply`/`destroy`, `make tf-apply`, and any `gcloud` command that creates, deploys, updates or deletes resources always need the user's go-ahead. `.claude/settings.json` forces a permission prompt for these; don't work around it (for example by wrapping the command in a script).
 4. **Free limits change.** Before relying on a limit, check https://cloud.google.com/free/docs/free-cloud-features. If it differs from this file, tell the user and update this file.
 5. **Local first.** Every GCP dependency needs a local default: an env-selected implementation or emulator, with the GCP setting supplied only by Terraform. `make dev` must keep working with no GCP access. See "Local-first rule" in `CLAUDE.md`.
-6. **Keep the guardrails** unless the user approves removing them: the free-region validation, the `max_instances` validation, scale to zero (`min_instance_count = 0`), `cpu_idle = true`, the Artifact Registry cleanup policies, and the budget alert.
+6. **Minimal, no placeholders.** Add a resource only when something real uses it. No sample images, commented-out blocks, disabled `count = 0` stubs, or modules for a single use.
+7. **Keep the guardrails** unless the user approves removing them: the free-region validation and the Artifact Registry cleanup policies.
+8. **When Cloud Run is added** (once CI pushes real images): `min_instance_count = 0`, `cpu_idle = true`, `max_instance_count` of 1 or 2, a dedicated service account per service, and only the gateway public. The internal services grant `roles/run.invoker` to the gateway's service account, and the gateway runs with `UPSTREAM_AUTH=google`.
 
 ## Free-tier catalog (verify against the link above)
 
@@ -47,8 +49,8 @@ Cloud SQL, AlloyDB, Memorystore, GKE nodes, load balancers or API Gateway, Cloud
 
 ## Layout and conventions
 
-- `infra/terraform/modules/service/`: one Cloud Run service plus its runtime service account. Reuse it for every Go service.
-- `infra/terraform/environments/dev/`: root module (`apis.tf`, `registry.tf`, `main.tf`, `budget.tf`).
+- `infra/terraform/environments/dev/`: root module. Today it holds only the provider, project/region variables and the Artifact Registry repo (`registry.tf`).
+- State is local for now. Move it to a GCS bucket (free up to 5 GB in a free-tier region) when there is something worth sharing; ask first.
 - Variables go in `terraform.tfvars` (gitignored); copy `terraform.tfvars.example`.
 - Only the gateway is public (`public = true`). Internal services grant `roles/run.invoker` to the gateway's service account only.
 - Pin provider versions (`~> 7.0`) and commit `.terraform.lock.hcl`.

@@ -1,5 +1,2 @@
-# Copy to terraform.tfvars (gitignored) and fill in.
+# Copy to terraform.tfvars (gitignored).
 project_id = "your-gcp-project-id"
-
-# Optional: enables the $1 budget alert. Find it with `gcloud billing accounts list`.
-# billing_account_id = "XXXXXX-XXXXXX-XXXXXX"

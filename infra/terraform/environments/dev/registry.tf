@@ -1,13 +1,14 @@
-# Single Docker repo for all services. Free tier: 0.5 GB storage, so a
-# cleanup policy keeps only the most recent images per service.
+resource "google_project_service" "artifactregistry" {
+  service            = "artifactregistry.googleapis.com"
+  disable_on_destroy = false
+}
+
+# Docker images for all services. Free tier is 0.5 GB of storage, so the
+# cleanup policy keeps only the 3 most recent versions of each image.
 resource "google_artifact_registry_repository" "images" {
-  project       = var.project_id
   location      = var.region
   repository_id = "auto-consultant"
   format        = "DOCKER"
-  description   = "Service container images"
-
-  cleanup_policy_dry_run = false
 
   cleanup_policies {
     id     = "keep-recent"
@@ -26,5 +27,5 @@ resource "google_artifact_registry_repository" "images" {
     }
   }
 
-  depends_on = [google_project_service.this]
+  depends_on = [google_project_service.artifactregistry]
 }

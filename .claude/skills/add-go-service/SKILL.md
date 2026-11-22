@@ -24,7 +24,7 @@ Follow the existing services (`services/leads` is the simplest reference). For a
 4. **Wiring**:
    - `Makefile`: append to `SERVICES` and add `PORT_<name> := <port>`.
    - `docker-compose.yml`: add a service block (copy an existing one, change `SERVICE` arg and `PORT`).
-   - `infra/terraform/environments/dev/variables.tf`: add to the `backend_services` default set (and to the gateway `env` in `main.tf` if it is routed). Follow the `infra` skill, which covers free-tier limits and cost approval.
+   - Terraform: nothing until the service is actually deployed. Then follow the `infra` skill (free tier, cost approval, Cloud Run settings).
    - If the web app needs it: add an upstream to `services/gateway/internal/httpapi/router.go` (`Upstreams` struct + `routes` map), its env var in `services/gateway/cmd/gateway/main.go`, and compose/.env.example.
 5. **Verify**: `make test-<name> lint-<name> build-<name>` and then `make ci`.
 

@@ -24,7 +24,7 @@ Automated consultancy platform: finds leads, books appointments, handles contrac
 │   └── Dockerfile       # shared service image build
 ├── pkg/                 # shared Go library (config, logging, server)
 ├── web/                 # React + TS frontend
-├── infra/terraform/     # modules/ + environments/<env>/
+├── infra/terraform/     # environments/<env>/ (GCP)
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI
 ├── docker-compose.yml
@@ -65,4 +65,4 @@ gcloud auth application-default login
 make tf-init && make tf-plan
 ```
 
-Everything is sized to stay in Google Cloud's free tier: scale-to-zero Cloud Run in `us-central1`, capped instances, an Artifact Registry cleanup policy, and an optional $1 budget alert. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
+Terraform holds only what is actually used: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit. Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
