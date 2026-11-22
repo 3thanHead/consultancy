@@ -1,12 +1,13 @@
 name: Terraform
 
-# Plans on pull requests and applies on merge to develop, so develop always
-# matches the GCP projects. Merging an infrastructure PR is the approval.
+# Plans on pull requests and on develop, and applies on merge to main, so main
+# always matches the GCP projects. Merging the release PR is the approval.
+
 on:
   pull_request:
     paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
   push:
-    branches: [develop]
+    branches: [develop, main]
     paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
   workflow_dispatch:
 
@@ -15,8 +16,8 @@ on:
 # plans for the same ref are. Plans run with -lock=false and don't block
 # applies.
 concurrency:
-  group: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && 'terraform-apply' || format('terraform-plan-{0}', github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/develop' }}
+  group: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'terraform-apply' || format('terraform-plan-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -24,7 +25,7 @@ permissions:
 
 jobs:
   terraform:
-    name: Terraform ${{ github.event_name == 'pull_request' && 'plan' || 'apply' }}
+    name: Terraform ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'apply' || 'plan' }}
     # Skipped until the one-time setup (README) has set this variable.
     if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
     runs-on: ubuntu-latest
@@ -43,15 +44,15 @@ jobs:
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-      - name: ${{ github.event_name == 'pull_request' && 'Plan' || 'Apply' }} every root
+      - name: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'Apply' || 'Plan' }} every root
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-          # Apply only on develop; anything else (PRs, dispatch on a branch) plans.
+          # Apply only on main; everything else (PRs, develop, other branches) plans.
           mode=plan
-          if [[ $EVENT != pull_request && $REF == refs/heads/develop ]]; then mode=apply; fi
+          if [[ $EVENT != pull_request && $REF == refs/heads/main ]]; then mode=apply; fi
           # projects first: it owns the service account and the state bucket.
           for root in projects environments/dev; do
             dir=infra/terraform/$root

@@ -1,6 +1,6 @@
 # GitHub Actions signs in to GCP with Workload Identity Federation (no keys)
 # and impersonates the Terraform service account, like a person does. The
-# Terraform workflow plans on pull requests and applies on merge to develop.
+# Terraform workflow plans on pull requests and develop, and applies on merge to main.
 #
 # Only workflows in this repository can use it. Anyone who can push a branch
 # here can therefore run Terraform as the service account; split out a

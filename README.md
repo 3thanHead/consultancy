@@ -60,7 +60,7 @@ Work on feature branches off `develop`; merge to `main` for releases.
 
 ## Infrastructure (GCP free tier)
 
-Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/` and applies on merge to `develop`, so `develop` always matches the GCP projects. Merging an infrastructure PR is the approval, so its description must show the plan and cost.
+Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/` and every push to `develop`, and applies on merge to `main`, so `main` always matches the GCP projects. Merging the release PR (`develop` → `main`) is the approval, so the infrastructure PRs it contains must show their plan and cost.
 
 - `infra/terraform/projects/` holds one GCP project per environment, a $1/month budget alert, the Terraform service account, GitHub's keyless sign-in, and the state bucket.
 - `infra/terraform/environments/dev/` holds an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit.
@@ -84,7 +84,7 @@ make tf-init tf-plan
 
 ### One-time setup
 
-This is done once, by the owner, from `develop`. Until it's done, the Terraform workflow is skipped.
+This is done once, by the owner, from `main` after a release that includes this setup. Until it is done, the Terraform workflow is skipped.
 
 1. Create the state bucket. Terraform then imports and manages it.
    ```sh
@@ -107,4 +107,4 @@ This is done once, by the owner, from `develop`. Until it's done, the Terraform 
 4. In the repo settings, under **Actions**:
    - add the variable `GCP_WORKLOAD_IDENTITY_PROVIDER`, set to the output of `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider`;
    - add the secrets `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_IMPERSONATORS`, set to the values in your `terraform.tfvars`. The impersonators value is a list, such as `["user:you@example.com"]`.
-5. Run the Terraform workflow on `develop` (Actions → Terraform → Run workflow). It applies the dev environment, and shows the `projects` root has no changes.
+5. Run the Terraform workflow on `main` (Actions → Terraform → Run workflow). It applies the dev environment, and shows the `projects` root has no changes.
