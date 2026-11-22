@@ -54,3 +54,36 @@ The whole app must run locally with `make dev` and no GCP account, credentials o
 ## Cloud cost rule (important)
 
 Infrastructure runs on GCP's free tier. Use free-tier resources first and get the user's explicit approval (state the estimated cost) before adding or resizing anything that can cost money, and before any `terraform apply` or resource-changing `gcloud` command. See the `infra` skill.
+
+## Current status (updated 2026-11-22)
+
+Keep this section current: update it when work is merged, applied or decided. It's where to pick up from.
+
+**Live in GCP:** only the $1/month budget alert and the Budget API on `auto-consultant-515504` (#171). They're tracked in the local, gitignored `infra/terraform/projects/terraform.tfstate`; don't delete it. Nothing else has been applied: there's no Terraform service account, no state bucket, no GitHub sign-in and no prod project. So `make auth` can't impersonate yet; use `make auth GCP_IMPERSONATE=` until setup is done.
+
+**On `develop`, not yet released to `main`** (#238–#241):
+- the `projects/` root (projects, budget, `terraform` service account, GitHub Workload Identity Federation, state bucket);
+- `make auth`;
+- the admin-group access (`admin_group` tfvar);
+- the Terraform workflow, which plans on PRs and `develop` and applies on `main`;
+- the `github-project` and `github-review` skills.
+
+**Next: restructure Terraform per environment** (decided with the owner on 2026-11-22; not started):
+- **Roots:** a shared root (projects, billing links, budget, service accounts, GitHub sign-in, state), `environments/dev` and a new `environments/prod`.
+- **Apply:** `environments/dev` applies on merge to `develop`, into the dev project. `environments/prod` applies on merge to `main`, into the prod project. The shared root applies on merge to `main`. App deploys from `develop` and `main` follow the same split later.
+- **Admin project:** a new `auto-consultant-admin` project holds the service accounts, the GitHub sign-in and the state bucket, with no app resources. This takes the shared pieces out of the dev project.
+- **One service account per environment, tied to its branch:**
+  - the dev account is owner of dev only, usable from `develop` and PRs;
+  - the prod account is owner of prod only, usable only from `main`;
+  - a read-only prod planner lets PRs show prod plans;
+  - the shared root's account is used only from `main` and by the admin group.
+- **State:** one bucket in the admin project, one prefix per root, with IAM conditions so each account can write only its own prefix.
+- This replaces the single `terraform` service account and the dev-project bucket from #238. They were never applied, so nothing needs migrating except the budget's local state.
+
+**Waiting on the owner:**
+- Create the admin Google group at groups.google.com: `auto-consultant-admins@googlegroups.com`, invite-only, with the owner as owner and member. The org has no Cloud Identity directory, so Terraform can't create it.
+- Release `develop` to `main` once the restructure is merged, then do the README's one-time setup. Each apply needs the owner's go-ahead.
+- Open questions on tickets:
+  - close #6 as a duplicate of #2?
+  - split the operations epic?
+  - create a ticket for the skills work (#239 has none)?
