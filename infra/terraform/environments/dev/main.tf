@@ -23,6 +23,7 @@ module "gateway" {
 
   env = {
     APP_ENV        = var.environment
+    UPSTREAM_AUTH  = "google"
     LEADS_URL      = module.backend["leads"].uri
     SCHEDULING_URL = module.backend["scheduling"].uri
     CONTRACTS_URL  = module.backend["contracts"].uri
@@ -31,8 +32,8 @@ module "gateway" {
   depends_on = [google_project_service.this]
 }
 
-# Only the gateway's service account may call the internal services.
-# TODO: the gateway must attach Google-signed ID tokens to upstream requests.
+# Only the gateway's service account may call the internal services. The
+# gateway sends a Google ID token in X-Serverless-Authorization (UPSTREAM_AUTH).
 resource "google_cloud_run_v2_service_iam_member" "gateway_invokes_backend" {
   for_each = module.backend
 

@@ -21,7 +21,14 @@ func main() {
 		Contracts:  config.String("CONTRACTS_URL", "http://localhost:8083"),
 	}
 
-	router, err := httpapi.NewRouter(upstreams)
+	// On Cloud Run the backends are private; UPSTREAM_AUTH=google makes the
+	// gateway attach an ID token for each upstream. Locally, no auth is used.
+	var tokens httpapi.TokenSource
+	if config.String("UPSTREAM_AUTH", "none") == "google" {
+		tokens = httpapi.NewMetadataTokenSource()
+	}
+
+	router, err := httpapi.NewRouter(upstreams, tokens)
 	if err != nil {
 		log.Error("invalid upstream config", "err", err)
 		os.Exit(1)
