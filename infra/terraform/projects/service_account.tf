@@ -13,6 +13,7 @@ locals {
     "cloudresourcemanager.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
   ]
 }
 
@@ -41,10 +42,11 @@ resource "google_service_account_iam_member" "impersonators" {
   member             = each.value
 }
 
-# Manage everything inside the dev project, which was created by hand. The
-# service account creates every other project, which makes it their owner.
-resource "google_project_iam_member" "terraform_owner_dev" {
-  project = local.projects.dev.id
+# Manage everything inside each environment's project.
+resource "google_project_iam_member" "terraform_owner" {
+  for_each = google_project.env
+
+  project = each.value.project_id
   role    = "roles/owner"
   member  = google_service_account.terraform.member
 }

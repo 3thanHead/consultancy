@@ -57,27 +57,54 @@ make ci             # lint + test + build (same as CI)
 
 Work on feature branches off `develop`; merge to `main` for releases.
 
+
 ## Infrastructure (GCP free tier)
 
-Terraform runs as the `terraform` service account, which you impersonate with your own gcloud login. There are no keys. To be allowed to impersonate it, your account must be in the `impersonators` list in `infra/terraform/projects/terraform.tfvars`. Infrastructure changes are applied only after their PR is merged to `develop`.
+Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/` and applies on merge to `develop`, so `develop` always matches the GCP projects. Merging an infrastructure PR is the approval, so its description must show the plan and cost.
+
+- `infra/terraform/projects/` holds one GCP project per environment, a $1/month budget alert, the Terraform service account, GitHub's keyless sign-in, and the state bucket.
+- `infra/terraform/environments/dev/` holds an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit.
+
+Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
+
+**Credentials:** Terraform runs as the `terraform` service account, and there are no keys.
+- You impersonate it with your own gcloud login. Your account must be in the `impersonators` list.
+- CI impersonates it through Workload Identity Federation, which works only for workflows in this repo.
+
+State is in the `auto-consultant-515504-tfstate` bucket, with one prefix per root.
+
+To plan locally:
 
 ```sh
 gcloud auth application-default login
 cp infra/terraform/projects/terraform.tfvars.example infra/terraform/projects/terraform.tfvars   # then fill it in
-make tf-init tf-plan TF_DIR=infra/terraform/projects   # projects, budget, Terraform service account
-make tf-init tf-plan                                   # dev environment
+make tf-init tf-plan TF_DIR=infra/terraform/projects
+make tf-init tf-plan
 ```
 
-**First time only:** the service account doesn't exist yet, so the impersonated plans fail with `impersonate: status code 404`. Create it once with your own login, applying only what `service_account.tf` defines:
+### One-time setup
 
-```sh
-terraform -chdir=infra/terraform/projects apply -var impersonate=false \
-  -target=google_project_service.admin -target=google_service_account.terraform \
-  -target=google_service_account_iam_member.impersonators -target=google_project_iam_member.terraform_owner_dev \
-  -target=google_organization_iam_member.terraform_project_creator -target=google_billing_account_iam_member.terraform
-```
+This is done once, by the owner, from `develop`. Until it's done, the Terraform workflow is skipped.
 
-Everything after that runs as the service account.
-
-- `infra/terraform/projects/` holds one GCP project per environment, a $1/month budget alert, and the Terraform service account.
-- `infra/terraform/environments/dev/` holds an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit. Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
+1. Create the state bucket. Terraform then imports and manages it.
+   ```sh
+   gcloud storage buckets create gs://auto-consultant-515504-tfstate --project=auto-consultant-515504 \
+     --location=us-central1 --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
+   ```
+2. Move the existing local state into the bucket, and set up the dev root's backend:
+   ```sh
+   terraform -chdir=infra/terraform/projects init -migrate-state
+   terraform -chdir=infra/terraform/environments/dev init -migrate-state
+   ```
+3. Apply `projects` once with your own login, because the service account doesn't exist yet:
+   ```sh
+   terraform -chdir=infra/terraform/projects apply -var impersonate=false
+   ```
+   If impersonation later fails with an API "has not been used in project" error naming another project, run:
+   ```sh
+   gcloud auth application-default set-quota-project auto-consultant-515504
+   ```
+4. In the repo settings, under **Actions**:
+   - add the variable `GCP_WORKLOAD_IDENTITY_PROVIDER`, set to the output of `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider`;
+   - add the secrets `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_IMPERSONATORS`, set to the values in your `terraform.tfvars`. The impersonators value is a list, such as `["user:you@example.com"]`.
+5. Run the Terraform workflow on `develop` (Actions → Terraform → Run workflow). It applies the dev environment, and shows the `projects` root has no changes.
