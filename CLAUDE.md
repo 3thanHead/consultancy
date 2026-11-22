@@ -19,6 +19,7 @@ An automated consultancy platform: lead discovery, appointment booking, contract
 
 Use the Makefile for everything (`make help`). Key ones:
 
+- `make dev`: run every service + the web app locally (no GCP, no Docker); loads `.env`
 - `make ci`: everything CI runs. Run before committing.
 - `make run-<service>`, `make test-<service>`, `make build-<service>`
 - `make web-dev`, `make web-test`, `make web-lint`
@@ -32,6 +33,15 @@ Use the Makefile for everything (`make help`). Key ones:
 - Web: talk to the backend only through `web/src/api/client.ts`; use the `@/` alias for `src/` imports.
 - Terraform: pin provider versions; never commit state or `*.tfvars`.
 - Branching: feature branches off `develop`; `main` is release.
+
+## Local-first rule (important)
+
+The whole app must run locally with `make dev` and no GCP account, credentials or network access to Google. When adding anything cloud-specific (Firestore, Secret Manager, Pub/Sub, ID tokens, etc.):
+
+- put it behind an interface with a local implementation (in-memory, file, local Postgres, or the official emulator in `docker-compose.yml`);
+- select it by env var, with the local option as the default (e.g. `UPSTREAM_AUTH=none`); only Terraform sets the GCP values;
+- add the variable to `.env.example` with its local value;
+- tests must not call GCP.
 
 ## Cloud cost rule (important)
 

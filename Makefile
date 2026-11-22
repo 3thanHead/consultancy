@@ -10,6 +10,13 @@ WEB_DIR     := web
 TF_ENV      ?= dev
 TF_DIR      := infra/terraform/environments/$(TF_ENV)
 
+# Load local settings from .env (optional; copy .env.example) and export
+# only the variables it defines to every recipe.
+ifneq (,$(wildcard .env))
+include .env
+export $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
+endif
+
 # Default ports per service (override with PORT=...).
 PORT_gateway    := 8080
 PORT_leads      := 8081
@@ -28,6 +35,12 @@ help: ## Show this help
 
 .PHONY: setup
 setup: go-tidy web-install ## Install all dependencies
+
+##@ Local dev (no GCP or Docker needed)
+
+.PHONY: dev
+dev: ## Run all services + web locally with prefixed logs (Ctrl-C stops all)
+	./scripts/dev.sh
 
 ##@ Aggregate
 

@@ -38,19 +38,18 @@ Go 1.27+, Node 24+, Terraform 1.9+, Docker (optional, for `make up`).
 
 ## Getting started
 
+Everything runs locally. No GCP account or Docker is needed.
+
 ```sh
 make setup          # install deps
+cp .env.example .env  # optional; make loads it
+make dev            # all services + web, Ctrl-C stops all
+                    #   web      http://localhost:5173
+                    #   gateway  http://localhost:8080
+
 make help           # list all commands
-
-# run individual pieces
-make run-gateway    # :8080
-make run-leads      # :8081
-make web-dev        # :5173, proxies /api to the gateway
-
-# or the whole stack
-cp .env.example .env
-make up             # web on :3000, gateway on :8080
-
+make run-leads      # run a single service (:8081)
+make up             # optional: full stack + Postgres in Docker (web on :3000)
 make ci             # lint + test + build (same as CI)
 ```
 

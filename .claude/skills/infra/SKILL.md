@@ -20,7 +20,8 @@ The project runs on **Google Cloud's free tier**. Treat cost as a hard constrain
 
 3. **Never apply without approval.** `terraform plan` and `make tf-plan` are fine. `terraform apply`/`destroy`, `make tf-apply`, and any `gcloud` command that creates, deploys, updates or deletes resources always need the user's go-ahead. `.claude/settings.json` forces a permission prompt for these; don't work around it (for example by wrapping the command in a script).
 4. **Free limits change.** Before relying on a limit, check https://cloud.google.com/free/docs/free-cloud-features. If it differs from this file, tell the user and update this file.
-5. **Keep the guardrails** unless the user approves removing them: the free-region validation, the `max_instances` validation, scale to zero (`min_instance_count = 0`), `cpu_idle = true`, the Artifact Registry cleanup policies, and the budget alert.
+5. **Local first.** Every GCP dependency needs a local default: an env-selected implementation or emulator, with the GCP setting supplied only by Terraform. `make dev` must keep working with no GCP access. See "Local-first rule" in `CLAUDE.md`.
+6. **Keep the guardrails** unless the user approves removing them: the free-region validation, the `max_instances` validation, scale to zero (`min_instance_count = 0`), `cpu_idle = true`, the Artifact Registry cleanup policies, and the budget alert.
 
 ## Free-tier catalog (verify against the link above)
 
