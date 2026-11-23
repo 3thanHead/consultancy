@@ -2,15 +2,15 @@
 # Projects cost nothing; the free tier is shared across the billing account.
 locals {
   projects = {
-    dev  = { id = "auto-consultant-515504", name = "Auto Consultant Dev" }
-    prod = { id = "auto-consultant-prod", name = "Auto Consultant Prod" }
+    dev  = { id = "consultancy-dev-960073", name = "Consultancy Dev" }
+    prod = { id = "consultancy-prod-960073", name = "Consultancy Prod" }
   }
 }
 
 # The dev project was created in the console before Terraform managed it.
 import {
   to = google_project.env["dev"]
-  id = "auto-consultant-515504"
+  id = "consultancy-dev-960073"
 }
 
 resource "google_project" "env" {

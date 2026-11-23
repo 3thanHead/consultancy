@@ -1,6 +1,6 @@
-# auto-consultant
+# consultancy
 
-Automated consultancy platform: finds leads, books appointments, handles contract e-signature, and serves a customer-facing web app.
+Consultancy platform: finds leads, books appointments, handles contract e-signature, and serves a customer-facing web app.
 
 ## Stack
 
@@ -71,7 +71,7 @@ Resources are added when they are needed, not as placeholders. See [.claude/skil
 - Run `make auth` to sign in with your own Google account. It sets up gcloud and Terraform to act as the `terraform` service account, the only one to impersonate. Only members of the admin Google group (`admin_group` in `terraform.tfvars`) can impersonate it, which makes that group the only way to get infrastructure write access. Add or remove admins in the group, not in Terraform.
 - CI impersonates it through Workload Identity Federation, which works only for workflows in this repo.
 
-State is in the `auto-consultant-515504-tfstate` bucket, with one prefix per root.
+State is in the `consultancy-dev-960073-tfstate` bucket, with one prefix per root.
 
 To plan locally:
 
@@ -89,7 +89,7 @@ This is done once, by the owner, from `main` after a release that includes this 
 1. Sign in as yourself, because the service account doesn't exist yet. Then create the state bucket, which Terraform imports and manages afterwards.
    ```sh
    make auth GCP_IMPERSONATE=
-   gcloud storage buckets create gs://auto-consultant-515504-tfstate --project=auto-consultant-515504 \
+   gcloud storage buckets create gs://consultancy-dev-960073-tfstate --project=consultancy-dev-960073 \
      --location=us-central1 --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
    ```
 2. Move the existing local state into the bucket, and set up the dev root's backend:

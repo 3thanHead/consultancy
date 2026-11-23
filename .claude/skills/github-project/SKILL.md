@@ -1,12 +1,12 @@
 ---
 name: github-project
-description: Manage the "Automated Consultancy" GitHub project board and its issues. Covers writing tickets (titles, acceptance criteria and QA), breaking work into sub-issues, epic labels, converting drafts, board status and priority order. Use for any request about tickets, issues, epics, sub-issues, drafts, the backlog or the project board.
+description: Manage the "Consultancy" GitHub project board and its issues. Covers writing tickets (titles, acceptance criteria and QA), breaking work into sub-issues, epic labels, converting drafts, board status and priority order. Use for any request about tickets, issues, epics, sub-issues, drafts, the backlog or the project board.
 ---
 
 # GitHub project and tickets
 
-- **Board:** project 9 "Automated Consultancy", owned by `3thanHead`, at https://github.com/users/3thanHead/projects/9
-- **Repo:** `3thanHead/auto-consultant`. Every ticket is an issue here.
+- **Board:** project 9 "Consultancy", owned by `3thanHead`, at https://github.com/users/3thanHead/projects/9
+- **Repo:** `3thanHead/consultancy`. Every ticket is an issue here.
 - **Reference flow:** [lifecycle.md](lifecycle.md) has the client lifecycle flowchart and maps each step to its ticket.
 
 ## Before you start
@@ -138,15 +138,15 @@ gh project item-edit --project-id <PVT_id> --id <PVTI_item> --field-id <field> -
 
 # Convert a draft item to an issue
 gh api graphql -f query='mutation($i:ID!,$r:ID!){convertProjectV2DraftIssueItemToIssue(input:{itemId:$i,repositoryId:$r}){item{content{... on Issue{number}}}}}' \
-  -f i=<PVTI_item> -f r=$(gh repo view 3thanHead/auto-consultant --json id --jq .id)
+  -f i=<PVTI_item> -f r=$(gh repo view 3thanHead/consultancy --json id --jq .id)
 
 # Labels and titles
-gh issue edit N --repo 3thanHead/auto-consultant --add-label "epic: platform" --remove-label "epic: sales"
-gh issue edit N --repo 3thanHead/auto-consultant --title "..."
+gh issue edit N --repo 3thanHead/consultancy --add-label "epic: platform" --remove-label "epic: sales"
+gh issue edit N --repo 3thanHead/consultancy --title "..."
 
 # Sub-issues (REST takes the issue's numeric database id, not its number)
-gh api repos/3thanHead/auto-consultant/issues/PARENT/sub_issues
-gh api -X POST repos/3thanHead/auto-consultant/issues/PARENT/sub_issues -F sub_issue_id=$(gh api repos/3thanHead/auto-consultant/issues/CHILD --jq .id)
+gh api repos/3thanHead/consultancy/issues/PARENT/sub_issues
+gh api -X POST repos/3thanHead/consultancy/issues/PARENT/sub_issues -F sub_issue_id=$(gh api repos/3thanHead/consultancy/issues/CHILD --jq .id)
 ```
 
 ## Gotchas

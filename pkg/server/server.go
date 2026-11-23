@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/3thanHead/auto-consultant/pkg/config"
+	"github.com/3thanHead/consultancy/pkg/config"
 )
 
 // Run serves handler until SIGINT/SIGTERM, then shuts down gracefully.

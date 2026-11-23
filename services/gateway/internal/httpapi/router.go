@@ -7,7 +7,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 
-	"github.com/3thanHead/auto-consultant/pkg/server"
+	"github.com/3thanHead/consultancy/pkg/server"
 )
 
 // Upstreams holds base URLs of the internal services.

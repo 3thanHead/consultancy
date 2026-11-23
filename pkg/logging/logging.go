@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/3thanHead/auto-consultant/pkg/config"
+	"github.com/3thanHead/consultancy/pkg/config"
 )
 
 // New returns a JSON logger in non-development environments and a text

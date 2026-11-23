@@ -14,7 +14,7 @@ variable "admin_group" {
 
   validation {
     condition     = can(regex("^[^@:\\s]+@[^@:\\s]+\\.[a-z]+$", var.admin_group))
-    error_message = "Set admin_group to a Google group's email, such as auto-consultant-admins@googlegroups.com (no \"group:\" prefix)."
+    error_message = "Set admin_group to a Google group's email, such as consultancy-admins@googlegroups.com (no \"group:\" prefix)."
   }
 }
 

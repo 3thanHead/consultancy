@@ -9,14 +9,14 @@ resource "google_project_service" "storage" {
 
 import {
   to = google_storage_bucket.tfstate
-  id = "auto-consultant-515504-tfstate"
+  id = "consultancy-dev-960073-tfstate"
 }
 
 # Free tier: Standard storage in us-central1 (5 GB). State files are a few KB;
 # old versions beyond the newest 10 are deleted.
 resource "google_storage_bucket" "tfstate" {
   project                     = local.projects.dev.id
-  name                        = "auto-consultant-515504-tfstate"
+  name                        = "consultancy-dev-960073-tfstate"
   location                    = "US-CENTRAL1"
   storage_class               = "STANDARD"
   uniform_bucket_level_access = true

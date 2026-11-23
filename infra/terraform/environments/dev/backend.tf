@@ -1,6 +1,6 @@
 terraform {
   backend "gcs" {
-    bucket = "auto-consultant-515504-tfstate"
+    bucket = "consultancy-dev-960073-tfstate"
     prefix = "environments/dev"
   }
 }

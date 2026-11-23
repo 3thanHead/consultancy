@@ -8,7 +8,7 @@
 # Needs gh (with the project scope) and jq.
 set -euo pipefail
 
-REPO=3thanHead/auto-consultant
+REPO=3thanHead/consultancy
 OWNER=3thanHead
 PROJECT=9
 NEW_STATUS=Backlog

@@ -10,7 +10,7 @@
 # FINDINGS.json format is in SKILL.md. Needs gh and jq.
 set -euo pipefail
 
-REPO=3thanHead/auto-consultant
+REPO=3thanHead/consultancy
 
 usage() { sed -n '4,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 num() { [[ ${1:-} =~ ^[0-9]+$ ]] || usage; }

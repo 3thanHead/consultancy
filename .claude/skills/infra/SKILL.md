@@ -51,11 +51,11 @@ Cloud SQL, AlloyDB, Memorystore, GKE nodes, load balancers or API Gateway, Cloud
 ## Layout and conventions
 
 - `infra/terraform/projects/`: what spans environments: one GCP project per environment and the billing budget. Run it with `make tf-plan TF_DIR=infra/terraform/projects`.
-  - Projects: dev is `auto-consultant-515504`, prod is `auto-consultant-prod` (planned, not yet applied). Staging is added when #43 is picked up.
+  - Projects: dev is `consultancy-dev-960073`, prod is `consultancy-prod-960073` (planned, not yet applied). Staging is added when #43 is picked up.
   - Budget: $1/month on the whole billing account, alerting billing admins at 50%, 90% and 100% of gross spend (credits excluded). It's live. Don't raise it without the user's approval.
-  - Terraform service account `terraform@auto-consultant-515504.iam.gserviceaccount.com` (`service_account.tf`): no keys. Only members of the admin Google group (`admin_group` tfvar) can impersonate it with their own gcloud login. That group is the only way people get infrastructure write access: never grant Token Creator, owner or editor to an individual user.
+  - Terraform service account `terraform@consultancy-dev-960073.iam.gserviceaccount.com` (`service_account.tf`): no keys. Only members of the admin Google group (`admin_group` tfvar) can impersonate it with their own gcloud login. That group is the only way people get infrastructure write access: never grant Token Creator, owner or editor to an individual user.
   - GitHub Actions (`github_actions.tf`): a Workload Identity Federation pool limited to this repo, allowed to impersonate the Terraform service account and to use the state bucket.
-  - State bucket `auto-consultant-515504-tfstate` (`state.tf`): versioned, with `prevent_destroy`.
+  - State bucket `consultancy-dev-960073-tfstate` (`state.tf`): versioned, with `prevent_destroy`.
 - **Credentials:** every root impersonates the Terraform service account. It's the only service account anyone impersonates for now, and only through the admin group. Never use a service account key. Sign in with `make auth`: it logs in with the person's own account, sets the dev project as the quota project, and sets gcloud to impersonate the Terraform service account. Terraform impersonates through its provider config. The only exception is the one-time setup's first apply of `projects/`, which creates the account with `-var impersonate=false` (your own login).
 - **CI secrets:** the workflow reads `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_ADMIN_GROUP` (secrets) and `GCP_WORKLOAD_IDENTITY_PROVIDER` (a variable). A new per-person variable in `projects/` needs a matching secret, or the CI plan fails.
 - `infra/terraform/environments/dev/`: root module for the dev project. Today it holds only the provider, project/region variables and the Artifact Registry repo (`registry.tf`).

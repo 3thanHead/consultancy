@@ -7,7 +7,7 @@ description: Open pull requests linked to their tickets (Refs #N in every commit
 
 Run this after opening a PR, or when asked to review one. The owner reviews and merges. You never approve, merge or resolve threads.
 
-- **Repo:** `3thanHead/auto-consultant`. PRs go into `develop`.
+- **Repo:** `3thanHead/consultancy`. PRs go into `develop`.
 - **Script:** [scripts/review.sh](scripts/review.sh) (Bash with `gh` and `jq`) posts the review, lists the threads and replies to them.
 
 ## 0. Open the PR linked to its tickets
@@ -26,8 +26,8 @@ Every PR is tied to the board tickets it works on, so each issue shows the PR an
 ## 1. Gather context
 
 ```bash
-gh pr view N --repo 3thanHead/auto-consultant --json title,body,baseRefName,headRefName,state
-gh pr diff N --repo 3thanHead/auto-consultant
+gh pr view N --repo 3thanHead/consultancy --json title,body,baseRefName,headRefName,state
+gh pr diff N --repo 3thanHead/consultancy
 ```
 
 - Read the whole diff, plus enough of each changed file around the changes to know how the code is called.
@@ -121,6 +121,6 @@ Then stop. Don't approve, merge or apply infrastructure. The owner reviews and m
 
 ## Gotchas
 
-- **`gh pr edit` can fail** on a deprecated Projects (classic) GraphQL field. Use the REST API instead: `gh api -X PATCH repos/3thanHead/auto-consultant/pulls/N -f title=... -F body=@file.md`.
+- **`gh pr edit` can fail** on a deprecated Projects (classic) GraphQL field. Use the REST API instead: `gh api -X PATCH repos/3thanHead/consultancy/pulls/N -f title=... -F body=@file.md`.
 - **You can't approve or request changes on your own PR.** Reviews are always event `COMMENT`.
 - **A comment on a line outside the diff fails** with a 422 error for the whole review. The `--dry-run` check catches this.
