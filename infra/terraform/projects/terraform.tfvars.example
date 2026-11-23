@@ -2,4 +2,4 @@
 # gcloud organizations list / gcloud billing accounts list
 org_id          = "000000000000"
 billing_account = "XXXXXX-XXXXXX-XXXXXX"
-admin_group     = "consultancy-admins@googlegroups.com" # Google group: members get infrastructure write access
+admins          = ["user:you@gmail.com"] # people with infrastructure write access

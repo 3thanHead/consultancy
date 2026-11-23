@@ -63,7 +63,7 @@ else
 	  echo "Signed in as yourself, but can't impersonate $(GCP_IMPERSONATE)."; \
 	  case $$err in \
 	    *"Gaia id not found"*) echo "It doesn't exist yet. For the one-time setup (README), run: make auth GCP_IMPERSONATE=" ;; \
-	    *PERMISSION_DENIED*) echo "You don't have Token Creator on it. Ask an admin to add you to the admin group." ;; \
+	    *PERMISSION_DENIED*) echo "You don't have Token Creator on it. Ask an admin to add you to the admins list in Terraform." ;; \
 	    *) echo "$$err" | grep -m1 '^ERROR' ;; \
 	  esac; \
 	  exit 1; \
