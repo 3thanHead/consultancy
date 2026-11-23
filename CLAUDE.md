@@ -1,6 +1,6 @@
-# Auto Consultant
+# Consultancy
 
-An automated consultancy platform: lead discovery, appointment booking, contract e-signature, and a customer-facing web app.
+A consultancy platform: lead discovery, appointment booking, contract e-signature, and a customer-facing web app.
 
 ## Layout
 
@@ -17,7 +17,7 @@ An automated consultancy platform: lead discovery, appointment booking, contract
 
 ## Tickets
 
-Work is tracked on the "Automated Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority order is platform init, then platform, then the rest.
+Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority order is platform init, then platform, then the rest.
 
 ## Pull requests
 

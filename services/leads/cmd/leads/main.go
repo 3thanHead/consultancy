@@ -4,10 +4,10 @@ package main
 import (
 	"os"
 
-	"github.com/3thanHead/auto-consultant/pkg/config"
-	"github.com/3thanHead/auto-consultant/pkg/logging"
-	"github.com/3thanHead/auto-consultant/pkg/server"
-	"github.com/3thanHead/auto-consultant/services/leads/internal/httpapi"
+	"github.com/3thanHead/consultancy/pkg/config"
+	"github.com/3thanHead/consultancy/pkg/logging"
+	"github.com/3thanHead/consultancy/pkg/server"
+	"github.com/3thanHead/consultancy/services/leads/internal/httpapi"
 )
 
 func main() {

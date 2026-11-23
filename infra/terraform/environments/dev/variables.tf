@@ -1,7 +1,7 @@
 variable "project_id" {
   description = "GCP project ID (see infra/terraform/projects/main.tf)."
   type        = string
-  default     = "auto-consultant-515504"
+  default     = "consultancy-dev-960073"
 }
 
 variable "region" {

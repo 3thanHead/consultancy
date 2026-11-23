@@ -1,4 +1,4 @@
-# Auto Consultant monorepo task runner.
+# Consultancy monorepo task runner.
 # Run `make help` to list targets.
 
 SHELL := /bin/bash
@@ -10,7 +10,7 @@ WEB_DIR     := web
 TF_ENV      ?= dev
 TF_DIR      ?= infra/terraform/environments/$(TF_ENV)
 TF_ROOTS    := infra/terraform/projects $(wildcard infra/terraform/environments/*)
-GCP_PROJECT := auto-consultant-515504
+GCP_PROJECT := consultancy-dev-960073
 # The only service account to impersonate. Empty (make auth GCP_IMPERSONATE=)
 # means use your own login, which is needed only for the one-time setup.
 GCP_IMPERSONATE ?= terraform@$(GCP_PROJECT).iam.gserviceaccount.com
@@ -63,7 +63,7 @@ else
 	  echo "Signed in as yourself, but can't impersonate $(GCP_IMPERSONATE)."; \
 	  case $$err in \
 	    *"Gaia id not found"*) echo "It doesn't exist yet. For the one-time setup (README), run: make auth GCP_IMPERSONATE=" ;; \
-	    *PERMISSION_DENIED*) echo "You don't have Token Creator on it. Ask an admin to add you to the admin group." ;; \
+	    *PERMISSION_DENIED*) echo "You don't have Token Creator on it. Ask an admin to add you to the admins list in Terraform." ;; \
 	    *) echo "$$err" | grep -m1 '^ERROR' ;; \
 	  esac; \
 	  exit 1; \
@@ -126,7 +126,7 @@ lint-%: ## Vet one service
 	cd services/$* && go vet ./...
 
 docker-%: ## Build one service's Docker image
-	docker build -f services/Dockerfile --build-arg SERVICE=$* -t auto-consultant/$*:local .
+	docker build -f services/Dockerfile --build-arg SERVICE=$* -t consultancy/$*:local .
 
 ##@ Web frontend
 

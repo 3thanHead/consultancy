@@ -7,7 +7,7 @@ resource "google_project_service" "artifactregistry" {
 # cleanup policy keeps only the 3 most recent versions of each image.
 resource "google_artifact_registry_repository" "images" {
   location      = var.region
-  repository_id = "auto-consultant"
+  repository_id = "consultancy"
   format        = "DOCKER"
 
   cleanup_policies {

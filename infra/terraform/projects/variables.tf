@@ -8,13 +8,13 @@ variable "billing_account" {
   type        = string
 }
 
-variable "admin_group" {
-  description = "Email of the Google group whose members may impersonate the Terraform service account (infrastructure write access)."
-  type        = string
+variable "admins" {
+  description = "People who may impersonate the Terraform service account (infrastructure write access), as user:EMAIL."
+  type        = list(string)
 
   validation {
-    condition     = can(regex("^[^@:\\s]+@[^@:\\s]+\\.[a-z]+$", var.admin_group))
-    error_message = "Set admin_group to a Google group's email, such as auto-consultant-admins@googlegroups.com (no \"group:\" prefix)."
+    condition     = length(var.admins) > 0 && alltrue([for m in var.admins : can(regex("^user:[^@:\\s]+@[^@:\\s]+\\.[a-z]+$", m))])
+    error_message = "Set admins to a non-empty list such as [\"user:you@gmail.com\"]."
   }
 }
 

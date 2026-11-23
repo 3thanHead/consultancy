@@ -4,7 +4,7 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/3thanHead/auto-consultant/pkg/server"
+	"github.com/3thanHead/consultancy/pkg/server"
 )
 
 // NewRouter returns the service's HTTP routes.

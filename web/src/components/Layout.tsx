@@ -5,7 +5,7 @@ export function Layout() {
     <div className="layout">
       <header className="header">
         <Link to="/" className="brand">
-          Auto Consultant
+          Consultancy
         </Link>
       </header>
       <main className="main">

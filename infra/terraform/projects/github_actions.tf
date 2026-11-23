@@ -7,7 +7,7 @@
 # read-only plan account if more people get push access.
 
 locals {
-  github_repo = "3thanHead/auto-consultant"
+  github_repo = "3thanHead/consultancy"
   # Every workflow run in this repository.
   github_principal = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${local.github_repo}"
 }
