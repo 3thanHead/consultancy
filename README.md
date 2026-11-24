@@ -97,9 +97,11 @@ This is done once, by the owner, from `main` after a release that includes this 
    terraform -chdir=infra/terraform/projects init -migrate-state
    terraform -chdir=infra/terraform/environments/dev init -migrate-state
    ```
-3. Apply `projects` once with your own login, which creates the service account. Then switch to impersonating it:
+3. Apply `projects` once with your own login, which creates the service account. Then let it create projects in the org (Terraform doesn't manage this grant, because that would need read access to the whole org IAM policy), and switch to impersonating it:
    ```sh
    terraform -chdir=infra/terraform/projects apply -var impersonate=false
+   gcloud organizations add-iam-policy-binding ORG_ID --role=roles/resourcemanager.projectCreator \
+     --member=serviceAccount:terraform@consultancy-dev-960073.iam.gserviceaccount.com
    make auth
    ```
 4. In the repo settings, under **Actions**:
