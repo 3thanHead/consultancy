@@ -60,7 +60,7 @@ Work on feature branches off `develop`; merge to `main` for releases.
 
 ## Infrastructure (GCP free tier)
 
-Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/` and every push to `develop`, and applies on merge to `main`, so `main` always matches the GCP projects. Merging the release PR (`develop` → `main`) is the approval, so the infrastructure PRs it contains must show their plan and cost.
+Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. A merge to `develop` applies `environments/dev` and plans the shared `projects` root; a merge to `main` applies every root, so `main` always matches the GCP projects. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost.
 
 - `infra/terraform/projects/` holds one GCP project per environment, a $1/month budget alert, the Terraform service account, GitHub's keyless sign-in, and the state bucket.
 - `infra/terraform/environments/dev/` holds an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit.
