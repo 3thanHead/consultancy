@@ -65,7 +65,7 @@ Keep this section current: update it when work is merged, applied or decided. It
 - the `projects/` root (projects, budget, `terraform` service account, GitHub Workload Identity Federation, state bucket);
 - `make auth`;
 - the admin-group access (`admin_group` tfvar);
-- the Terraform workflow: plans on PRs, applies `environments/dev` on `develop` and every root on `main`;
+- the Terraform workflow: plans on PRs, applies `environments/dev` on `develop` and `projects` on `main`;
 - the `github-project` and `github-review` skills.
 
 **Next: restructure Terraform per environment** (decided with the owner on 2026-11-22; not started):

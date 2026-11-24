@@ -60,7 +60,7 @@ Work on feature branches off `develop`; merge to `main` for releases.
 
 ## Infrastructure (GCP free tier)
 
-Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. A merge to `develop` applies `environments/dev` and plans the shared `projects` root; a merge to `main` applies every root, so `main` always matches the GCP projects. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost.
+Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. Each root applies from one branch only: a merge to `develop` applies `environments/dev`, and a merge to `main` applies the shared `projects` root. Every other run plans. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost.
 
 - `infra/terraform/projects/` holds one GCP project per environment, a $1/month budget alert, the Terraform service account, GitHub's keyless sign-in, and the state bucket.
 - `infra/terraform/environments/dev/` holds an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit.
@@ -105,4 +105,4 @@ This is done once, by the owner, from `main` after a release that includes this 
 4. In the repo settings, under **Actions**:
    - add the variable `GCP_WORKLOAD_IDENTITY_PROVIDER`, set to the output of `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider`;
    - add the secrets `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_ADMINS`, set to the values in your `terraform.tfvars` (`TF_VAR_ADMINS` is the list as JSON, such as `["user:you@gmail.com"]`).
-5. Run the Terraform workflow on `main` (Actions → Terraform → Run workflow). It applies the dev environment, and shows the `projects` root has no changes.
+5. Run the Terraform workflow (Actions → Terraform → Run workflow) on `develop`, which applies the dev environment, and on `main`, which shows the `projects` root has no changes.
