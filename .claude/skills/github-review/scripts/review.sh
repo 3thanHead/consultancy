@@ -31,7 +31,14 @@ case $cmd in
       and (.title | type == "string") and (.body | type == "string"))' "$file" >/dev/null \
       || { echo "invalid findings: see the format in SKILL.md" >&2; exit 1; }
 
-    head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
+    info=$(gh api "repos/$REPO/pulls/$pr" --jq '"\(.base.ref) \(.head.sha)"')
+    base=${info%% *} head=${info#* }
+    # Release PRs (develop into main) carry code already reviewed in its PR into
+    # develop, so they get no review.
+    if [[ $base == main ]]; then
+      echo "PR #$pr is a release PR into main: its code was reviewed on the way into develop, so it gets no review" >&2
+      exit 1
+    fi
     # Lines a review comment can anchor to: added or context lines on the new side.
     lines=$(gh api "repos/$REPO/pulls/$pr/files" --paginate --jq '.[] | select(.patch) | {path: .filename, patch}' |
       jq -rs '.[] | .path as $p | (.patch | split("\n")) as $rows
