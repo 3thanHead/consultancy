@@ -7,6 +7,8 @@ description: Open pull requests linked to their tickets (Refs #N in every commit
 
 Run this after opening a PR, or when asked to review one. The owner reviews and merges. You never approve, merge or resolve threads.
 
+**Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so don't post findings or review comments on them. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
+
 - **Repo:** `3thanHead/consultancy`. PRs go into `develop`.
 - **Script:** [scripts/review.sh](scripts/review.sh) (Bash with `gh` and `jq`) posts the review, lists the threads and replies to them.
 
