@@ -12,7 +12,7 @@ A consultancy platform: lead discovery, appointment booking, contract e-signatur
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
-- `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget) and `environments/<env>/` roots. Minimal: only resources in real use, no placeholders.
+- `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
 - `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, run-checks)
 
 ## Tickets
@@ -65,7 +65,7 @@ Keep this section current: update it when work is merged, applied or decided. It
 - the `projects/` root (projects, budget, `terraform` service account, GitHub Workload Identity Federation, state bucket);
 - `make auth`;
 - the admin-group access (`admin_group` tfvar);
-- the Terraform workflow: plans on PRs, applies `environments/dev` on `develop` and `projects` on `main`;
+- the Terraform workflow: one job per root; plans on PRs, applies `environments/dev` on `develop` and `projects` and `environments/prod` on `main`;
 - the `github-project` and `github-review` skills.
 
 **Next: restructure Terraform per environment** (decided with the owner on 2026-11-22; not started):

@@ -1,18 +1,25 @@
 name: Terraform
 
-# Each root applies from exactly one branch, and every other run plans it:
-# - environments/dev applies on develop (merging a PR into develop is the
-#   approval), so develop always matches the dev project;
-# - projects (the shared root) applies on main (merging the release PR is the
-#   approval), so main always matches it.
+# One job per Terraform root, so each environment has its own check, job
+# summary and PR comment. Each root applies from exactly one branch, and every
+# other run plans it (see .github/scripts/terraform.sh):
+# - projects (shared: projects, budget, service account, state) applies on main;
+# - environments/dev applies on develop (merging a PR into develop approves it);
+# - environments/prod applies on main (merging the release PR approves it).
 # main never applies dev: it lags develop and would roll dev back.
 
 on:
   pull_request:
-    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform.yml"
+      - ".github/scripts/terraform.sh"
   push:
     branches: [develop, main]
-    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform.yml"
+      - ".github/scripts/terraform.sh"
   workflow_dispatch:
 
 # develop and main each get their own apply group. A group keeps only one
@@ -28,16 +35,25 @@ concurrency:
 permissions:
   contents: read
   id-token: write # Workload Identity Federation
+  pull-requests: write # one plan comment per root
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  EVENT: ${{ github.event_name }}
+  REF: ${{ github.ref }}
+  REPO: ${{ github.repository }}
+  PR: ${{ github.event.pull_request.number }}
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
-  terraform:
-    name: Terraform ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && 'apply' || 'plan' }}
+  # First: it owns the service account and the state bucket the others use.
+  projects:
+    name: projects
     # Skipped until the one-time setup (README) has set this variable.
     if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
     runs-on: ubuntu-latest
     env:
-      TF_IN_AUTOMATION: "1"
-      TF_INPUT: "0"
       TF_VAR_org_id: ${{ secrets.TF_VAR_ORG_ID }}
       TF_VAR_billing_account: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
       TF_VAR_admins: ${{ secrets.TF_VAR_ADMINS }}
@@ -50,37 +66,29 @@ jobs:
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-      - name: Plan or apply every root
-        env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-        run: |
-          set -euo pipefail
-          # Pushes and manual runs apply projects on main and environments/dev on
-          # develop. Everything else plans.
-          applies() {
-            [[ $EVENT != pull_request ]] || return 1
-            case $REF in
-              refs/heads/main) [[ $1 == projects ]] ;;
-              refs/heads/develop) [[ $1 == environments/dev ]] ;;
-              *) return 1 ;;
-            esac
-          }
-          # projects first: it owns the service account and the state bucket.
-          for root in projects environments/dev; do
-            dir=infra/terraform/$root
-            mode=plan
-            if applies "$root"; then mode=apply; fi
-            terraform -chdir="$dir" init -lock-timeout=5m
-            if [[ $mode == apply ]]; then
-              terraform -chdir="$dir" apply -auto-approve -lock-timeout=5m -no-color | tee "$RUNNER_TEMP/out.txt"
-            else
-              terraform -chdir="$dir" plan -lock=false -no-color | tee "$RUNNER_TEMP/out.txt"
-            fi
-            {
-              echo "### $mode: \`$root\`"
-              echo '```'
-              grep -E '^  # |^(Plan:|No changes|Apply complete)' "$RUNNER_TEMP/out.txt" || true
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          done
+      - run: .github/scripts/terraform.sh projects
+
+  environment:
+    name: ${{ matrix.env }}
+    needs: projects
+    # Pull requests plan every environment even if the projects plan failed.
+    # Pushes stop if projects failed, so an environment never applies on top
+    # of a broken shared root.
+    if: >-
+      !cancelled() && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+      (needs.projects.result == 'success' || github.event_name == 'pull_request')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      - run: .github/scripts/terraform.sh environments/${{ matrix.env }}
