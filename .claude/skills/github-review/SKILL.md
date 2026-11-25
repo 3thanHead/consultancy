@@ -54,13 +54,12 @@ gh pr view N --repo 3thanHead/consultancy --comments      # its "## Claude revie
 - **Check each finding before fixing it.** Trace the code or reproduce it, as in 2b. If a finding is wrong, don't change the code; say why in the reply.
 - Findings in the summary that have no line (for example something missing from the PR) are fixed the same way; answer them in one PR comment.
 
-**The check is skipped** (its log says why) when:
-- the `CLAUDE_CODE_OAUTH_TOKEN` secret isn't set;
+**A green check doesn't mean it reviewed.** When it can't review, the check still passes, and it posts nothing. Treat the review as skipped if the check passed but there's no `## Claude review` summary comment newer than the PR's last push. That happens when:
+- the `CLAUDE_CODE_OAUTH_TOKEN` secret isn't set (the log has a notice);
 - the PR changes `claude-review.yml` itself;
-- the workflow isn't on `main` yet, or differs from the copy there;
-- the PR is a draft, or a release PR into `main`.
+- the workflow isn't on `main` yet, or differs from the copy there.
 
-Then, except for a release PR, review by hand with 2b.
+The check doesn't run at all on a draft or a release PR into `main`. If the review was skipped, except for a release PR, review by hand with 2b.
 
 ### 2b. Manual review (when the CI review is skipped)
 
