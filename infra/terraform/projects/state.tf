@@ -9,7 +9,9 @@ resource "google_project_service" "storage" {
 
 import {
   to = google_storage_bucket.tfstate
-  id = "consultancy-dev-960073-tfstate"
+  # project/bucket, so the import records the project (a bare bucket name
+  # leaves it unset, which forces a replacement).
+  id = "consultancy-dev-960073/consultancy-dev-960073-tfstate"
 }
 
 # Free tier: Standard storage in us-central1 (5 GB). State files are a few KB;
