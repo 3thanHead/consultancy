@@ -1,4 +1,4 @@
-# One GCP project per environment. Staging is added when it is needed (#43).
+# One GCP project per environment: dev and prod. There is no staging for now.
 # Projects cost nothing; the free tier is shared across the billing account.
 locals {
   projects = {

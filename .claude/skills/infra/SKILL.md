@@ -51,7 +51,7 @@ Cloud SQL, AlloyDB, Memorystore, GKE nodes, load balancers or API Gateway, Cloud
 ## Layout and conventions
 
 - `infra/terraform/projects/`: what spans environments: one GCP project per environment and the billing budget. Run it with `make tf-plan TF_DIR=infra/terraform/projects`.
-  - Projects: dev is `consultancy-dev-960073`, prod is `consultancy-prod-960073` (both live). Staging is added when #43 is picked up.
+  - Projects: dev is `consultancy-dev-960073`, prod is `consultancy-prod-960073` (both live). There is no staging project for now.
   - Budget: $1/month on the whole billing account, alerting billing admins at 50%, 90% and 100% of gross spend (credits excluded). It's live. Don't raise it without the user's approval.
   - Terraform service account `terraform@consultancy-dev-960073.iam.gserviceaccount.com` (`service_account.tf`): no keys. Its org-level `roles/resourcemanager.projectCreator` grant is made by hand in the one-time setup and is not in Terraform, because managing it would need read access to the whole org IAM policy. Only the people in the `admins` tfvar (a list of `user:EMAIL`, kept in the gitignored `terraform.tfvars` so no email is committed) can impersonate it with their own gcloud login. That list is the only way people get infrastructure write access: grant Token Creator only through it, and never grant owner or editor to a person.
   - GitHub Actions (`github_actions.tf`): a Workload Identity Federation pool limited to this repo, allowed to impersonate the Terraform service account and to use the state bucket.
