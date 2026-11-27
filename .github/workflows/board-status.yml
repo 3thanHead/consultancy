@@ -2,7 +2,8 @@ name: Board status
 
 # Moves the tickets a pull request references on the "Consultancy" board
 # (project 9) as the PR moves: In Review while a PR into develop is open, QA
-# (or back to In Progress for `Refs` tickets) when it merges, and Done when a
+# (or back to In Progress for `Refs` tickets) when it merges (with any parent whose
+# sub-issues are then all in QA), and Done when a
 # release into main ships the PRs that close them. The rules are in
 # .github/scripts/board-status.sh.
 #
