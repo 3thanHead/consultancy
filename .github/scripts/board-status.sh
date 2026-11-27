@@ -39,6 +39,12 @@ close_ref='\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+'
 # Issue numbers referenced in the text on stdin, one per line, matching $1.
 refs() { { grep -oiE "$1" || true; } | { grep -oE "[0-9]+$" || true; } | sort -un; }
 
+# Only `gh api` is used: `gh pr` and `gh project` also check for the read:org
+# scope, which PROJECT_TOKEN (`project` and `repo`) doesn't have.
+
+# A PR's description (empty if it has none).
+pr_body() { gh api "repos/$REPO/pulls/$1" --jq '.body // ""'; }
+
 # A PR's commit messages, all of them (`gh pr view` stops at 100; the API
 # lists up to 250).
 commit_messages() {
@@ -47,14 +53,14 @@ commit_messages() {
 
 # A PR's description and commit messages, as plain text.
 pr_text() {
-  gh pr view "$1" -R "$REPO" --json body --jq .body
+  pr_body "$1"
   commit_messages "$1"
 }
 
-pr_json=$(gh pr view "$pr" -R "$REPO" --json state,isDraft,baseRefName)
-state=$(jq -r .state <<<"$pr_json")
-draft=$(jq -r .isDraft <<<"$pr_json")
-base=$(jq -r .baseRefName <<<"$pr_json")
+pr_json=$(gh api "repos/$REPO/pulls/$pr")
+state=$(jq -r 'if .state == "open" then "OPEN" elif .merged then "MERGED" else "CLOSED" end' <<<"$pr_json")
+draft=$(jq -r .draft <<<"$pr_json")
+base=$(jq -r .base.ref <<<"$pr_json")
 
 case $base:$state in
   develop:OPEN) [[ $draft == true ]] && target="In Progress" || target="In Review" ;;
@@ -76,9 +82,9 @@ if [[ $target == Done ]]; then
   released=$(
     { grep -oE '^Merge pull request #[0-9]+|\(#[0-9]+\)$' || true; } <<<"$headlines" |
     { grep -oE '[0-9]+' || true; } | sort -un)
-  text=$(gh pr view "$pr" -R "$REPO" --json body --jq .body)
+  text=$(pr_body "$pr")
   for n in $released; do
-    text+=$'\n'$(gh pr view "$n" -R "$REPO" --json body --jq .body)
+    text+=$'\n'$(pr_body "$n")
   done
   issues=$(refs "$close_ref" <<<"$text")
 else
@@ -96,7 +102,7 @@ fi
 # stays In Review while one of those is still open.
 in_review=""
 if [[ $target == QA ]]; then
-  others=$(gh pr list -R "$REPO" --base develop --state open --json number --jq '.[].number')
+  others=$(gh api --paginate "repos/$REPO/pulls?state=open&base=develop&per_page=100" --jq '.[].number')
   text=""
   for n in $others; do
     [[ $n == "$pr" ]] || text+=$'\n'$(pr_text "$n")
@@ -181,8 +187,14 @@ for n in $issues; do
   fi
 
   if [[ $dry_run == false ]]; then
-    gh project item-edit --project-id "$project_id" --id "$(jq -r .id <<<"$item")" \
-      --field-id "$field_id" --single-select-option-id "$(option_id "$want")" >/dev/null
+    gh api graphql -f project="$project_id" -f item="$(jq -r .id <<<"$item")" \
+      -f field="$field_id" -f option="$(option_id "$want")" -f query='
+        mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+          updateProjectV2ItemFieldValue(input: {
+            projectId: $project, itemId: $item, fieldId: $field,
+            value: { singleSelectOptionId: $option }
+          }) { projectV2Item { id } }
+        }' >/dev/null
   fi
   echo "#$n: $current → $want"
   summary+=("- #$n: $current → $want")
