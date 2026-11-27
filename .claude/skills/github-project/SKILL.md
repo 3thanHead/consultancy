@@ -25,11 +25,11 @@ description: Manage the "Consultancy" GitHub project board and its issues. Cover
 - **New items go to Backlog.** The Status options are Backlog, Todo, In Progress, In Review, QA and Done.
 - **PRs move their tickets.** The Board status workflow (`.github/workflows/board-status.yml`) sets the status from the PR that references a ticket (`Closes #N` or `Refs #N` in its description or commits):
   - a PR into `develop` opened or marked ready: In Review;
-  - merged: QA for the tickets it closes, back to In Progress for the ones it only refs (their work continues). A ticket stays In Review while another open PR references it;
+  - merged: QA for the tickets it closes, back to In Progress for the ones it only refs (their work continues). A ticket stays In Review while another open PR closes it (or, for a `Refs` ticket, references it);
   - a draft, or closed without merging: back to In Progress, if it was In Review;
   - a release PR into `main` merged: Done for the tickets the released PRs close, and the board then closes the issue.
 
-  Done tickets never move. Move the rest by hand: Backlog → Todo → In Progress as work starts, and QA → Done for tickets only ever referenced with `Refs`. To catch a PR up by hand, run `REPO=3thanHead/consultancy .github/scripts/board-status.sh PR` (add `--dry-run` to only print the moves).
+  A PR that only refs a ticket never moves it out of QA; only a PR that closes it moves it back to In Review. Done tickets never move. Move the rest by hand: Backlog → Todo → In Progress as work starts, and QA → Done for tickets only ever referenced with `Refs`. To catch a PR up by hand, run `REPO=3thanHead/consultancy .github/scripts/board-status.sh PR` (add `--dry-run` to only print the moves).
 
 ### Titles
 - Use the imperative, sentence case and specific wording, with product names spelled correctly. Examples: "Implement e-signature flow for document handling", "Configure IAP and IAM service account authentication".

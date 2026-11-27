@@ -12,11 +12,13 @@
 # - PR into develop, open and ready: In Review.
 # - PR into develop, merged: QA for the tickets it closes (`Closes`, `Fixes`
 #   or `Resolves`). Tickets it only `Refs` go back to In Progress, since their
-#   work continues. Either way a ticket stays In Review while another open PR
-#   into develop references it.
+#   work continues. A ticket stays In Review while another open PR into
+#   develop closes it (or, for a `Refs` ticket, references it).
 # - PR into develop, a draft or closed without merging: In Progress, but only
 #   for tickets in In Review (a ticket already further along stays put).
 #   The same applies to `Refs` tickets of a merged PR.
+# - A PR that only `Refs` a ticket never moves it out of QA: only a PR that
+#   closes it (a fix after QA fails, say) moves it back to In Review.
 # - Release PR into main, merged: Done for the tickets that the PRs it releases
 #   close (`Closes`, `Fixes` or `Resolves`). The board's "Auto-close issue"
 #   workflow then closes the issue. Tickets only referenced with `Refs` stay.
@@ -87,6 +89,7 @@ if [[ $target == Done ]]; then
     text+=$'\n'$(pr_body "$n")
   done
   issues=$(refs "$close_ref" <<<"$text")
+  closes=$issues
 else
   text=$(pr_text "$pr")
   issues=$(refs "$any_ref" <<<"$text")
@@ -98,16 +101,19 @@ if [[ -z $issues ]]; then
   exit 0
 fi
 
-# Tickets referenced by the other open PRs into develop. A merged PR's ticket
-# stays In Review while one of those is still open.
-in_review=""
+# Tickets referenced (other_refs) and closed (other_closes) by the other open
+# PRs into develop. A merged PR's ticket stays In Review while one of those
+# is still open.
+other_refs=""
+other_closes=""
 if [[ $target == QA ]]; then
   others=$(gh api --paginate "repos/$REPO/pulls?state=open&base=develop&per_page=100" --jq '.[].number')
   text=""
   for n in $others; do
     [[ $n == "$pr" ]] || text+=$'\n'$(pr_text "$n")
   done
-  in_review=$(refs "$any_ref" <<<"$text")
+  other_refs=$(refs "$any_ref" <<<"$text")
+  other_closes=$(refs "$close_ref" <<<"$text")
 fi
 
 board=$(gh api graphql -F owner="$owner" -F number="$project" -f query='
@@ -165,16 +171,23 @@ for n in $issues; do
   fi
   current=$(jq -r '.fieldValueByName.name // "No status"' <<<"$item")
 
+  closed_here=false
+  grep -qx "$n" <<<"$closes" && closed_here=true
   want=$target
   if [[ $want == QA ]]; then
-    if grep -qx "$n" <<<"$in_review"; then
-      want="In Review"
-    elif ! grep -qx "$n" <<<"$closes"; then
+    if [[ $closed_here == true ]]; then
+      grep -qx "$n" <<<"$other_closes" && want="In Review"
+    else
       want="In Progress"
+      grep -qx "$n" <<<"$other_refs" && want="In Review"
     fi
   fi
   if [[ $current == Done ]]; then
     echo "#$n: Done; left as is."
+    continue
+  fi
+  if [[ $current == QA && $closed_here == false ]]; then
+    echo "#$n: QA, and PR #$pr only refers to it; left as is."
     continue
   fi
   if [[ $want == "In Progress" && $current != "In Review" ]]; then
