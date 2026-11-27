@@ -22,6 +22,8 @@
 #   workflow then closes the issue. Tickets only referenced with `Refs` stay.
 # Done tickets never move.
 set -euo pipefail
+# A failed gh call inside $(...) stops the script too.
+shopt -s inherit_errexit
 
 pr=${1:?usage: board-status.sh PR [--dry-run]}
 dry_run=false
@@ -37,13 +39,19 @@ close_ref='\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+'
 # Issue numbers referenced in the text on stdin, one per line, matching $1.
 refs() { { grep -oiE "$1" || true; } | { grep -oE "[0-9]+$" || true; } | sort -un; }
 
-# The PR's description and commit messages, as plain text.
-pr_text() {
-  gh pr view "$1" -R "$REPO" --json body,commits \
-    --jq '.body, (.commits[] | .messageHeadline, .messageBody)'
+# A PR's commit messages, all of them (`gh pr view` stops at 100; the API
+# lists up to 250).
+commit_messages() {
+  gh api --paginate "repos/$REPO/pulls/$1/commits" --jq '.[].commit.message'
 }
 
-pr_json=$(gh pr view "$pr" -R "$REPO" --json state,isDraft,baseRefName,body,commits)
+# A PR's description and commit messages, as plain text.
+pr_text() {
+  gh pr view "$1" -R "$REPO" --json body --jq .body
+  commit_messages "$1"
+}
+
+pr_json=$(gh pr view "$pr" -R "$REPO" --json state,isDraft,baseRefName)
 state=$(jq -r .state <<<"$pr_json")
 draft=$(jq -r .isDraft <<<"$pr_json")
 base=$(jq -r .baseRefName <<<"$pr_json")
@@ -63,15 +71,18 @@ closes=""
 if [[ $target == Done ]]; then
   # A release PR's tickets are the ones closed by the PRs it releases: its
   # merge commits ("Merge pull request #N") or squashed commits ("... (#N)").
-  released=$(jq -r '.commits[].messageHeadline' <<<"$pr_json" |
-    { grep -oE '^Merge pull request #[0-9]+|\(#[0-9]+\)$' || true; } |
+  headlines=$(gh api --paginate "repos/$REPO/pulls/$pr/commits" \
+    --jq '.[].commit.message | split("\n")[0]')
+  released=$(
+    { grep -oE '^Merge pull request #[0-9]+|\(#[0-9]+\)$' || true; } <<<"$headlines" |
     { grep -oE '[0-9]+' || true; } | sort -un)
-  issues=$({
-    jq -r .body <<<"$pr_json"
-    for n in $released; do gh pr view "$n" -R "$REPO" --json body --jq .body; done
-  } | refs "$close_ref")
+  text=$(gh pr view "$pr" -R "$REPO" --json body --jq .body)
+  for n in $released; do
+    text+=$'\n'$(gh pr view "$n" -R "$REPO" --json body --jq .body)
+  done
+  issues=$(refs "$close_ref" <<<"$text")
 else
-  text=$(jq -r '.body, (.commits[] | .messageHeadline, .messageBody)' <<<"$pr_json")
+  text=$(pr_text "$pr")
   issues=$(refs "$any_ref" <<<"$text")
   closes=$(refs "$close_ref" <<<"$text")
 fi
@@ -86,7 +97,11 @@ fi
 in_review=""
 if [[ $target == QA ]]; then
   others=$(gh pr list -R "$REPO" --base develop --state open --json number --jq '.[].number')
-  in_review=$(for n in $others; do [[ $n == "$pr" ]] || pr_text "$n"; done | refs "$any_ref")
+  text=""
+  for n in $others; do
+    [[ $n == "$pr" ]] || text+=$'\n'$(pr_text "$n")
+  done
+  in_review=$(refs "$any_ref" <<<"$text")
 fi
 
 board=$(gh api graphql -F owner="$owner" -F number="$project" -f query='
