@@ -24,7 +24,7 @@ Every PR is tied to the board tickets it works on, so each issue shows the PR an
   - `Refs #N` for tickets it only advances, or for parent issues.
   This adds the PR to each issue's timeline.
 - **Find the numbers first:** use the `github-project` skill's board snapshot. If a change has no ticket, ask whether to create one (in Backlog) rather than leaving it unlinked.
-- **The default branch is `main`, and PRs go into `develop`.** Because of that, `Closes #N` neither closes the issue nor adds the PR to the issue's Development panel when the PR merges into `develop`; that happens when the release PR merges into `main`. Until then, the timeline links are what connect the issue to the PR. Move the ticket's board status yourself, with the `github-project` skill.
+- **The default branch is `main`, and PRs go into `develop`.** Because of that, `Closes #N` neither closes the issue nor adds the PR to the issue's Development panel when the PR merges into `develop`; that happens when the release PR merges into `main`. Until then, the timeline links are what connect the issue to the PR. The Board status workflow moves the tickets: In Review when the PR opens, QA (or back to In Progress for `Refs` tickets) when it merges, and Done when the release merges into `main`, so use `Closes` only for tickets the PR finishes. If the workflow is skipped (no `PROJECT_TOKEN` secret), move them with the `github-project` skill.
 - **Don't rewrite pushed commits** just to add a reference. Put the missing `Refs #N` in the PR description and in later commits.
 
 ## 1. Gather context

@@ -21,7 +21,7 @@ Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `
 
 ## Pull requests
 
-PRs go into `develop`, and the owner reviews and merges them. Tag every commit with `Refs #N` for its tickets, and list them in the PR description with `Closes #N` or `Refs #N`, so issues link to the PR. CI runs a Claude review on every PR into `develop` (`.github/workflows/claude-review.yml`). After opening a PR, run the `github-review` skill: wait for that review (or review by hand if it was skipped), fix the important findings, reply to every thread, then leave the PR for the owner. Release PRs (`develop` → `main`) skip the review: their code was reviewed on the way into `develop`.
+PRs go into `develop`, and the owner reviews and merges them. Tag every commit with `Refs #N` for its tickets, and list them in the PR description with `Closes #N` or `Refs #N`, so issues link to the PR. CI runs a Claude review on every PR into `develop` (`.github/workflows/claude-review.yml`). After opening a PR, run the `github-review` skill: wait for that review (or review by hand if it was skipped), fix the important findings, reply to every thread, then leave the PR for the owner. Release PRs (`develop` → `main`) skip the review: their code was reviewed on the way into `develop`. The Board status workflow moves each PR's tickets on the board (In Review, then QA, then Done on release); see the `github-project` skill.
 
 ## Commands
 
@@ -55,7 +55,7 @@ The whole app must run locally with `make dev` and no GCP account, credentials o
 
 Infrastructure runs on GCP's free tier. Use free-tier resources first and get the user's explicit approval (state the estimated cost) before adding or resizing anything that can cost money, and before any `terraform apply` or resource-changing `gcloud` command. See the `infra` skill.
 
-## Current status (updated 2026-11-24)
+## Current status (updated 2026-11-27)
 
 Keep this section current: update it when work is merged, applied or decided. It's where to pick up from.
 
@@ -68,11 +68,9 @@ The old local `infra/terraform/projects/terraform.tfstate` is empty now that sta
 
 **CI can't plan or apply yet:** the repo has no `GCP_WORKLOAD_IDENTITY_PROVIDER` variable or `TF_VAR_*` secrets (README one-time setup step 4), so the Terraform workflow is skipped.
 
-**In review: #247** (into `develop`):
-- separate `environments/dev` and `environments/prod` roots sharing `modules/environment`, one CI job per root;
-- `environments/dev` applies on `develop`; `projects` and `environments/prod` apply on `main`;
-- applies run the exact plan they print, refuse deletes or replacements unless run by hand with `allow_destroy`, and a weekly scheduled run checks every root for drift;
-- #246's changes: the projects plan runs as the service account, and the org grant moves out of Terraform.
+**Merged into `develop`, not yet released to `main`:** #247 (separate `environments/dev` and `environments/prod` roots, applies per branch, plan-only applies, a destroy guard and a weekly drift check) and #250 (the Claude review in CI, which starts once it is on `main`).
+
+**In review: #251**, the Board status workflow and the board's new In Review status. It needs a `PROJECT_TOKEN` secret (see the README).
 
 **Next: finish the per-environment restructure** (decided with the owner on 2026-11-22). #247 does the roots and the apply split. Still to do:
 - **Admin project:** a new `auto-consultant-admin` project holds the service accounts, the GitHub sign-in and the state bucket, with no app resources, taking the shared pieces out of the dev project.
@@ -86,7 +84,8 @@ The old local `infra/terraform/projects/terraform.tfstate` is empty now that sta
 - This replaces the single `terraform` service account and the dev-project state bucket. Both are live, so the state has to move to the new bucket.
 
 **Waiting on the owner:**
-- Review and merge #247, then release `develop` to `main` and finish the README's one-time setup (step 4: the repo variable and secrets). Each apply needs the owner's go-ahead.
+- Review and merge #251, then release `develop` to `main` (PR #242) and finish the README's one-time setup (step 4: the repo variable and secrets). Each apply needs the owner's go-ahead.
+- Create the `PROJECT_TOKEN` secret for the Board status workflow.
 - Open questions on tickets:
   - close #6 as a duplicate of #2?
   - split the operations epic?

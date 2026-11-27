@@ -1,0 +1,53 @@
+name: Board status
+
+# Moves the tickets a pull request references on the "Consultancy" board
+# (project 9) as the PR moves: In Review while a PR into develop is open, QA
+# (or back to In Progress for `Refs` tickets) when it merges, and Done when a
+# release into main ships the PRs that close them. The rules are in
+# .github/scripts/board-status.sh.
+#
+# Setup (once, by the owner): the workflow's own token can't edit a user's
+# project, so it needs a personal access token (classic) with the `project`
+# and `repo` scopes, stored as a secret:
+#   gh secret set PROJECT_TOKEN --repo 3thanHead/consultancy
+# Until the secret exists, the job skips itself instead of failing.
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, converted_to_draft, edited, closed]
+    branches: [develop, main]
+
+concurrency:
+  group: board-status-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    name: Board status
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for project token
+        id: token
+        env:
+          TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "present=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "present=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::PROJECT_TOKEN is not set; skipping the board update."
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.token.outputs.present == 'true'
+
+      - name: Move tickets
+        if: steps.token.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: .github/scripts/board-status.sh "$PR"

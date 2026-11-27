@@ -68,6 +68,21 @@ Setup (once, by the owner):
 
 Until the secret exists, the review skips itself. The action also only runs when the workflow matches the copy on `main`, so reviews start once it has been released.
 
+## Board status
+
+The [Board status workflow](.github/workflows/board-status.yml) keeps the project board in step with pull requests, from the tickets each PR lists with `Closes #N` or `Refs #N`:
+
+| Pull request | Ticket status |
+|---|---|
+| Into `develop`, opened or marked ready | In Review |
+| Into `develop`, merged | QA for `Closes` tickets; back to In Progress for `Refs` tickets |
+| Into `develop`, turned into a draft or closed without merging | Back to In Progress (from In Review only) |
+| Release into `main`, merged | Done for the tickets the released PRs close; the board then closes them |
+
+A ticket stays In Review while another open PR references it, and Done tickets never move.
+
+Setup (once, by the owner): the workflow's own token can't edit a user-owned project, so create a [personal access token (classic)](https://github.com/settings/tokens) with the `project` and `repo` scopes and store it: `gh secret set PROJECT_TOKEN --repo 3thanHead/consultancy`. Until the secret exists, the workflow skips itself.
+
 
 ## Infrastructure (GCP free tier)
 
