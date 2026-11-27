@@ -57,6 +57,17 @@ make ci             # lint + test + build (same as CI)
 
 Work on feature branches off `develop`; merge to `main` for releases.
 
+## Code review
+
+Every non-draft PR into `develop` gets an automatic bug-focused review from Claude Code ([claude-review.yml](.github/workflows/claude-review.yml)). Once CI finishes, it checks the PR against `CLAUDE.md` and the skills. It confirms each suspected issue before reporting it, posts an inline comment for every important finding, and posts one summary comment (with nits and the CI result), which it replaces on later pushes. Release PRs into `main` aren't reviewed, because their code was reviewed on the way into `develop`. It runs on the owner's Claude subscription, so there's no per-use API cost.
+
+Setup (once, by the owner):
+
+1. Install the [Claude GitHub App](https://github.com/apps/claude) on this repo.
+2. Run `claude setup-token` (Pro or Max) and store the token: `gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo 3thanHead/consultancy`.
+
+Until the secret exists, the review skips itself. The action also only runs when the workflow matches the copy on `main`, so reviews start once it has been released.
+
 
 ## Infrastructure (GCP free tier)
 

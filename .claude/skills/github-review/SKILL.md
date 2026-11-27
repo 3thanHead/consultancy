@@ -1,16 +1,18 @@
 ---
 name: github-review
-description: Open pull requests linked to their tickets (Refs #N in every commit, Closes or Refs in the description), review them for bugs, post the findings as inline review comments, fix the important ones and reply to every thread, then leave the PR for the owner. Use when asked to review a PR, add review comments, address or fix review feedback, open or put up a PR, or as the review step after opening a PR.
+description: Open pull requests linked to their tickets (Refs #N in every commit, Closes or Refs in the description), get the Claude review that CI runs on every PR (or review by hand when it skips), fix the important findings and reply to every thread, then leave the PR for the owner. Use when asked to review a PR, add review comments, address or fix review feedback, open or put up a PR, or as the review step after opening a PR.
 ---
 
 # Pull request review
 
 Run this after opening a PR, or when asked to review one. The owner reviews and merges. You never approve, merge or resolve threads.
 
-**Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so don't post findings or review comments on them. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
+**CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and one `## Claude review` summary comment. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
+
+**Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so the CI review skips them, and you don't post findings or review comments on them. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
 
 - **Repo:** `3thanHead/consultancy`. PRs go into `develop`.
-- **Script:** [scripts/review.sh](scripts/review.sh) (Bash with `gh` and `jq`) posts the review, lists the threads and replies to them.
+- **Script:** [scripts/review.sh](scripts/review.sh) (Bash with `gh` and `jq`) posts a manual review, lists the threads and replies to them.
 
 ## 0. Open the PR linked to its tickets
 
@@ -36,7 +38,30 @@ gh pr diff N --repo 3thanHead/consultancy
 - Check the PR is `OPEN` with `review.sh state N`.
 - The rules a change must follow are in `CLAUDE.md` and in the skill for the area: `infra`, `github-project`, `add-go-service` or `add-web-page`.
 
-## 2. Find bugs
+## 2. Get the review
+
+### 2a. The CI review (normal case)
+
+Wait for the check, then read what it posted:
+
+```bash
+gh pr checks N --repo 3thanHead/consultancy --watch      # wait for "Claude review"
+.claude/skills/github-review/scripts/review.sh list N     # its inline comments
+gh pr view N --repo 3thanHead/consultancy --comments      # its "## Claude review" summary
+```
+
+- It reviews after CI finishes, so it can take as long as CI plus a few minutes. Each push starts a new review and cancels the one in progress.
+- **Check each finding before fixing it.** Trace the code or reproduce it, as in 2b. If a finding is wrong, don't change the code; say why in the reply.
+- Findings in the summary that have no line (for example something missing from the PR) are fixed the same way; answer them in one PR comment.
+
+**A green check doesn't mean it reviewed.** When it can't review, the check still passes, and it posts nothing. Treat the review as skipped if the check passed but there's no `## Claude review` summary comment newer than the PR's last push. That happens when:
+- the `CLAUDE_CODE_OAUTH_TOKEN` secret isn't set (the log has a notice);
+- the PR changes `claude-review.yml` itself;
+- the workflow isn't on `main` yet, or differs from the copy there.
+
+The check doesn't run at all on a draft or a release PR into `main`. If the review was skipped, except for a release PR, review by hand with 2b.
+
+### 2b. Manual review (when the CI review is skipped)
 
 Look for things that are actually wrong, not for style. For each area of the diff, check:
 
@@ -62,9 +87,9 @@ Each finding needs:
 
 Quality over quantity: a few real findings beat many speculative ones.
 
-## 3. Post the review
+## 3. Post a manual review (2b only)
 
-Write the findings to a JSON file in the scratchpad, most severe first:
+The CI review posts its own comments, so skip this step when it ran. Write the findings to a JSON file in the scratchpad, most severe first:
 
 ```json
 [
@@ -102,7 +127,7 @@ Write the findings to a JSON file in the scratchpad, most severe first:
 .claude/skills/github-review/scripts/review.sh reply N COMMENT_ID "Fixed in <sha>: what changed and how it was checked."
 ```
 
-Give every top-level comment a reply:
+Give every top-level comment a reply, from the CI review or a manual one:
 - what was fixed, with the commit SHA and how it was checked; or
 - why it wasn't changed; or
 - the question for the owner.
@@ -112,8 +137,9 @@ Leave the threads unresolved; the owner resolves them.
 ## 6. Hand off
 
 - Update the PR description if what the PR does changed, and tick its checks.
-- Wait for CI with `gh pr checks N --watch`.
+- Wait for CI with `gh pr checks N --watch`. Your fix push starts a new CI review: read what it posts, and handle any new important findings the same way. Stop after a round with no new important findings.
 - Tell the user:
+  - whether the CI review ran or you reviewed by hand;
   - how many findings there were, and of what severity;
   - which were fixed;
   - which are waiting on them;
