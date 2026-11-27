@@ -1,0 +1,115 @@
+name: Terraform
+
+# One job per Terraform root, so each environment has its own check, job
+# summary and PR comment. Each root applies from exactly one branch, and every
+# other run plans it (see .github/scripts/terraform.sh):
+# - projects (shared: projects, budget, service accounts, GitHub sign-in,
+#   state) applies on main;
+# - environments/dev applies on develop (merging a PR into develop approves it);
+# - environments/prod applies on main (merging the release PR approves it).
+# main never applies dev: it lags develop and would roll dev back.
+#
+# Applies run as the root's own service account, which GCP lets only that
+# branch use; every other run uses the read-only planner.
+#
+# Applies run the plan they print, and refuse to delete or replace anything
+# unless run by hand with allow_destroy. A weekly scheduled run checks every
+# root for drift (hand changes in GCP): main for projects and prod, develop
+# for dev.
+
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform.yml"
+      - ".github/scripts/terraform.sh"
+  push:
+    branches: [develop, main]
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform.yml"
+      - ".github/scripts/terraform.sh"
+  workflow_dispatch:
+    inputs:
+      allow_destroy:
+        description: Let the apply delete or replace resources
+        type: boolean
+        default: false
+  schedule:
+    - cron: "23 19 * * 0" # drift check, Sundays 19:23 UTC
+
+# develop and main each get their own apply group, and the drift check its
+# own, since a group keeps only one pending run: sharing one would let a
+# develop or drift run replace a queued main apply. Within a branch only the
+# newest run matters. Applies are never cancelled; stale plans for the same ref are. Terraform's state lock
+# serializes writes across branches. Plans run with -lock=false and don't
+# block applies.
+concurrency:
+  group: ${{ github.event_name == 'schedule' && 'terraform-drift' || github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && format('terraform-apply-{0}', github.ref_name) || format('terraform-plan-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}
+
+permissions:
+  contents: read
+  id-token: write # Workload Identity Federation
+  pull-requests: write # one plan comment per root
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  EVENT: ${{ github.event_name }}
+  REF: ${{ github.ref }}
+  REPO: ${{ github.repository }}
+  PR: ${{ github.event.pull_request.number }}
+  GH_TOKEN: ${{ github.token }}
+  ALLOW_DESTROY: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_destroy }}
+
+jobs:
+  # First: it owns the service accounts and the state bucket the others use.
+  projects:
+    name: projects
+    # Skipped until the one-time setup (README) has set this variable.
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    env:
+      TF_VAR_org_id: ${{ secrets.TF_VAR_ORG_ID }}
+      TF_VAR_billing_account: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
+      TF_VAR_admins: ${{ secrets.TF_VAR_ADMINS }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      - run: .github/scripts/terraform.sh projects
+
+  environment:
+    name: ${{ matrix.env }}
+    needs: projects
+    # Pull requests and drift checks plan every environment even if projects
+    # failed. Pushes stop if projects failed, so an environment never applies
+    # on top of a broken shared root.
+    if: >-
+      !cancelled() && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+      (needs.projects.result == 'success' || github.event_name == 'pull_request' || github.event_name == 'schedule')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    steps:
+      # Scheduled runs start on main, but dev is applied from develop, so its
+      # drift check compares GCP with develop's code.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && matrix.env == 'dev' && 'develop' || '' }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.2
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      - run: .github/scripts/terraform.sh environments/${{ matrix.env }}

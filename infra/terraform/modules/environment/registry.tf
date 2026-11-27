@@ -1,13 +1,16 @@
 resource "google_project_service" "artifactregistry" {
+  project            = var.project_id
   service            = "artifactregistry.googleapis.com"
   disable_on_destroy = false
 }
 
-# Docker images for all services. Free tier is 0.5 GB of storage, so the
-# cleanup policy keeps only the 3 most recent versions of each image.
+# Docker images for all services. The 0.5 GB free storage is shared by every
+# environment on the billing account, so the cleanup policy keeps only the 3
+# most recent versions of each image.
 resource "google_artifact_registry_repository" "images" {
+  project       = var.project_id
   location      = var.region
-  repository_id = "auto-consultant"
+  repository_id = "consultancy"
   format        = "DOCKER"
 
   cleanup_policies {

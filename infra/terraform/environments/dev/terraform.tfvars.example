@@ -1,2 +1,0 @@
-# Copy to terraform.tfvars (gitignored).
-project_id = "your-gcp-project-id"

@@ -1,4 +1,4 @@
-# Auto Consultant monorepo task runner.
+# Consultancy monorepo task runner.
 # Run `make help` to list targets.
 
 SHELL := /bin/bash
@@ -8,7 +8,14 @@ SERVICES    := gateway leads scheduling contracts
 GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
 WEB_DIR     := web
 TF_ENV      ?= dev
-TF_DIR      := infra/terraform/environments/$(TF_ENV)
+TF_DIR      ?= infra/terraform/environments/$(TF_ENV)
+TF_ROOTS    := infra/terraform/projects $(wildcard infra/terraform/environments/*)
+# The admin project: Terraform's service accounts and state live there, and
+# it's the quota project for your calls.
+GCP_PROJECT := consultancy-admin-960073
+# People impersonate only the read-only planner; applies run in CI. Empty
+# (make auth GCP_IMPERSONATE=) means your own login, for the one-time setup.
+GCP_IMPERSONATE ?= terraform-plan@$(GCP_PROJECT).iam.gserviceaccount.com
 
 # Load local settings from .env (optional; copy .env.example) and export
 # only the variables it defines to every recipe.
@@ -33,8 +40,38 @@ help: ## Show this help
 
 ##@ Setup
 
-.PHONY: setup
+.PHONY: setup auth
 setup: go-tidy web-install ## Install all dependencies
+
+# Application-default credentials stay your own login: the tf-* targets pass
+# GCP_IMPERSONATE to Terraform as GOOGLE_IMPERSONATE_SERVICE_ACCOUNT, and
+# gcloud impersonates through its config.
+# Impersonation is tested before it's saved, so a failure leaves gcloud on
+# your own login instead of on an account it can't use.
+# (On WSL, gcloud prints "gio: Operation not supported" when it can't open a
+# browser; open the printed URL yourself.)
+auth: ## Sign in to GCP; gcloud and Terraform then act as the read-only Terraform planner
+	gcloud auth login --update-adc --quiet
+	gcloud auth application-default set-quota-project $(GCP_PROJECT) --quiet
+	gcloud config set project $(GCP_PROJECT) --quiet
+ifeq ($(GCP_IMPERSONATE),)
+	@gcloud config unset auth/impersonate_service_account --quiet 2>/dev/null
+	@echo "Signed in as yourself, with no impersonation (one-time setup only)."
+else
+	@if err=$$(gcloud auth print-access-token --impersonate-service-account=$(GCP_IMPERSONATE) 2>&1 >/dev/null); then \
+	  gcloud config set auth/impersonate_service_account $(GCP_IMPERSONATE) --quiet 2>/dev/null; \
+	  echo "Signed in. gcloud and Terraform act as $(GCP_IMPERSONATE)."; \
+	else \
+	  gcloud config unset auth/impersonate_service_account --quiet 2>/dev/null; \
+	  echo "Signed in as yourself, but can't impersonate $(GCP_IMPERSONATE)."; \
+	  case $$err in \
+	    *"Gaia id not found"*) echo "It doesn't exist yet. For the one-time setup (README), run: make auth GCP_IMPERSONATE=" ;; \
+	    *PERMISSION_DENIED*) echo "You don't have Token Creator on it. Ask an admin to add you to the admins list in Terraform." ;; \
+	    *) echo "$$err" | grep -m1 '^ERROR' ;; \
+	  esac; \
+	  exit 1; \
+	fi
+endif
 
 ##@ Local dev (no GCP or Docker needed)
 
@@ -92,7 +129,7 @@ lint-%: ## Vet one service
 	cd services/$* && go vet ./...
 
 docker-%: ## Build one service's Docker image
-	docker build -f services/Dockerfile --build-arg SERVICE=$* -t auto-consultant/$*:local .
+	docker build -f services/Dockerfile --build-arg SERVICE=$* -t consultancy/$*:local .
 
 ##@ Web frontend
 
@@ -127,11 +164,11 @@ down: ## Stop the local stack
 logs: ## Tail local stack logs
 	docker compose logs -f
 
-##@ Terraform (TF_ENV=dev by default)
+##@ Terraform (TF_ENV=dev by default; TF_DIR=infra/terraform/projects for projects and budget)
 
 .PHONY: tf-init tf-fmt tf-fmt-check tf-validate tf-plan tf-apply
 tf-init: ## terraform init
-	terraform -chdir=$(TF_DIR) init
+	GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=$(GCP_IMPERSONATE) terraform -chdir=$(TF_DIR) init
 
 tf-fmt: ## Format Terraform files
 	terraform fmt -recursive infra/terraform
@@ -139,15 +176,17 @@ tf-fmt: ## Format Terraform files
 tf-fmt-check: ## Check Terraform formatting
 	terraform fmt -recursive -check infra/terraform
 
-tf-validate: ## Validate Terraform without a backend
-	terraform -chdir=$(TF_DIR) init -backend=false -input=false >/dev/null
-	terraform -chdir=$(TF_DIR) validate
+tf-validate: ## Validate every Terraform root without a backend
+	@for d in $(TF_ROOTS); do \
+		terraform -chdir=$$d init -backend=false -input=false >/dev/null && \
+		terraform -chdir=$$d validate || exit 1; \
+	done
 
-tf-plan: ## terraform plan
-	terraform -chdir=$(TF_DIR) plan
+tf-plan: ## terraform plan, as the read-only planner (it can't lock state)
+	GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=$(GCP_IMPERSONATE) terraform -chdir=$(TF_DIR) plan -lock=false
 
-tf-apply: ## terraform apply
-	terraform -chdir=$(TF_DIR) apply
+tf-apply: ## terraform apply: one-time setup only, with GCP_IMPERSONATE= (CI applies everything else)
+	GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=$(GCP_IMPERSONATE) terraform -chdir=$(TF_DIR) apply
 
 ##@ Housekeeping
 

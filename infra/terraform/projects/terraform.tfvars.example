@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (gitignored).
+# Projects (fixed in the code): admin consultancy-admin-960073, dev
+# consultancy-dev-960073, prod consultancy-prod-960073.
+# gcloud organizations list / gcloud billing accounts list
+org_id          = "000000000000"
+billing_account = "XXXXXX-XXXXXX-XXXXXX"
+admins          = ["user:you@gmail.com"] # people who can plan (read-only); applies run only in CI

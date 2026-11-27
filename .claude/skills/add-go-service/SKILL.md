@@ -9,13 +9,13 @@ Follow the existing services (`services/leads` is the simplest reference). For a
 
 1. **Module**: create `services/<name>/go.mod`:
    ```
-   module github.com/3thanHead/auto-consultant/services/<name>
+   module github.com/3thanHead/consultancy/services/<name>
 
    go 1.27
 
-   require github.com/3thanHead/auto-consultant/pkg v0.0.0
+   require github.com/3thanHead/consultancy/pkg v0.0.0
 
-   replace github.com/3thanHead/auto-consultant/pkg => ../../pkg
+   replace github.com/3thanHead/consultancy/pkg => ../../pkg
    ```
    Add `./services/<name>` to the `use` block in `go.work` (keep it sorted).
 2. **Entrypoint**: `services/<name>/cmd/<name>/main.go`, which calls `config.Load("<name>", <port>)`, `logging.New`, `server.Run`. Copy from leads.

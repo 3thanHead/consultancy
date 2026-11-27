@@ -2,7 +2,7 @@
 x-service-env: &service-env
   APP_ENV: development
   LOG_LEVEL: debug
-  DATABASE_URL: postgres://app:app@postgres:5432/auto_consultant?sslmode=disable
+  DATABASE_URL: postgres://app:app@postgres:5432/consultancy?sslmode=disable
 
 x-service: &service
   depends_on:
@@ -15,11 +15,11 @@ services:
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
-      POSTGRES_DB: auto_consultant
+      POSTGRES_DB: consultancy
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d auto_consultant"]
+      test: ["CMD-SHELL", "pg_isready -U app -d consultancy"]
       interval: 5s
       retries: 10
 

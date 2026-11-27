@@ -1,6 +1,6 @@
-# auto-consultant
+# consultancy
 
-Automated consultancy platform: finds leads, books appointments, handles contract e-signature, and serves a customer-facing web app.
+Consultancy platform: finds leads, books appointments, handles contract e-signature, and serves a customer-facing web app.
 
 ## Stack
 
@@ -24,7 +24,7 @@ Automated consultancy platform: finds leads, books appointments, handles contrac
 │   └── Dockerfile       # shared service image build
 ├── pkg/                 # shared Go library (config, logging, server)
 ├── web/                 # React + TS frontend
-├── infra/terraform/     # environments/<env>/ (GCP)
+├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI
 ├── docker-compose.yml
@@ -57,12 +57,118 @@ make ci             # lint + test + build (same as CI)
 
 Work on feature branches off `develop`; merge to `main` for releases.
 
+## Code review
+
+Every non-draft PR into `develop` gets an automatic bug-focused review from Claude Code ([claude-review.yml](.github/workflows/claude-review.yml)). Once CI finishes, it checks the PR against `CLAUDE.md` and the skills. It confirms each suspected issue before reporting it, posts an inline comment for every important finding, and posts one summary comment (with nits and the CI result), which it replaces on later pushes. Release PRs into `main` aren't reviewed, because their code was reviewed on the way into `develop`. It runs on the owner's Claude subscription, so there's no per-use API cost.
+
+Setup (once, by the owner):
+
+1. Install the [Claude GitHub App](https://github.com/apps/claude) on this repo.
+2. Run `claude setup-token` (Pro or Max) and store the token: `gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo 3thanHead/consultancy`.
+
+Until the secret exists, the review skips itself. The action also only runs when the workflow matches the copy on `main`, so reviews start once it has been released.
+
+## Board status
+
+The [Board status workflow](.github/workflows/board-status.yml) keeps the project board in step with pull requests, from the tickets each PR lists with `Closes #N` or `Refs #N`:
+
+| Pull request | Ticket status |
+|---|---|
+| Into `develop`, opened or marked ready | In Review |
+| Into `develop`, merged | QA for `Closes` tickets; back to In Progress for `Refs` tickets |
+| Into `develop`, turned into a draft or closed without merging | Back to In Progress (from In Review only) |
+| Release into `main`, merged | Done for the tickets the released PRs close; the board then closes them |
+
+A ticket stays In Review while another open PR closes it (or, for a `Refs` ticket, references it). A PR that only `Refs` a ticket never moves it out of QA; only a PR that closes it (a fix after QA fails, say) moves it back to In Review. Done tickets never move.
+
+Setup (once, by the owner): the workflow's own token can't edit a user-owned project, so create a [personal access token (classic)](https://github.com/settings/tokens) with the `project` and `repo` scopes and store it: `gh secret set PROJECT_TOKEN --repo 3thanHead/consultancy`. Until the secret exists, the workflow skips itself.
+
+
 ## Infrastructure (GCP free tier)
 
+Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. Each root applies from one branch only: a merge to `develop` applies `environments/dev`, and a merge to `main` applies the shared `projects` root and `environments/prod`. Every other run plans. Each root is a separate job, with its own check and its own PR comment showing its plan. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost. Each apply runs the exact plan it prints, and refuses a plan that deletes or replaces anything unless the workflow is run by hand with **allow_destroy** ticked. A weekly scheduled run fails if any root has drifted from its code (`main` for `projects` and prod, `develop` for dev).
+
+- `infra/terraform/projects/` is the shared root. It holds the admin project (`consultancy-admin-960073`), one GCP project per environment (`consultancy-dev-960073` and `consultancy-prod-960073`), a $1/month budget alert, Terraform's service accounts, GitHub's keyless sign-in, and the state bucket. The admin project holds only what Terraform runs on, with no app resources.
+- `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both).
+
+Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
+
+**Credentials:** there are no keys. Terraform runs as one service account per root, all in the admin project, and GCP lets each one be used only from the branch that applies its root:
+
+| Service account | Can do | Used by |
+|---|---|---|
+| `terraform-shared` | Owner of all three projects; links billing and manages the budget | CI applies of `projects`, from `main` only |
+| `terraform-dev` | Owner of the dev project; writes only the `environments/dev/` state | CI applies of `environments/dev`, from `develop` only |
+| `terraform-prod` | Owner of the prod project; writes only the `environments/prod/` state | CI applies of `environments/prod`, from `main` only |
+| `terraform-plan` | Reads everything, changes nothing | Pull requests, drift checks, and the people in `admins` |
+
+- Run `make auth` to sign in with your own Google account. It sets up gcloud and Terraform to act as `terraform-plan`, so you can plan any root but not apply. Only the people in the `admins` list in `terraform.tfvars` can impersonate it. To add or remove an admin, change the list (and the `TF_VAR_ADMINS` secret) and release it to `main`.
+- Applies run only in CI. GitHub signs in through Workload Identity Federation, which works only for workflows in this repo.
+
+State is in the `consultancy-admin-960073-tfstate` bucket, with one prefix per root.
+
+To plan locally:
+
 ```sh
-cp infra/terraform/environments/dev/terraform.tfvars.example infra/terraform/environments/dev/terraform.tfvars
-gcloud auth application-default login
-make tf-init && make tf-plan
+make auth
+cp infra/terraform/projects/terraform.tfvars.example infra/terraform/projects/terraform.tfvars   # then fill it in
+make tf-init tf-plan TF_DIR=infra/terraform/projects
+make tf-init tf-plan
 ```
 
-Terraform holds only what is actually used: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit. Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
+### One-time setup
+
+This is done once, by the owner, from `main` after a release that includes this setup. Until it is done, the Terraform workflow is skipped. Run it as yourself: none of Terraform's service accounts exist yet. Steps marked **(move)** are only for moving off the earlier setup, which kept the service account and the state in the dev project; skip them on a fresh setup.
+
+1. Sign in as yourself, with no impersonation:
+   ```sh
+   gcloud config unset auth/impersonate_service_account
+   ```
+2. Create the admin project, enable the APIs Terraform calls there, and create the state bucket. Terraform imports the project and the bucket and manages them afterwards. Then set the admin project as your quota project:
+   ```sh
+   gcloud projects create consultancy-admin-960073 --organization=ORG_ID --name="Consultancy Admin"
+   gcloud billing projects link consultancy-admin-960073 --billing-account=BILLING_ACCOUNT
+   gcloud services enable --project=consultancy-admin-960073 billingbudgets.googleapis.com cloudbilling.googleapis.com \
+     cloudresourcemanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com serviceusage.googleapis.com \
+     storage.googleapis.com sts.googleapis.com
+   gcloud storage buckets create gs://consultancy-admin-960073-tfstate --project=consultancy-admin-960073 \
+     --location=us-central1 --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
+   gcloud storage buckets update gs://consultancy-admin-960073-tfstate --versioning
+   make auth GCP_IMPERSONATE=
+   ```
+3. **(move)** Copy the state from the old bucket, then point every root at the new one:
+   ```sh
+   gcloud storage cp -r "gs://consultancy-dev-960073-tfstate/*" gs://consultancy-admin-960073-tfstate/
+   ```
+   On both setups, run:
+   ```sh
+   for r in projects environments/dev environments/prod; do terraform -chdir=infra/terraform/$r init -reconfigure; done
+   ```
+4. **(move)** Revoke the old `terraform` service account's grant to create projects, because the next step deletes that account:
+   ```sh
+   gcloud organizations remove-iam-policy-binding ORG_ID --role=roles/resourcemanager.projectCreator \
+     --member=serviceAccount:terraform@consultancy-dev-960073.iam.gserviceaccount.com
+   ```
+5. Apply `projects` once with your own login. It creates the service accounts, GitHub's sign-in and the projects, and on a move it deletes the old service account and sign-in from the dev project. Then let `terraform-shared` create projects in the org (Terraform doesn't manage this grant, because that would need read access to the whole org IAM policy):
+   ```sh
+   make tf-apply TF_DIR=infra/terraform/projects GCP_IMPERSONATE=
+   gcloud organizations add-iam-policy-binding ORG_ID --role=roles/resourcemanager.projectCreator \
+     --member=serviceAccount:terraform-shared@consultancy-admin-960073.iam.gserviceaccount.com
+   ```
+6. Switch to the planner, and check that every root plans. New IAM grants can take a few minutes to work. `projects` and `environments/dev` should show no changes; `environments/prod` adds its Artifact Registry repo, which CI applies from `main`.
+   ```sh
+   make auth
+   make tf-plan TF_DIR=infra/terraform/projects
+   make tf-plan TF_ENV=dev
+   make tf-plan TF_ENV=prod
+   ```
+7. In the repo settings, under **Actions**:
+   - set the variable `GCP_WORKLOAD_IDENTITY_PROVIDER` to the output of `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider`;
+   - add the secrets `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_ADMINS`, set to the values in your `terraform.tfvars` (`TF_VAR_ADMINS` is the list as JSON, such as `["user:you@gmail.com"]`).
+8. Run the Terraform workflow (Actions → Terraform → Run workflow) on `develop`, which applies the dev environment, and on `main`, which applies the prod environment and shows the `projects` root has no changes.
+9. **(move)** Check that the new bucket has every root's state, then delete the old bucket:
+   ```sh
+   gcloud storage ls -r gs://consultancy-admin-960073-tfstate
+   gcloud storage rm -r gs://consultancy-dev-960073-tfstate
+   ```
+   Then drop the `removed` blocks marked "Drop ... once" in `infra/terraform/projects/` in a follow-up PR.
