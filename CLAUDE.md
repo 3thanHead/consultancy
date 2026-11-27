@@ -12,7 +12,7 @@ A consultancy platform: lead discovery, appointment booking, contract e-signatur
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
-- `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget) and `environments/<env>/` roots. Minimal: only resources in real use, no placeholders.
+- `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
 - `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, run-checks)
 
 ## Tickets
@@ -55,34 +55,38 @@ The whole app must run locally with `make dev` and no GCP account, credentials o
 
 Infrastructure runs on GCP's free tier. Use free-tier resources first and get the user's explicit approval (state the estimated cost) before adding or resizing anything that can cost money, and before any `terraform apply` or resource-changing `gcloud` command. See the `infra` skill.
 
-## Current status (updated 2026-11-22)
+## Current status (updated 2026-11-24)
 
 Keep this section current: update it when work is merged, applied or decided. It's where to pick up from.
 
-**Live in GCP:** only the $1/month budget alert and the Budget API on `auto-consultant-515504` (#171). They're tracked in the local, gitignored `infra/terraform/projects/terraform.tfstate`; don't delete it. Nothing else has been applied: there's no Terraform service account, no state bucket, no GitHub sign-in and no prod project. So `make auth` can't impersonate yet; use `make auth GCP_IMPERSONATE=` until setup is done.
+**Live in GCP** (applied by hand in the README's one-time setup; state in the `consultancy-dev-960073-tfstate` bucket, one prefix per root):
+- `projects` root: the dev (`consultancy-dev-960073`) and prod (`consultancy-prod-960073`) projects, linked to billing; the $1/month budget alert; the `terraform` service account, owner of both projects, which the `admins` list can impersonate (`make auth` works); GitHub Workload Identity Federation; the state bucket. The org-level `projectCreator` grant is made by hand and kept out of Terraform (#246, merged into #247).
+- `environments/dev`: the Artifact Registry repository.
+- `environments/prod`: nothing yet; its first apply adds the Artifact Registry repository.
 
-**On `develop`, not yet released to `main`** (#238–#241):
-- the `projects/` root (projects, budget, `terraform` service account, GitHub Workload Identity Federation, state bucket);
-- `make auth`;
-- the admin-group access (`admin_group` tfvar);
-- the Terraform workflow, which plans on PRs and `develop` and applies on `main`;
-- the `github-project` and `github-review` skills.
+The old local `infra/terraform/projects/terraform.tfstate` is empty now that state is in GCS.
 
-**Next: restructure Terraform per environment** (decided with the owner on 2026-11-22; not started):
-- **Roots:** a shared root (projects, billing links, budget, service accounts, GitHub sign-in, state), `environments/dev` and a new `environments/prod`.
-- **Apply:** `environments/dev` applies on merge to `develop`, into the dev project. `environments/prod` applies on merge to `main`, into the prod project. The shared root applies on merge to `main`. App deploys from `develop` and `main` follow the same split later.
-- **Admin project:** a new `auto-consultant-admin` project holds the service accounts, the GitHub sign-in and the state bucket, with no app resources. This takes the shared pieces out of the dev project.
-- **One service account per environment, tied to its branch:**
-  - the dev account is owner of dev only, usable from `develop` and PRs;
+**CI can't plan or apply yet:** the repo has no `GCP_WORKLOAD_IDENTITY_PROVIDER` variable or `TF_VAR_*` secrets (README one-time setup step 4), so the Terraform workflow is skipped.
+
+**In review: #247** (into `develop`):
+- separate `environments/dev` and `environments/prod` roots sharing `modules/environment`, one CI job per root;
+- `environments/dev` applies on `develop`; `projects` and `environments/prod` apply on `main`;
+- applies run the exact plan they print, refuse deletes or replacements unless run by hand with `allow_destroy`, and a weekly scheduled run checks every root for drift;
+- #246's changes: the projects plan runs as the service account, and the org grant moves out of Terraform.
+
+**Next: finish the per-environment restructure** (decided with the owner on 2026-11-22). #247 does the roots and the apply split. Still to do:
+- **Admin project:** a new `auto-consultant-admin` project holds the service accounts, the GitHub sign-in and the state bucket, with no app resources, taking the shared pieces out of the dev project.
+- **Applies only from CI, one service account per environment, tied to its branch:**
+  - the dev account is owner of dev only, usable from `develop`;
   - the prod account is owner of prod only, usable only from `main`;
-  - a read-only prod planner lets PRs show prod plans;
-  - the shared root's account is used only from `main` and by the admin group.
+  - a read-only planner for PR plans and for admins' local plans, so people can't apply by hand;
+  - the shared root's account is used only from `main`;
+  - GitHub sign-in checks the branch (`assertion.ref`), not just the repository.
 - **State:** one bucket in the admin project, one prefix per root, with IAM conditions so each account can write only its own prefix.
-- This replaces the single `terraform` service account and the dev-project bucket from #238. They were never applied, so nothing needs migrating except the budget's local state.
+- This replaces the single `terraform` service account and the dev-project state bucket. Both are live, so the state has to move to the new bucket.
 
 **Waiting on the owner:**
-- Create the admin Google group at groups.google.com: `auto-consultant-admins@googlegroups.com`, invite-only, with the owner as owner and member. The org has no Cloud Identity directory, so Terraform can't create it.
-- Release `develop` to `main` once the restructure is merged, then do the README's one-time setup. Each apply needs the owner's go-ahead.
+- Review and merge #247, then release `develop` to `main` and finish the README's one-time setup (step 4: the repo variable and secrets). Each apply needs the owner's go-ahead.
 - Open questions on tickets:
   - close #6 as a duplicate of #2?
   - split the operations epic?

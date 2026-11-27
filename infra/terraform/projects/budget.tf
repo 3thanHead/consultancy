@@ -37,4 +37,9 @@ resource "google_billing_budget" "account" {
   }
 
   depends_on = [google_project_service.billingbudgets]
+
+  # The only spending alert: a plan that deletes or replaces it fails.
+  lifecycle {
+    prevent_destroy = true
+  }
 }

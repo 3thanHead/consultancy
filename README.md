@@ -24,7 +24,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 │   └── Dockerfile       # shared service image build
 ├── pkg/                 # shared Go library (config, logging, server)
 ├── web/                 # React + TS frontend
-├── infra/terraform/     # environments/<env>/ (GCP)
+├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI
 ├── docker-compose.yml
@@ -60,10 +60,10 @@ Work on feature branches off `develop`; merge to `main` for releases.
 
 ## Infrastructure (GCP free tier)
 
-Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/` and every push to `develop`, and applies on merge to `main`, so `main` always matches the GCP projects. Merging the release PR (`develop` → `main`) is the approval, so the infrastructure PRs it contains must show their plan and cost.
+Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. Each root applies from one branch only: a merge to `develop` applies `environments/dev`, and a merge to `main` applies the shared `projects` root and `environments/prod`. Every other run plans. Each root is a separate job, with its own check and its own PR comment showing its plan. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost. Each apply runs the exact plan it prints, and refuses a plan that deletes or replaces anything unless the workflow is run by hand with **allow_destroy** ticked. A weekly scheduled run fails if any root has drifted from its code (`main` for `projects` and prod, `develop` for dev).
 
 - `infra/terraform/projects/` holds one GCP project per environment, a $1/month budget alert, the Terraform service account, GitHub's keyless sign-in, and the state bucket.
-- `infra/terraform/environments/dev/` holds an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it under the 0.5 GB free limit.
+- `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both).
 
 Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
 
@@ -92,17 +92,20 @@ This is done once, by the owner, from `main` after a release that includes this 
    gcloud storage buckets create gs://consultancy-dev-960073-tfstate --project=consultancy-dev-960073 \
      --location=us-central1 --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
    ```
-2. Move the existing local state into the bucket, and set up the dev root's backend:
+2. Move the existing local state into the bucket, and set up the environment roots' backends:
    ```sh
    terraform -chdir=infra/terraform/projects init -migrate-state
    terraform -chdir=infra/terraform/environments/dev init -migrate-state
+   terraform -chdir=infra/terraform/environments/prod init
    ```
-3. Apply `projects` once with your own login, which creates the service account. Then switch to impersonating it:
+3. Apply `projects` once with your own login, which creates the service account. Then let it create projects in the org (Terraform doesn't manage this grant, because that would need read access to the whole org IAM policy), and switch to impersonating it:
    ```sh
    terraform -chdir=infra/terraform/projects apply -var impersonate=false
+   gcloud organizations add-iam-policy-binding ORG_ID --role=roles/resourcemanager.projectCreator \
+     --member=serviceAccount:terraform@consultancy-dev-960073.iam.gserviceaccount.com
    make auth
    ```
 4. In the repo settings, under **Actions**:
    - add the variable `GCP_WORKLOAD_IDENTITY_PROVIDER`, set to the output of `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider`;
    - add the secrets `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_ADMINS`, set to the values in your `terraform.tfvars` (`TF_VAR_ADMINS` is the list as JSON, such as `["user:you@gmail.com"]`).
-5. Run the Terraform workflow on `main` (Actions → Terraform → Run workflow). It applies the dev environment, and shows the `projects` root has no changes.
+5. Run the Terraform workflow (Actions → Terraform → Run workflow) on `develop`, which applies the dev environment, and on `main`, which applies the prod environment and shows the `projects` root has no changes.

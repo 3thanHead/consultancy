@@ -53,11 +53,17 @@ resource "google_project_iam_member" "terraform_owner" {
   member  = google_service_account.terraform.member
 }
 
-# Create new environment projects in the org.
-resource "google_organization_iam_member" "terraform_project_creator" {
-  org_id = var.org_id
-  role   = "roles/resourcemanager.projectCreator"
-  member = google_service_account.terraform.member
+# The service account creates environment projects with
+# roles/resourcemanager.projectCreator on the org. That grant is made once by
+# hand (README, one-time setup), not here: managing it needs read access to the
+# whole org IAM policy, which the service account deliberately lacks. This
+# block drops it from state without revoking it.
+removed {
+  from = google_organization_iam_member.terraform_project_creator
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 # Link projects to the billing account, and manage the budget.
