@@ -2,6 +2,6 @@ provider "google" {
   project = var.project_id
   region  = var.region
 
-  # Created in infra/terraform/projects; impersonated with your gcloud login.
-  impersonate_service_account = "terraform@consultancy-dev-960073.iam.gserviceaccount.com"
+  # Runs as GOOGLE_IMPERSONATE_SERVICE_ACCOUNT: terraform-prod in CI applies,
+  # terraform-plan otherwise (see infra/terraform/projects/providers.tf).
 }

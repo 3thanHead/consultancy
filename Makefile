@@ -10,10 +10,12 @@ WEB_DIR     := web
 TF_ENV      ?= dev
 TF_DIR      ?= infra/terraform/environments/$(TF_ENV)
 TF_ROOTS    := infra/terraform/projects $(wildcard infra/terraform/environments/*)
-GCP_PROJECT := consultancy-dev-960073
-# The only service account to impersonate. Empty (make auth GCP_IMPERSONATE=)
-# means use your own login, which is needed only for the one-time setup.
-GCP_IMPERSONATE ?= terraform@$(GCP_PROJECT).iam.gserviceaccount.com
+# The admin project: Terraform's service accounts and state live there, and
+# it's the quota project for your calls.
+GCP_PROJECT := consultancy-admin-960073
+# People impersonate only the read-only planner; applies run in CI. Empty
+# (make auth GCP_IMPERSONATE=) means your own login, for the one-time setup.
+GCP_IMPERSONATE ?= terraform-plan@$(GCP_PROJECT).iam.gserviceaccount.com
 
 # Load local settings from .env (optional; copy .env.example) and export
 # only the variables it defines to every recipe.
@@ -41,13 +43,14 @@ help: ## Show this help
 .PHONY: setup auth
 setup: go-tidy web-install ## Install all dependencies
 
-# Terraform impersonates through its provider config, so application-default
-# credentials stay your own login; gcloud impersonates through its config.
+# Application-default credentials stay your own login: the tf-* targets pass
+# GCP_IMPERSONATE to Terraform as GOOGLE_IMPERSONATE_SERVICE_ACCOUNT, and
+# gcloud impersonates through its config.
 # Impersonation is tested before it's saved, so a failure leaves gcloud on
 # your own login instead of on an account it can't use.
 # (On WSL, gcloud prints "gio: Operation not supported" when it can't open a
 # browser; open the printed URL yourself.)
-auth: ## Sign in to GCP; gcloud and Terraform then act as the Terraform service account
+auth: ## Sign in to GCP; gcloud and Terraform then act as the read-only Terraform planner
 	gcloud auth login --update-adc --quiet
 	gcloud auth application-default set-quota-project $(GCP_PROJECT) --quiet
 	gcloud config set project $(GCP_PROJECT) --quiet
@@ -165,7 +168,7 @@ logs: ## Tail local stack logs
 
 .PHONY: tf-init tf-fmt tf-fmt-check tf-validate tf-plan tf-apply
 tf-init: ## terraform init
-	terraform -chdir=$(TF_DIR) init
+	GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=$(GCP_IMPERSONATE) terraform -chdir=$(TF_DIR) init
 
 tf-fmt: ## Format Terraform files
 	terraform fmt -recursive infra/terraform
@@ -179,11 +182,11 @@ tf-validate: ## Validate every Terraform root without a backend
 		terraform -chdir=$$d validate || exit 1; \
 	done
 
-tf-plan: ## terraform plan
-	terraform -chdir=$(TF_DIR) plan
+tf-plan: ## terraform plan, as the read-only planner (it can't lock state)
+	GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=$(GCP_IMPERSONATE) terraform -chdir=$(TF_DIR) plan -lock=false
 
-tf-apply: ## terraform apply
-	terraform -chdir=$(TF_DIR) apply
+tf-apply: ## terraform apply: one-time setup only, with GCP_IMPERSONATE= (CI applies everything else)
+	GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=$(GCP_IMPERSONATE) terraform -chdir=$(TF_DIR) apply
 
 ##@ Housekeeping
 
