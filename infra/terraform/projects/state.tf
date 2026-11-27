@@ -50,8 +50,10 @@ locals {
 }
 
 # Each environment's account reads and writes (and locks) only its own
-# prefix. The bucket-level match lets it list objects, which Terraform does
-# to find workspaces; it gives no access to other prefixes' objects.
+# prefix. Object permissions are checked against the object's name, so the
+# prefix condition holds for them. Keep the bucket-level match out of this
+# grant: objectAdmin also has permissions checked against the bucket (such as
+# multipart uploads), which would let it write any prefix.
 resource "google_storage_bucket_iam_member" "state_writer" {
   for_each = local.state_prefixes
 
@@ -62,7 +64,24 @@ resource "google_storage_bucket_iam_member" "state_writer" {
   condition {
     title       = "Only ${each.value}/"
     description = "State objects under ${each.value}/ only."
-    expression  = "resource.type == \"storage.googleapis.com/Bucket\" || resource.name.startsWith(\"projects/_/buckets/${google_storage_bucket.state.name}/objects/${each.value}/\")"
+    expression  = "resource.name.startsWith(\"projects/_/buckets/${google_storage_bucket.state.name}/objects/${each.value}/\")"
+  }
+}
+
+# Terraform lists objects to find workspaces, and listing is checked against
+# the bucket. At bucket level objectViewer allows only that: reading an
+# object is checked against the object, which this condition doesn't match.
+resource "google_storage_bucket_iam_member" "state_lister" {
+  for_each = local.state_prefixes
+
+  bucket = google_storage_bucket.state.name
+  role   = "roles/storage.objectViewer"
+  member = google_service_account.terraform[each.key].member
+
+  condition {
+    title       = "List only"
+    description = "Bucket-level checks only (listing objects); no object reads."
+    expression  = "resource.type == \"storage.googleapis.com/Bucket\""
   }
 }
 
