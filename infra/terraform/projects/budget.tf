@@ -2,13 +2,6 @@
 # Budgets only alert; they don't stop charges. Alerts email the billing
 # account's admins.
 
-# The Budget API needs a quota project (the google.billing provider).
-resource "google_project_service" "billingbudgets" {
-  project            = local.projects.dev.id
-  service            = "billingbudgets.googleapis.com"
-  disable_on_destroy = false
-}
-
 resource "google_billing_budget" "account" {
   provider        = google.billing
   billing_account = var.billing_account
@@ -36,7 +29,7 @@ resource "google_billing_budget" "account" {
     threshold_percent = 1.0
   }
 
-  depends_on = [google_project_service.billingbudgets]
+  depends_on = [google_project_service.admin_project]
 
   # The only spending alert: a plan that deletes or replaces it fails.
   lifecycle {

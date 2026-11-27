@@ -1,27 +1,32 @@
 # GitHub Actions signs in to GCP with Workload Identity Federation (no keys)
-# and impersonates the Terraform service account, like a person does. The
-# Terraform workflow plans on pull requests and develop, and applies on merge to main.
-#
-# Only workflows in this repository can use it. Anyone who can push a branch
-# here can therefore run Terraform as the service account; split out a
-# read-only plan account if more people get push access.
+# and impersonates a Terraform service account, like a person does. Only
+# workflows in this repository can sign in, and each account is tied to the
+# branch that applies its root. A pull request's ref is refs/pull/N/merge, so
+# pull requests only ever get the read-only planner.
 
 locals {
   github_repo = "3thanHead/consultancy"
-  # Every workflow run in this repository.
-  github_principal = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${local.github_repo}"
+  github_pool = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}"
+
+  # Who may impersonate each account (service_accounts.tf).
+  github_principals = {
+    shared = "${local.github_pool}/attribute.ref/refs/heads/main"
+    dev    = "${local.github_pool}/attribute.ref/refs/heads/develop"
+    prod   = "${local.github_pool}/attribute.ref/refs/heads/main"
+    plan   = "${local.github_pool}/attribute.repository/${local.github_repo}"
+  }
 }
 
 resource "google_iam_workload_identity_pool" "github" {
-  project                   = local.projects.dev.id
+  project                   = google_project.admin.project_id
   workload_identity_pool_id = "github"
   display_name              = "GitHub Actions"
 
-  depends_on = [google_project_service.admin]
+  depends_on = [google_project_service.admin_project]
 }
 
 resource "google_iam_workload_identity_pool_provider" "github" {
-  project                            = local.projects.dev.id
+  project                            = google_project.admin.project_id
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github"
   display_name                       = "GitHub"
@@ -38,18 +43,12 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 }
 
-resource "google_service_account_iam_member" "github_actions" {
-  service_account_id = google_service_account.terraform.name
-  role               = "roles/iam.serviceAccountTokenCreator"
-  member             = local.github_principal
-}
+resource "google_service_account_iam_member" "github" {
+  for_each = local.github_principals
 
-# The gcs backend signs in as the GitHub identity itself (it doesn't
-# impersonate), so it needs direct access to the state objects.
-resource "google_storage_bucket_iam_member" "github_actions_state" {
-  bucket = google_storage_bucket.tfstate.name
-  role   = "roles/storage.objectAdmin"
-  member = local.github_principal
+  service_account_id = google_service_account.terraform[each.key].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = each.value
 }
 
 output "github_workload_identity_provider" {

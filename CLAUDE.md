@@ -66,25 +66,18 @@ Keep this section current: update it when work is merged, applied or decided. It
 
 The old local `infra/terraform/projects/terraform.tfstate` is empty now that state is in GCS.
 
-**CI can't plan or apply yet:** the repo has no `GCP_WORKLOAD_IDENTITY_PROVIDER` variable or `TF_VAR_*` secrets (README one-time setup step 4), so the Terraform workflow is skipped.
+**CI can't plan or apply yet:** the repo has no `GCP_WORKLOAD_IDENTITY_PROVIDER` variable or `TF_VAR_*` secrets (README one-time setup step 7), so the Terraform workflow is skipped.
 
-**Merged into `develop`, not yet released to `main`:** #247 (separate `environments/dev` and `environments/prod` roots, applies per branch, plan-only applies, a destroy guard and a weekly drift check) and #250 (the Claude review in CI, which starts once it is on `main`).
+**Merged into `develop`, not yet released to `main`:** #247 (separate `environments/dev` and `environments/prod` roots, applies per branch, plan-only applies, a destroy guard and a weekly drift check), #250 (the Claude review in CI, which starts once it is on `main`) and #252 (the Board status workflow, which moves tickets as their PRs open and merge; it needs a `PROJECT_TOKEN` secret, see the README).
 
-**In review: #251**, the Board status workflow and the board's new In Review status. It needs a `PROJECT_TOKEN` secret (see the README).
-
-**Next: finish the per-environment restructure** (decided with the owner on 2026-11-22). #247 does the roots and the apply split. Still to do:
-- **Admin project:** a new `auto-consultant-admin` project holds the service accounts, the GitHub sign-in and the state bucket, with no app resources, taking the shared pieces out of the dev project.
-- **Applies only from CI, one service account per environment, tied to its branch:**
-  - the dev account is owner of dev only, usable from `develop`;
-  - the prod account is owner of prod only, usable only from `main`;
-  - a read-only planner for PR plans and for admins' local plans, so people can't apply by hand;
-  - the shared root's account is used only from `main`;
-  - GitHub sign-in checks the branch (`assertion.ref`), not just the repository.
-- **State:** one bucket in the admin project, one prefix per root, with IAM conditions so each account can write only its own prefix.
-- This replaces the single `terraform` service account and the dev-project state bucket. Both are live, so the state has to move to the new bucket.
+**In review: the admin project (#170)**, which finishes the per-environment restructure decided with the owner on 2026-11-22. Nothing of it is applied yet; the owner applies it in the README's one-time setup, which now also covers moving off the dev project.
+- A new admin project, `consultancy-admin-960073`, holds Terraform's service accounts, the GitHub sign-in and the state bucket, with no app resources. (The decision called it `auto-consultant-admin`; it follows the other projects' names since the rename.)
+- One service account per root, tied to its branch by the GitHub sign-in (`attribute.ref`): `terraform-shared` (owner of all three projects, `main`), `terraform-dev` (owner of dev, `develop`), `terraform-prod` (owner of prod, `main`), and the read-only `terraform-plan` for pull requests, drift checks and admins (`make auth`). People can impersonate only the planner, so applies run only in CI.
+- State moves to `consultancy-admin-960073-tfstate`; dev and prod can each write only their own prefix (IAM conditions).
+- The apply deletes the old `terraform` service account and the dev project's GitHub sign-in. The old bucket is deleted by hand once the state is copied, and a follow-up PR then drops the `removed` blocks.
 
 **Waiting on the owner:**
-- Review and merge #251, then release `develop` to `main` (PR #242) and finish the README's one-time setup (step 4: the repo variable and secrets). Each apply needs the owner's go-ahead.
+- Review and merge the admin project PR, then release `develop` to `main` (PR #242) and run the README's one-time setup from `main`. Each apply needs the owner's go-ahead.
 - Create the `PROJECT_TOKEN` secret for the Board status workflow.
 - Open questions on tickets:
   - close #6 as a duplicate of #2?

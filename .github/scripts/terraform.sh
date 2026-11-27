@@ -37,6 +37,19 @@ case $EVENT in
   *) mode=plan ;;
 esac
 
+# Run as the root's own account to apply, and as the read-only planner
+# otherwise (infra/terraform/projects/service_accounts.tf). GCP lets each
+# account be used only from its apply branch, so a mistake here fails to sign
+# in rather than applying from the wrong branch.
+case $root in
+  projects) account=shared ;;
+  environments/dev) account=dev ;;
+  environments/prod) account=prod ;;
+esac
+[[ $mode == apply ]] || account=plan
+export GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=terraform-$account@consultancy-admin-960073.iam.gserviceaccount.com
+echo "Terraform $mode of $root as $GOOGLE_IMPERSONATE_SERVICE_ACCOUNT"
+
 out=$RUNNER_TEMP/terraform-out.txt
 plan=$RUNNER_TEMP/tfplan
 : >"$out"
