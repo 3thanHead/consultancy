@@ -79,7 +79,7 @@ The [Board status workflow](.github/workflows/board-status.yml) keeps the projec
 | Into `develop`, turned into a draft or closed without merging | Back to In Progress (from In Review only) |
 | Release into `main`, merged | Done for the tickets the released PRs close; the board then closes them |
 
-A ticket stays In Review while another open PR references it, and Done tickets never move.
+A ticket stays In Review while another open PR closes it (or, for a `Refs` ticket, references it). A PR that only `Refs` a ticket never moves it out of QA; only a PR that closes it (a fix after QA fails, say) moves it back to In Review. Done tickets never move.
 
 Setup (once, by the owner): the workflow's own token can't edit a user-owned project, so create a [personal access token (classic)](https://github.com/settings/tokens) with the `project` and `repo` scopes and store it: `gh secret set PROJECT_TOKEN --repo 3thanHead/consultancy`. Until the secret exists, the workflow skips itself.
 
