@@ -78,6 +78,11 @@ jobs:
         if: steps.ready.outputs.run == 'true' && (github.event.action == 'labeled' || github.event.action == 'unlabeled')
         run: .github/scripts/cost-check.sh gate
 
+      # The report must come from this run, not from a file the PR commits.
+      - name: Clear any report in the checkout
+        if: steps.ready.outputs.run == 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        run: rm -f cost-check-report.md
+
       - name: Estimate the cost
         if: steps.ready.outputs.run == 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
         uses: anthropics/claude-code-action@v1

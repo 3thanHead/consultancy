@@ -27,10 +27,19 @@ comment_id() {
 }
 
 # Whether the PR has the approval label.
-has_label() { gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name' | grep -qxF "$label"; }
+has_label() {
+  local labels
+  labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+  grep -qxF "$label" <<<"$labels"
+}
 
-# The estimate line of the report or comment on stdin.
-estimate() { { grep -m1 -E '^\*\*Estimated monthly cost:\*\*' || true; }; }
+# The amounts in the estimate line of the report or comment on stdin, such as
+# "3 10" for "$3–$10 a month". Only the numbers are compared, so rewording
+# the same estimate (a dash, "/month") keeps the approval.
+estimate() {
+  { grep -m1 -E '^\*\*Estimated monthly cost:\*\*' || true; } |
+    { grep -oE '[0-9]+(\.[0-9]+)?' || true; } | paste -sd ' '
+}
 
 case $mode in
   post)

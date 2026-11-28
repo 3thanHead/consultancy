@@ -78,7 +78,7 @@ Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, 
 | Free tier: billable, but realistic use stays within free limits | Passes |
 | May cost money, or it can't tell | Fails until the owner adds the `cost approved` label |
 
-The label approves the estimate shown in the comment. If a later push changes the estimate, the check removes the label and the owner approves again. The [gate script](.github/scripts/cost-check.sh) posts the comment and passes or fails the check from its first line.
+The label approves the estimate shown in the comment. If a later push changes the estimate, the check removes the label and the owner approves again. The [gate script](.github/scripts/cost-check.sh) posts the comment and passes or fails the check from its first line. The verdict comes from Claude reading code the PR's author wrote, so it backs up the owner's review rather than replacing it.
 
 It uses the same `CLAUDE_CODE_OAUTH_TOKEN` secret and Claude GitHub App as the code review, and also starts once the workflow is on `main`. Until then it passes with a notice. Release PRs into `main` are skipped.
 
