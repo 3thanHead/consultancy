@@ -111,7 +111,7 @@ if [[ $target == Released ]]; then
     fi
     if [[ $dry_run == false ]]; then
       gh api "repos/$REPO/issues/$n/comments" -f body="$marker
-Released to production in #$pr. Move this ticket from QA to Done once it's verified there." >/dev/null
+Released to production in #$pr. Move this ticket to Done once it's verified there." >/dev/null
     fi
     echo "#$n: noted as released in #$pr."
     summary+=("- #$n: released")

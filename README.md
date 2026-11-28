@@ -93,7 +93,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, below the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It replaces the section on later pushes.
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
