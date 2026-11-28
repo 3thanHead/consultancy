@@ -29,7 +29,7 @@ description: Manage the "Consultancy" GitHub project board and its issues. Cover
   - a draft, or closed without merging: back to In Progress, if it was In Review;
   - a release PR into `main` merged: Done for the tickets the released PRs close, and the board then closes the issue.
 
-  A PR that only refs a ticket never moves it out of QA; only a PR that closes it moves it back to In Review. Done tickets never move. Move the rest by hand: Backlog → Todo → In Progress as work starts, and QA → Done for tickets only ever referenced with `Refs`. To catch a PR up by hand, run `REPO=3thanHead/consultancy .github/scripts/board-status.sh PR` (add `--dry-run` to only print the moves).
+  A PR that only refs a ticket never moves it out of QA; only a PR that closes it moves it back to In Review. When a merge leaves every sub-issue of a parent in QA or Done (or closed), the parent moves to QA too, and so on up; moving it to Done, after its end-to-end QA, is by hand. Done tickets never move. Move the rest by hand: Backlog → Todo → In Progress as work starts, and QA → Done for tickets only ever referenced with `Refs`. To catch a PR up by hand, run `REPO=3thanHead/consultancy .github/scripts/board-status.sh PR` (add `--dry-run` to only print the moves).
 
 ### Titles
 - Use the imperative, sentence case and specific wording, with product names spelled correctly. Examples: "Implement e-signature flow for document handling", "Configure IAP and IAM service account authentication".

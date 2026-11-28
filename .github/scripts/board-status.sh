@@ -19,6 +19,9 @@
 #   The same applies to `Refs` tickets of a merged PR.
 # - A PR that only `Refs` a ticket never moves it out of QA: only a PR that
 #   closes it (a fix after QA fails, say) moves it back to In Review.
+# - After a merge into develop, a parent whose sub-issues are all in QA or Done
+#   (or closed) moves to QA too, then its parent is checked the same way.
+#   Moving a parent to Done is left to the owner, after its end-to-end QA.
 # - Release PR into main, merged: Done for the tickets that the PRs it releases
 #   close (`Closes`, `Fixes` or `Resolves`). The board's "Auto-close issue"
 #   workflow then closes the issue. Tickets only referenced with `Refs` stay.
@@ -139,15 +142,39 @@ for s in "In Progress" "In Review" QA Done; do
   fi
 done
 
+# Each ticket's Status after this run's moves, so the parent check below sees
+# them (a dry run doesn't write them to the board).
+declare -A status_now=()
 summary=()
+
+# Sets board item $1 (ticket #$2) from Status $3 to $4.
+move() {
+  if [[ $dry_run == false ]]; then
+    gh api graphql -f project="$project_id" -f item="$1" \
+      -f field="$field_id" -f option="$(option_id "$4")" -f query='
+        mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+          updateProjectV2ItemFieldValue(input: {
+            projectId: $project, itemId: $item, fieldId: $field,
+            value: { singleSelectOptionId: $option }
+          }) { projectV2Item { id } }
+        }' >/dev/null
+  fi
+  status_now[$2]=$4
+  echo "#$2: $3 → $4"
+  summary+=("- #$2: $3 → $4")
+}
+
+# The parents of the tickets, checked after a merge.
+parents=""
 for n in $issues; do
-  # The ticket's item on this board and its current Status. A number that is
-  # a pull request, or not on the board, has no item.
+  # The ticket's item on this board, its current Status and its parent. A
+  # number that is a pull request, or not on the board, has no item.
   if ! raw=$(gh api graphql -F owner="$owner" -F name="$name" -F number="$n" -f query='
     query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) {
         issueOrPullRequest(number: $number) {
           ... on Issue {
+            parent { number }
             projectItems(first: 20) {
               nodes {
                 id
@@ -160,11 +187,12 @@ for n in $issues; do
           }
         }
       }
-    }' --jq '.data.repository.issueOrPullRequest.projectItems.nodes // []'); then
+    }' --jq '.data.repository.issueOrPullRequest // {}'); then
     echo "::warning::#$n: could not look it up; skipped."
     continue
   fi
-  item=$(jq -c --arg p "$project_id" 'map(select(.project.id == $p)) | first // empty' <<<"$raw")
+  parents+=" $(jq -r '.parent.number // empty' <<<"$raw")"
+  item=$(jq -c --arg p "$project_id" '.projectItems.nodes // [] | map(select(.project.id == $p)) | first // empty' <<<"$raw")
   if [[ -z $item ]]; then
     echo "#$n: not an issue on the board; skipped."
     continue
@@ -198,19 +226,100 @@ for n in $issues; do
     echo "#$n: already $want."
     continue
   fi
+  move "$(jq -r .id <<<"$item")" "$n" "$current" "$want"
+done
 
-  if [[ $dry_run == false ]]; then
-    gh api graphql -f project="$project_id" -f item="$(jq -r .id <<<"$item")" \
-      -f field="$field_id" -f option="$(option_id "$want")" -f query='
-        mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-          updateProjectV2ItemFieldValue(input: {
-            projectId: $project, itemId: $item, fieldId: $field,
-            value: { singleSelectOptionId: $option }
-          }) { projectV2Item { id } }
-        }' >/dev/null
-  fi
-  echo "#$n: $current → $want"
-  summary+=("- #$n: $current → $want")
+# After a merge, a parent whose open sub-issues are all in QA or Done (closed
+# ones count as done, so a parent whose sub-issues are all closed moves too)
+# moves to QA, and then its own parent is checked the same way. A parent still
+# In Review for another open PR stays. The parent's end-to-end QA pass and its
+# move to Done are left to the owner.
+#
+# A parent is only marked settled once it's in QA or Done (or can't move): one
+# with work left can be checked again later in the run, when a sub-issue at
+# another depth moves.
+declare -A settled=()
+[[ $target == QA ]] || parents=""
+while [[ -n ${parents// /} ]]; do
+  next=""
+  for p in $(tr ' ' '\n' <<<"$parents" | sort -un); do
+    [[ -z ${settled[$p]:-} ]] || continue
+    if ! raw=$(gh api graphql -F owner="$owner" -F name="$name" -F number="$p" -f query='
+      query($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) {
+          issue(number: $number) {
+            parent { number }
+            projectItems(first: 20) {
+              nodes {
+                id
+                project { id }
+                fieldValueByName(name: "Status") {
+                  ... on ProjectV2ItemFieldSingleSelectValue { name }
+                }
+              }
+            }
+            subIssues(first: 100) {
+              totalCount
+              nodes {
+                number
+                state
+                projectItems(first: 20) {
+                  nodes {
+                    project { id }
+                    fieldValueByName(name: "Status") {
+                      ... on ProjectV2ItemFieldSingleSelectValue { name }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }' --jq '.data.repository.issue // empty') || [[ -z $raw ]]; then
+      echo "::warning::#$p (parent): could not look it up; skipped."
+      settled[$p]=1
+      continue
+    fi
+    item=$(jq -c --arg p "$project_id" '.projectItems.nodes | map(select(.project.id == $p)) | first // empty' <<<"$raw")
+    if [[ -z $item ]]; then
+      echo "#$p (parent): not on the board; skipped."
+      settled[$p]=1
+      continue
+    fi
+    if (($(jq -r .subIssues.totalCount <<<"$raw") > 100)); then
+      echo "::warning::#$p (parent): over 100 sub-issues; check it by hand."
+      settled[$p]=1
+      continue
+    fi
+    current=${status_now[$p]:-$(jq -r '.fieldValueByName.name // "No status"' <<<"$item")}
+
+    # Open sub-issues and their Status ("No status" if not on the board).
+    pending=""
+    while IFS=$'\t' read -r sub status; do
+      [[ -n $sub ]] || continue
+      status=${status_now[$sub]:-$status}
+      [[ $status == QA || $status == Done ]] || pending+=" #$sub ($status)"
+    done < <(jq -r --arg p "$project_id" '.subIssues.nodes[] | select(.state == "OPEN") |
+      "\(.number)\t\(.projectItems.nodes | map(select(.project.id == $p)) | first | .fieldValueByName.name // "No status")"' <<<"$raw")
+
+    if [[ -n $pending ]]; then
+      echo "#$p (parent): sub-issues not in QA yet:$pending; left as is."
+      continue
+    fi
+    if [[ $current == "In Review" ]] && grep -qx "$p" <<<"$other_refs"; then
+      echo "#$p (parent): In Review for another open PR; left as is."
+      settled[$p]=1
+      continue
+    fi
+    if [[ $current == QA || $current == Done ]]; then
+      echo "#$p (parent): already $current."
+    else
+      move "$(jq -r .id <<<"$item")" "$p" "$current" QA
+    fi
+    settled[$p]=1
+    next+=" $(jq -r '.parent.number // empty' <<<"$raw")"
+  done
+  parents=$next
 done
 
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
