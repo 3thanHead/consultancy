@@ -59,7 +59,7 @@ gh pr view N --repo 3thanHead/consultancy                 # its "## Claude revie
 - the PR changes `claude-review.yml` itself;
 - the workflow isn't on `main` yet, or differs from the copy there.
 
-The check doesn't run at all on a draft or a release PR into `main`. If the review was skipped, except for a release PR, review by hand with 2b.
+The check doesn't run at all on a draft or a release PR into `main`. The Cost check does run on a release PR; its section goes in the release's description, and only the owner adds `cost approved`. If the review was skipped, except for a release PR, review by hand with 2b.
 
 ### 2b. Manual review (when the CI review is skipped)
 
