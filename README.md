@@ -91,7 +91,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project). These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. It replaces the section on later pushes.
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project), plus an External row for paid services outside GCP (such as Neon, Upstash or third-party APIs, each with its own free tier). These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
@@ -126,7 +126,7 @@ Setup (once, by the owner): the workflow's own token can't edit a user-owned pro
 Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. Each root applies from one branch only: a merge to `develop` applies `environments/dev`, and a merge to `main` applies the shared `projects` root and `environments/prod`. Every other run plans. Each root is a separate job, with its own check and its own PR comment showing its plan. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost. Each apply runs the exact plan it prints, and refuses a plan that deletes or replaces anything unless the workflow is run by hand with **allow_destroy** ticked. A weekly scheduled run fails if any root has drifted from its code (`main` for `projects` and prod, `develop` for dev).
 
 - `infra/terraform/projects/` is the shared root. It holds the admin project (`consultancy-admin-960073`), one GCP project per environment (`consultancy-dev-960073` and `consultancy-prod-960073`), a $1/month budget alert, Terraform's service accounts, GitHub's keyless sign-in, and the state bucket. The admin project holds only what Terraform runs on, with no app resources.
-- `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both).
+- `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both), and the `database-url` secret in Secret Manager (see "Database connection strings").
 
 Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
 
@@ -152,6 +152,26 @@ cp infra/terraform/projects/terraform.tfvars.example infra/terraform/projects/te
 make tf-init tf-plan TF_DIR=infra/terraform/projects
 make tf-init tf-plan
 ```
+
+### Database connection strings
+
+Locally, every service uses the docker-compose Postgres (`make up`, `postgres://app:app@localhost:5432/consultancy`), never a cloud database. Dev and prod each use a Neon database (#173), and the connection string is kept in that project's `database-url` secret in Secret Manager:
+
+- Terraform creates the secret, but not its value, so the string never lands in Terraform state or in git.
+- Services read its `latest` version, through the `database_url_secret` output of each environment root, so a new version takes effect the next time they start.
+- Admins can add, disable and destroy versions, but can't read them (`roles/secretmanager.secretVersionManager`, granted in the `projects` root).
+
+To set or rotate a value, once the secret exists (after the environment's apply), sign in as yourself: `make auth` impersonates the read-only planner, which can't add versions. The string is read from your terminal, so it doesn't end up in your shell history:
+
+```sh
+gcloud config unset auth/impersonate_service_account
+read -rs DB_URL   # paste the Neon connection string, then Enter
+printf '%s' "$DB_URL" | gcloud secrets versions add database-url --project=consultancy-dev-960073 --data-file=-   # or consultancy-prod-960073
+unset DB_URL
+make auth   # back to the planner
+```
+
+The free tier covers 6 active secret versions across the billing account, so after rotating, destroy the old version: `gcloud secrets versions destroy OLD_VERSION --secret=database-url --project=...`.
 
 ### One-time setup
 
