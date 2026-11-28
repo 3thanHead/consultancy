@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -16,30 +17,60 @@ import (
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/text"
 	"github.com/3thanHead/consultancy/services/workflows/internal/httpapi"
 	"github.com/3thanHead/consultancy/services/workflows/internal/workflow"
+	"github.com/3thanHead/consultancy/services/workflows/internal/workflow/postgres"
 	"github.com/3thanHead/consultancy/services/workflows/templates"
 )
 
 func main() {
 	cfg := config.Load("workflows", 8081)
 	log := logging.New(cfg)
-
-	engine, err := newEngine(log)
-	if err != nil {
-		log.Error("workflows didn't load", "err", err)
-		os.Exit(1)
-	}
-	log.Info("workflows loaded", "count", len(engine.Definitions()))
-
-	if err := server.Run(cfg, log, httpapi.NewRouter(engine, log)); err != nil {
-		log.Error("server exited", "err", err)
+	if err := run(cfg, log); err != nil {
+		log.Error("workflows stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
+func run(cfg config.Config, log *slog.Logger) error {
+	store, closeStore, err := newStore(context.Background(), cfg, config.String("WORKFLOW_STORE", "memory"))
+	if err != nil {
+		return fmt.Errorf("run store: %w", err)
+	}
+	defer closeStore()
+
+	engine, err := newEngine(log, store)
+	if err != nil {
+		return fmt.Errorf("workflows didn't load: %w", err)
+	}
+	log.Info("workflows loaded", "count", len(engine.Definitions()))
+
+	return server.Run(cfg, log, httpapi.NewRouter(engine, log))
+}
+
+// newStore returns the run store that kind names: "memory" (the default) or
+// "postgres", which connects to DATABASE_URL.
+func newStore(ctx context.Context, cfg config.Config, kind string) (workflow.Store, func(), error) {
+	switch kind {
+	case "memory":
+		return workflow.NewMemoryStore(), func() {}, nil
+	case "postgres":
+		db, err := postgres.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return nil, nil, err
+		}
+		s, err := postgres.New(ctx, db)
+		if err != nil {
+			db.Close()
+			return nil, nil, err
+		}
+		return s, db.Close, nil
+	}
+	return nil, nil, fmt.Errorf(`WORKFLOW_STORE is %q: use "memory" or "postgres"`, kind)
+}
+
 // newEngine registers the adapters and loads the templates. Each adapter's
 // backend is local for now; the env vars that pick a cloud backend come with
-// their adapters (#272, #273, #274).
-func newEngine(log *slog.Logger) (*workflow.Engine, error) {
+// their adapters (#273, #274).
+func newEngine(log *slog.Logger, store workflow.Store) (*workflow.Engine, error) {
 	reg, err := adapter.NewRegistry(
 		text.Adapter(),
 		kv.Adapter(kv.NewMemory()),
@@ -51,5 +82,5 @@ func newEngine(log *slog.Logger) (*workflow.Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("templates: %w", err)
 	}
-	return workflow.NewEngine(defs, reg, workflow.NewMemoryStore(), log), nil
+	return workflow.NewEngine(defs, reg, store, log), nil
 }
