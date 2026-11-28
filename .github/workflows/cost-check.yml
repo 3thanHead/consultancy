@@ -74,9 +74,20 @@ jobs:
           fi
           echo "run=true" >>"$GITHUB_OUTPUT"
 
+      # The gate script comes from the base branch and is copied out of the
+      # checkout, so neither the PR nor Claude (which can write files) can
+      # change what passes or fails the check.
+      - name: Copy the gate script from the base branch
+        if: steps.ready.outputs.run == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git show "origin/$BASE:.github/scripts/cost-check.sh" >"$RUNNER_TEMP/cost-check.sh"
+          chmod +x "$RUNNER_TEMP/cost-check.sh"
+
       - name: Re-check the approval label
         if: steps.ready.outputs.run == 'true' && (github.event.action == 'labeled' || github.event.action == 'unlabeled')
-        run: .github/scripts/cost-check.sh gate
+        run: $RUNNER_TEMP/cost-check.sh gate
 
       # The report must come from this run, not from a file the PR commits.
       - name: Clear any report in the checkout
@@ -146,4 +157,4 @@ jobs:
 
       - name: Post the report and gate on it
         if: steps.ready.outputs.run == 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
-        run: .github/scripts/cost-check.sh post cost-check-report.md
+        run: $RUNNER_TEMP/cost-check.sh post cost-check-report.md
