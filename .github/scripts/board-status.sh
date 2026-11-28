@@ -229,17 +229,22 @@ for n in $issues; do
   move "$(jq -r .id <<<"$item")" "$n" "$current" "$want"
 done
 
-# After a merge, a parent whose sub-issues are all in QA or Done (or closed)
-# moves to QA, and then its own parent is checked the same way. The parent's
-# end-to-end QA pass and its move to Done are left to the owner.
-declare -A checked=()
+# After a merge, a parent whose open sub-issues are all in QA or Done (closed
+# ones count as done, so a parent whose sub-issues are all closed moves too)
+# moves to QA, and then its own parent is checked the same way. A parent still
+# In Review for another open PR stays. The parent's end-to-end QA pass and its
+# move to Done are left to the owner.
+#
+# A parent is only marked settled once it's in QA or Done (or can't move): one
+# with work left can be checked again later in the run, when a sub-issue at
+# another depth moves.
+declare -A settled=()
 [[ $target == QA ]] || parents=""
 while [[ -n ${parents// /} ]]; do
   next=""
-  for p in $parents; do
-    [[ -z ${checked[$p]:-} ]] || continue
-    checked[$p]=1
-    raw=$(gh api graphql -F owner="$owner" -F name="$name" -F number="$p" -f query='
+  for p in $(tr ' ' '\n' <<<"$parents" | sort -un); do
+    [[ -z ${settled[$p]:-} ]] || continue
+    if ! raw=$(gh api graphql -F owner="$owner" -F name="$name" -F number="$p" -f query='
       query($owner: String!, $name: String!, $number: Int!) {
         repository(owner: $owner, name: $name) {
           issue(number: $number) {
@@ -254,6 +259,7 @@ while [[ -n ${parents// /} ]]; do
               }
             }
             subIssues(first: 100) {
+              totalCount
               nodes {
                 number
                 state
@@ -269,10 +275,20 @@ while [[ -n ${parents// /} ]]; do
             }
           }
         }
-      }' --jq '.data.repository.issue')
+      }' --jq '.data.repository.issue // empty') || [[ -z $raw ]]; then
+      echo "::warning::#$p (parent): could not look it up; skipped."
+      settled[$p]=1
+      continue
+    fi
     item=$(jq -c --arg p "$project_id" '.projectItems.nodes | map(select(.project.id == $p)) | first // empty' <<<"$raw")
     if [[ -z $item ]]; then
       echo "#$p (parent): not on the board; skipped."
+      settled[$p]=1
+      continue
+    fi
+    if (($(jq -r .subIssues.totalCount <<<"$raw") > 100)); then
+      echo "::warning::#$p (parent): over 100 sub-issues; check it by hand."
+      settled[$p]=1
       continue
     fi
     current=${status_now[$p]:-$(jq -r '.fieldValueByName.name // "No status"' <<<"$item")}
@@ -290,11 +306,17 @@ while [[ -n ${parents// /} ]]; do
       echo "#$p (parent): sub-issues not in QA yet:$pending; left as is."
       continue
     fi
+    if [[ $current == "In Review" ]] && grep -qx "$p" <<<"$other_refs"; then
+      echo "#$p (parent): In Review for another open PR; left as is."
+      settled[$p]=1
+      continue
+    fi
     if [[ $current == QA || $current == Done ]]; then
       echo "#$p (parent): already $current."
     else
       move "$(jq -r .id <<<"$item")" "$p" "$current" QA
     fi
+    settled[$p]=1
     next+=" $(jq -r '.parent.number // empty' <<<"$raw")"
   done
   parents=$next
