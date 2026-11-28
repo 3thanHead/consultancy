@@ -37,6 +37,7 @@ Use the Makefile for everything (`make help`). Key ones:
 ## Conventions
 
 - Go: service code lives in `internal/`; HTTP handlers in `internal/httpapi`, domain logic in `internal/<domain>`. Routes are versioned (`/v1/...`). Configuration comes only from env vars via `pkg/config`. Log with `log/slog`.
+- Secrets: never in git. Each one is an env var: in `.env` locally, and a Secret Manager reference on the Cloud Run service in the cloud. Load it with `config.SecretString`, which returns a `config.Secret` that never prints, logs or encodes its value; call `Reveal()` only where the value is used. Add it to `.env.example` with a local value, never a real one.
 - Shared Go code goes in `pkg/` only when two or more services need it.
 - Web: talk to the backend only through `web/src/api/client.ts`; use the `@/` alias for `src/` imports.
 - Terraform: pin provider versions; never commit state or `*.tfvars`.
@@ -55,7 +56,7 @@ The whole app must run locally with `make dev` and no GCP account, credentials o
 
 Infrastructure runs on GCP's free tier. Use free-tier resources first and get the user's explicit approval (state the estimated cost) before adding or resizing anything that can cost money, and before any `terraform apply` or resource-changing `gcloud` command. See the `infra` skill.
 
-## Current status (updated 2026-11-27)
+## Current status (updated 2026-11-28)
 
 Keep this section current: update it when work is merged, applied or decided. It's where to pick up from.
 
@@ -70,10 +71,12 @@ Keep this section current: update it when work is merged, applied or decided. It
 
 **Merged into `develop`, not yet released:** the Cost check, with the review and cost reports as sections of the PR description (#256, #255; the Cost check starts once it's on `main`), and parent tickets moving to QA with their sub-issues (#258, #257).
 
-**Decided 2026-11-27:** a release doesn't mean QA passed. Releases only comment on their tickets; tickets move from QA to Done by hand, or through a separate QA process (not built yet) (#44, PR #260).
+**Merged into `develop` too:** releases only comment on their tickets; tickets move from QA to Done by hand, or through a separate QA process (not built yet) (#44, #260). The Cost check estimates the dev and prod projects' monthly cost (#261).
+
+**In progress:** secrets (#181): a `config.Secret` type that is never logged (#182). Deferred to Backlog on 2026-11-28 until something uses them: Terraform-managed secrets (#183, with the first real secret, likely `DATABASE_URL` from #173) and the CI deploy account (#45, with #194 and #29; the GitHub sign-in it needs is already in #253).
 
 **Waiting on the owner:**
-- Review and merge #260, then release `develop` to `main`.
+- Release `develop` to `main` (the Cost check skips every PR until then, since `cost-check.yml` differs from `main`'s).
 - Run the README's one-time setup from `main`. Each apply needs the owner's go-ahead.
 - After the release, test the Cost check with a paid change on a throwaway PR.
 - The old release rule moved #43, #170, #244, #249 and #251 to Done, which closed them. #170 isn't verified (the admin project isn't applied); reopen any that aren't.

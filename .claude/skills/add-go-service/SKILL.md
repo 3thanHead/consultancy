@@ -18,7 +18,7 @@ Follow the existing services (`services/leads` is the simplest reference). For a
    replace github.com/3thanHead/consultancy/pkg => ../../pkg
    ```
    Add `./services/<name>` to the `use` block in `go.work` (keep it sorted).
-2. **Entrypoint**: `services/<name>/cmd/<name>/main.go`, which calls `config.Load("<name>", <port>)`, `logging.New`, `server.Run`. Copy from leads.
+2. **Entrypoint**: `services/<name>/cmd/<name>/main.go`, which calls `config.Load("<name>", <port>)`, `logging.New`, `server.Run`. Copy from leads. A secret the service needs is a `config.SecretString` env var (see "Secrets" in CLAUDE.md), with a local value in `.env.example`.
 3. **HTTP layer**: `services/<name>/internal/httpapi/router.go` exposing `NewRouter() http.Handler`, with routes under `/v1/<resource>`, plus `router_test.go`.
    Domain logic goes in `internal/<domain>/`, not in handlers.
 4. **Wiring**:
