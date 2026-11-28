@@ -104,8 +104,9 @@ resource "google_project_iam_member" "admins_quota" {
 }
 
 # Admins set each environment's DATABASE_URL secret (modules/environment,
-# secrets.tf): they can add versions but not read them, so a connection string
-# is written once and only the services read it. Granted on the projects here
+# secrets.tf): they can add, disable and destroy versions (to rotate the value
+# and keep within the free tier) but not read them, so a connection string is
+# written once and only the services read it. Granted on the projects here
 # because the admins list lives in this root.
 resource "google_project_iam_member" "admins_secret_versions" {
   for_each = {
@@ -114,7 +115,7 @@ resource "google_project_iam_member" "admins_secret_versions" {
   }
 
   project = each.value.project
-  role    = "roles/secretmanager.secretVersionAdder"
+  role    = "roles/secretmanager.secretVersionManager"
   member  = each.value.member
 }
 

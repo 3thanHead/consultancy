@@ -7,8 +7,8 @@ resource "google_project_service" "secretmanager" {
 # DATABASE_URL: the connection string for this environment's Neon database
 # (#173). Terraform defines the secret, never its value, so the string stays
 # out of state and git. The admins add each value as a new version by hand
-# (README, "Database connection strings"); they can add versions but not
-# read them (projects/service_accounts.tf). Services read the latest version
+# (README, "Database connection strings"); they can add and destroy versions
+# but not read them (projects/service_accounts.tf). Services read the latest version
 # (the database_url_secret output), so a new version takes effect on their
 # next start.
 #

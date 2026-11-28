@@ -159,7 +159,7 @@ Locally, every service uses the docker-compose Postgres (`make up`, `postgres://
 
 - Terraform creates the secret, but not its value, so the string never lands in Terraform state or in git.
 - Services read its `latest` version, through the `database_url_secret` output of each environment root, so a new version takes effect the next time they start.
-- Admins can add versions but can't read them (`roles/secretmanager.secretVersionAdder`, granted in the `projects` root).
+- Admins can add, disable and destroy versions, but can't read them (`roles/secretmanager.secretVersionManager`, granted in the `projects` root).
 
 To set or rotate a value, once the secret exists (after the environment's apply), sign in as yourself: `make auth` impersonates the read-only planner, which can't add versions. The string is read from your terminal, so it doesn't end up in your shell history:
 
