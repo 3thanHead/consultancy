@@ -9,10 +9,14 @@ name: Cost check
 # one applies the shared projects root and prod, so the owner sees the whole
 # release's cost before approving it.
 #
-# Setup: the same CLAUDE_CODE_OAUTH_TOKEN secret and Claude GitHub App as the
-# Claude review (claude-review.yml). Until the secret exists, the check skips
-# itself. The action only runs when this file matches the copy on main, so
-# until then (and on PRs that change this file) the check passes with a notice.
+# Setup: the same CLAUDE_CODE_OAUTH_TOKEN secret as the Claude review
+# (claude-review.yml). Until the secret exists, the check skips itself.
+#
+# The action gets this workflow's own GITHUB_TOKEN (limited to the job's permissions) instead of
+# the Claude GitHub App's token. Getting the App's token requires this file to
+# match main's copy, which would skip the check on every PR between a change to
+# this file and its release. Claude only reads the PR and writes a file; the
+# gate script posts the section with the same token.
 
 on:
   pull_request:
@@ -43,7 +47,6 @@ jobs:
       contents: read
       pull-requests: write
       issues: read
-      id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -55,21 +58,13 @@ jobs:
           # Full history, so Claude can diff against the base.
           fetch-depth: 0
 
-      - name: Check for Claude token and workflow
+      - name: Check for Claude token
         id: ready
         env:
           TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           if [ -z "$TOKEN" ]; then
             echo "::notice::CLAUDE_CODE_OAUTH_TOKEN is not set; skipping the cost check."
-            echo "run=false" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # The action won't run a workflow that differs from main's copy.
-          path=.github/workflows/cost-check.yml
-          main_sha=$(gh api "repos/$REPO/contents/$path?ref=main" --jq .sha 2>/dev/null || true)
-          if [ "$main_sha" != "$(git hash-object "$path")" ]; then
-            echo "::notice::cost-check.yml differs from main's copy; the cost check runs once it's released."
             echo "run=false" >>"$GITHUB_OUTPUT"
             exit 0
           fi
@@ -102,6 +97,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The workflow's token, not the Claude App's (see the note at the top).
+          github_token: ${{ github.token }}
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
