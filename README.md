@@ -105,7 +105,7 @@ The label approves the estimate shown in the section. If a later push changes th
 
 Each report sits between `<!-- name:start -->` and `<!-- name:end -->` markers in the description ([pr-section.sh](.github/scripts/pr-section.sh)), and the rest of the description is left alone. When editing a PR description, keep those sections.
 
-It uses the same `CLAUDE_CODE_OAUTH_TOKEN` secret and Claude GitHub App as the code review, and also starts once the workflow is on `main`. Until then it passes with a notice. Release PRs into `main` are skipped.
+It uses the same `CLAUDE_CODE_OAUTH_TOKEN` secret and Claude GitHub App as the code review, and also starts once the workflow is on `main`. Until then it passes with a notice. It also runs on release PRs into `main`, since merging one applies the shared `projects` root and prod: the release's section shows the cost of everything it ships, and a "May cost money" release needs the `cost approved` label too. A release that changes `cost-check.yml` itself skips the check, because the workflow differs from `main`'s copy until it's merged.
 
 ## Board status
 
