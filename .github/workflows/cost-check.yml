@@ -139,15 +139,37 @@ jobs:
             reach it; don't list theoretical costs at huge scale. If you're unsure whether
             something is free, say "May cost money" and explain.
 
+            Also estimate the whole bill, not just this change: the monthly cost of each GCP
+            project with all its Terraform resources and the services that run in it, before this
+            PR (the base branch: `git show origin/${{ github.event.pull_request.base.ref }}:PATH`)
+            and after it. The projects are dev (`consultancy-dev-960073`, the
+            `environments/dev` root), prod (`consultancy-prod-960073`, `environments/prod`) and
+            shared (`consultancy-admin-960073` and what the `projects` root manages: the budget,
+            Terraform's accounts, the state bucket). Free limits are per billing account, so apply
+            each free limit once across all three projects, and say which project uses it up
+            first. These are estimates from the code at realistic use, not actual spend.
+
             Then use the Write tool to write your report to cost-check-report.md in the working
             directory, in exactly this Markdown format (a script puts it in the PR description and
             passes or fails the check from the first line):
 
             **Verdict:** No cost | Free tier | May cost money
-            **Estimated monthly cost:** $0, or a range such as $3–$10
+            **Estimated monthly cost:** $0, or a range such as $3–$10 (what this PR adds)
             Then one bullet per billable change: what it is, the file and line, the free limit,
             the usage assumed and the cost, with the pricing link. For "No cost", one sentence
             saying why nothing in the PR is billable.
+
+            ### Monthly cost by project
+
+            | Project | Before this PR | After this PR |
+            |---|---|---|
+            | Dev | $… | $… |
+            | Prod | $… | $… |
+            | Shared | $… | $… |
+            | **Total** | $… | $… |
+
+            Then one line on the main assumptions behind the totals (for example "all usage
+            within the free tier").
 
             Use exactly one verdict:
             - No cost: nothing in the PR is billable.
