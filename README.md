@@ -62,7 +62,7 @@ Work happens on feature branches off `develop`. Each branch maps to one environm
 | Feature PR, open | `feature/*` → `develop` | Plans every root; review and cost check | In Review |
 | Feature PR, merged | `develop` | Applies `environments/dev` to the dev project | QA: verify in dev |
 | Release PR, merged | `develop` → `main` | Applies `projects`, then `environments/prod` | Stay in QA; each gets a release comment |
-| Verified | | | The owner moves them to Done |
+| QA passed | | | Moved to Done, by hand or through a separate QA process |
 
 - A release PR is `develop` → `main`. Its description lists the infrastructure changes it will apply. Merging it is the approval for production.
 - `main` never applies dev, and nothing is committed to `main` directly.
@@ -116,7 +116,7 @@ The [Board status workflow](.github/workflows/board-status.yml) keeps the projec
 | Into `develop`, opened or marked ready | In Review |
 | Into `develop`, merged | QA for `Closes` tickets; back to In Progress for `Refs` tickets |
 | Into `develop`, turned into a draft or closed without merging | Back to In Progress (from In Review only) |
-| Release into `main`, merged | No change. Each open ticket the released PRs close gets a comment naming the release; the owner moves it to Done after verifying it, and the board then closes it |
+| Release into `main`, merged | No change. Each open ticket the released PRs close gets a comment naming the release; it moves to Done by hand (or through a separate QA process) once it passes QA, and the board then closes it |
 
 A ticket stays In Review while another open PR closes it (or, for a `Refs` ticket, references it). A PR that only `Refs` a ticket never moves it out of QA; only a PR that closes it (a fix after QA fails, say) moves it back to In Review. When every sub-issue of a parent reaches QA or Done, the parent moves to QA too. Done tickets never move.
 

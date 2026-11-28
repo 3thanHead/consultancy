@@ -21,7 +21,7 @@ Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `
 
 ## Pull requests
 
-PRs go into `develop`, and the owner reviews and merges them. Tag every commit with `Refs #N` for its tickets, and list them in the PR description with `Closes #N` or `Refs #N`, so issues link to the PR. CI runs a Claude review on every PR into `develop` (`.github/workflows/claude-review.yml`); its summary goes in a `## Claude review` section of the PR description. It also runs a Cost check (`.github/workflows/cost-check.yml`), which writes a `## Cost check` section there and fails on a change that may cost money until the owner adds the `cost approved` label; never add that label yourself. After opening a PR, run the `github-review` skill: wait for that review (or review by hand if it was skipped), fix the important findings, reply to every thread, then leave the PR for the owner. Release PRs (`develop` → `main`) skip the review: their code was reviewed on the way into `develop`. The Board status workflow moves each PR's tickets on the board (In Review, then QA; the owner moves them to Done after verifying, not on release); see the `github-project` skill.
+PRs go into `develop`, and the owner reviews and merges them. Tag every commit with `Refs #N` for its tickets, and list them in the PR description with `Closes #N` or `Refs #N`, so issues link to the PR. CI runs a Claude review on every PR into `develop` (`.github/workflows/claude-review.yml`); its summary goes in a `## Claude review` section of the PR description. It also runs a Cost check (`.github/workflows/cost-check.yml`), which writes a `## Cost check` section there and fails on a change that may cost money until the owner adds the `cost approved` label; never add that label yourself. After opening a PR, run the `github-review` skill: wait for that review (or review by hand if it was skipped), fix the important findings, reply to every thread, then leave the PR for the owner. Release PRs (`develop` → `main`) skip the review: their code was reviewed on the way into `develop`. The Board status workflow moves each PR's tickets on the board (In Review, then QA; a ticket moves to Done by hand or through a separate QA process, not on release); see the `github-project` skill.
 
 ## Commands
 
@@ -70,7 +70,7 @@ Keep this section current: update it when work is merged, applied or decided. It
 
 **Merged into `develop`, not yet released:** the Cost check, with the review and cost reports as sections of the PR description (#256, #255; the Cost check starts once it's on `main`), and parent tickets moving to QA with their sub-issues (#258, #257).
 
-**Decided 2026-11-27:** a release doesn't mean QA passed. Releases only comment on their tickets; the owner moves tickets to Done after verifying them (#44, PR #260).
+**Decided 2026-11-27:** a release doesn't mean QA passed. Releases only comment on their tickets; tickets move from QA to Done by hand, or through a separate QA process (not built yet) (#44, PR #260).
 
 **Waiting on the owner:**
 - Review and merge #260, then release `develop` to `main`.

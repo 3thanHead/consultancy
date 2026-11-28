@@ -21,12 +21,14 @@
 #   closes it (a fix after QA fails, say) moves it back to In Review.
 # - After a merge into develop, a parent whose sub-issues are all in QA or Done
 #   (or closed) moves to QA too, then its parent is checked the same way.
-#   Moving a parent to Done is left to the owner, after its end-to-end QA.
+#   A parent moves to Done by hand (or a separate QA process), after its
+#   end-to-end QA.
 # - Release PR into main, merged: no status changes. A release only puts the
 #   work in production; it doesn't mean the ticket passed QA. Each open ticket
 #   the released PRs close (`Closes`, `Fixes` or `Resolves`) gets a comment
-#   saying which release shipped it, and the owner moves it from QA to Done
-#   once it's verified (the board's "Auto-close issue" workflow then closes it).
+#   saying which release shipped it. Tickets move from QA to Done by hand,
+#   or through a separate QA process (the board's "Auto-close issue" workflow
+#   then closes them).
 # Done tickets never move.
 set -euo pipefail
 # A failed gh call inside $(...) stops the script too.
@@ -263,7 +265,7 @@ done
 # ones count as done, so a parent whose sub-issues are all closed moves too)
 # moves to QA, and then its own parent is checked the same way. A parent still
 # In Review for another open PR stays. The parent's end-to-end QA pass and its
-# move to Done are left to the owner.
+# move to Done happen by hand, or through a separate QA process.
 #
 # A parent is only marked settled once it's in QA or Done (or can't move): one
 # with work left can be checked again later in the run, when a sub-issue at
