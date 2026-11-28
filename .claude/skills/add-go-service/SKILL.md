@@ -5,7 +5,7 @@ description: Scaffold a new Go backend service in this monorepo (module, cmd, ht
 
 # Add a Go service
 
-Follow the existing services (`services/leads` is the simplest reference). For a service named `<name>` on port `<port>`:
+Follow the existing services (`services/workflows` is the simplest reference). For a service named `<name>` on port `<port>`:
 
 1. **Module**: create `services/<name>/go.mod`:
    ```
@@ -18,7 +18,7 @@ Follow the existing services (`services/leads` is the simplest reference). For a
    replace github.com/3thanHead/consultancy/pkg => ../../pkg
    ```
    Add `./services/<name>` to the `use` block in `go.work` (keep it sorted).
-2. **Entrypoint**: `services/<name>/cmd/<name>/main.go`, which calls `config.Load("<name>", <port>)`, `logging.New`, `server.Run`. Copy from leads. A secret the service needs is a `config.SecretString` env var (see "Secrets" in CLAUDE.md), with a local value in `.env.example`.
+2. **Entrypoint**: `services/<name>/cmd/<name>/main.go`, which calls `config.Load("<name>", <port>)`, `logging.New`, `server.Run`. Copy from workflows. A secret the service needs is a `config.SecretString` env var (see "Secrets" in CLAUDE.md), with a local value in `.env.example`.
 3. **HTTP layer**: `services/<name>/internal/httpapi/router.go` exposing `NewRouter() http.Handler`, with routes under `/v1/<resource>`, plus `router_test.go`.
    Domain logic goes in `internal/<domain>/`, not in handlers.
 4. **Wiring**:
@@ -28,4 +28,4 @@ Follow the existing services (`services/leads` is the simplest reference). For a
    - If the web app needs it: add an upstream to `services/gateway/internal/httpapi/router.go` (`Upstreams` struct + `routes` map), its env var in `services/gateway/cmd/gateway/main.go`, and compose/.env.example.
 5. **Verify**: `make test-<name> lint-<name> build-<name>` and then `make ci`.
 
-Ports in use: gateway 8080, leads 8081, scheduling 8082, contracts 8083.
+Ports in use: gateway 8080, workflows 8081. Use the next free port (8082 and up).

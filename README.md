@@ -18,9 +18,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 .
 ├── services/            # Go services (each its own module)
 │   ├── gateway/         # public API, proxies to internal services
-│   ├── leads/           # lead discovery & qualification
-│   ├── scheduling/      # appointment booking
-│   ├── contracts/       # contracts & e-signature
+│   ├── workflows/       # business process state machine
 │   └── Dockerfile       # shared service image build
 ├── pkg/                 # shared Go library (config, logging, server)
 ├── web/                 # React + TS frontend
@@ -48,7 +46,7 @@ make dev            # all services + web, Ctrl-C stops all
                     #   gateway  http://localhost:8080
 
 make help           # list all commands
-make run-leads      # run a single service (:8081)
+make run-workflows  # run a single service (:8081)
 make up             # optional: full stack + Postgres in Docker (web on :3000)
 make ci             # lint + test + build (same as CI)
 ```

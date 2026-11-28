@@ -6,9 +6,7 @@ A consultancy platform: lead discovery, appointment booking, contract e-signatur
 
 - `services/`: Go backend services, one Go module each, tied together by `go.work`
   - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
-  - `leads` (:8081): lead discovery, enrichment, qualification
-  - `scheduling` (:8082): appointments and calendar integration
-  - `contracts` (:8083): contract generation and e-signature
+  - `workflows` (:8081): moves each client through the business process as a state machine (stages, gates, timers, events). Other domain services (leads, scheduling, contracts) are added with the add-go-service skill when their first real feature starts.
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)

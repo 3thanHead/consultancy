@@ -1,4 +1,4 @@
-module github.com/3thanHead/consultancy/services/scheduling
+module github.com/3thanHead/consultancy/services/workflows
 
 go 1.27
 

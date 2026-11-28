@@ -4,7 +4,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-SERVICES    := gateway leads scheduling contracts
+SERVICES    := gateway workflows
 GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
 WEB_DIR     := web
 TF_ENV      ?= dev
@@ -26,9 +26,7 @@ endif
 
 # Default ports per service (override with PORT=...).
 PORT_gateway    := 8080
-PORT_leads      := 8081
-PORT_scheduling := 8082
-PORT_contracts  := 8083
+PORT_workflows  := 8081
 
 .PHONY: help
 help: ## Show this help
@@ -111,7 +109,7 @@ go-tidy: ## Tidy all Go modules and sync the workspace
 	@for m in $(GO_MODULES); do (cd $$m && go mod tidy) || exit 1; done
 	go work sync
 
-##@ Go services (single), e.g. make run-leads / make test-contracts
+##@ Go services (single), e.g. make run-workflows / make test-gateway
 
 # Note: these pattern rules are intentionally not .PHONY. GNU make skips
 # implicit-rule search for phony targets, which would make them no-ops.
