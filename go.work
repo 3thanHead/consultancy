@@ -2,8 +2,6 @@ go 1.27
 
 use (
 	./pkg
-	./services/contracts
 	./services/gateway
-	./services/leads
-	./services/scheduling
+	./services/workflows
 )

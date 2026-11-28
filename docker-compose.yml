@@ -34,39 +34,19 @@ services:
     environment:
       <<: *service-env
       PORT: "8080"
-      LEADS_URL: http://leads:8081
-      SCHEDULING_URL: http://scheduling:8082
-      CONTRACTS_URL: http://contracts:8083
+      WORKFLOWS_URL: http://workflows:8081
     ports: ["8080:8080"]
 
-  leads:
+  workflows:
     <<: *service
     build:
-      { context: ., dockerfile: services/Dockerfile, args: { SERVICE: leads } }
+      {
+        context: .,
+        dockerfile: services/Dockerfile,
+        args: { SERVICE: workflows },
+      }
     environment: { <<: *service-env, PORT: "8081" }
     ports: ["8081:8081"]
-
-  scheduling:
-    <<: *service
-    build:
-      {
-        context: .,
-        dockerfile: services/Dockerfile,
-        args: { SERVICE: scheduling },
-      }
-    environment: { <<: *service-env, PORT: "8082" }
-    ports: ["8082:8082"]
-
-  contracts:
-    <<: *service
-    build:
-      {
-        context: .,
-        dockerfile: services/Dockerfile,
-        args: { SERVICE: contracts },
-      }
-    environment: { <<: *service-env, PORT: "8083" }
-    ports: ["8083:8083"]
 
   web:
     build: { context: ./web }

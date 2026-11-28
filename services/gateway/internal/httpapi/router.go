@@ -12,9 +12,7 @@ import (
 
 // Upstreams holds base URLs of the internal services.
 type Upstreams struct {
-	Leads      string
-	Scheduling string
-	Contracts  string
+	Workflows string
 }
 
 // NewRouter builds the gateway router. Requests to /api/v1/<resource>
@@ -23,9 +21,7 @@ type Upstreams struct {
 // for that upstream (required for private Cloud Run services).
 func NewRouter(u Upstreams, tokens TokenSource) (http.Handler, error) {
 	routes := map[string]string{
-		"leads":        u.Leads,
-		"appointments": u.Scheduling,
-		"contracts":    u.Contracts,
+		"workflows": u.Workflows,
 	}
 
 	mux := http.NewServeMux()
