@@ -69,14 +69,14 @@ Keep this section current: update it when work is merged, applied or decided. It
 
 **CI:** the Claude review and Board status run (`CLAUDE_CODE_OAUTH_TOKEN` and `PROJECT_TOKEN` are set). The Terraform workflow is skipped until the one-time setup sets the `GCP_WORKLOAD_IDENTITY_PROVIDER` variable and `TF_VAR_*` secrets.
 
-**Merged into `develop`, not yet released:** the Cost check, with the review and cost reports as sections of the PR description (#256, #255; the Cost check starts once it's on `main`), and parent tickets moving to QA with their sub-issues (#258, #257).
+**Merged into `develop`, not yet released:** the Cost check, with the review and cost reports as sections of the PR description (#256, #255), and parent tickets moving to QA with their sub-issues (#258, #257).
 
 **Merged into `develop` too:** releases only comment on their tickets; tickets move from QA to Done by hand, or through a separate QA process (not built yet) (#44, #260). The Cost check estimates the dev and prod projects' monthly cost (#261).
 
 **In progress:** secrets (#181): a `config.Secret` type that is never logged (#182). Deferred to Backlog on 2026-11-28 until something uses them: Terraform-managed secrets (#183, with the first real secret, likely `DATABASE_URL` from #173) and the CI deploy account (#45, with #194 and #29; the GitHub sign-in it needs is already in #253).
 
 **Waiting on the owner:**
-- Release `develop` to `main` (the Cost check skips every PR until then, since `cost-check.yml` differs from `main`'s). The release that ships the Cost check on release PRs (#264) skips it too, for the same reason; the release after that is the first one it checks.
+- Release `develop` to `main`. The Cost check runs on release PRs too (#264), and no longer skips when `cost-check.yml` differs from `main` (it uses the workflow's token, not the Claude App's).
 - Run the README's one-time setup from `main`. Each apply needs the owner's go-ahead.
 - After the release, test the Cost check with a paid change on a throwaway PR.
 - The old release rule moved #43, #170, #244, #249 and #251 to Done, which closed them. #170 isn't verified (the admin project isn't applied); reopen any that aren't.
