@@ -43,6 +43,11 @@ case $mode in
       echo "::error::The cost check wrote no report."
       exit 1
     fi
+    # The per-project totals are informational: a missing table warns, and
+    # only the verdict passes or fails the check.
+    if ! grep -qE '^\| \*\*Total\*\* \|' "$report"; then
+      echo "::warning::The cost check report has no monthly cost table by project."
+    fi
     # An approval covers the cost it was given for: if a later commit changes
     # the estimate, the label comes off and the owner approves again.
     if [[ -n $old ]] && has_label &&
