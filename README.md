@@ -53,9 +53,32 @@ make up             # optional: full stack + Postgres in Docker (web on :3000)
 make ci             # lint + test + build (same as CI)
 ```
 
-## Branching
+## Branching and environments
 
-Work on feature branches off `develop`; merge to `main` for releases.
+Work happens on feature branches off `develop`. Each branch maps to one environment, and CI deploys on merge:
+
+| Step | Branch | What CI does | Tickets |
+|---|---|---|---|
+| Feature PR, open | `feature/*` → `develop` | Plans every root; review and cost check | In Review |
+| Feature PR, merged | `develop` | Applies `environments/dev` to the dev project | QA: verify in dev |
+| Release PR, merged | `develop` → `main` | Applies `projects`, then `environments/prod` | Stay in QA; each gets a release comment |
+| QA passed | | | Moved to Done, by hand or through a separate QA process |
+
+- A release PR is `develop` → `main`. Its description lists the infrastructure changes it will apply. Merging it is the approval for production.
+- `main` never applies dev, and nothing is committed to `main` directly.
+- Today only infrastructure deploys. The services and web app join the same flow when CI builds images (#194) and deploys them to Cloud Run (#29).
+
+### Rollback
+
+Roll back by reverting in Git and letting CI apply the result. Don't change GCP by hand: the weekly drift check flags it, and the next apply would undo it.
+
+- **Dev:** revert the PR on GitHub ("Revert" on the merged PR, or `git revert -m 1 <merge commit>` on a branch), open the revert as a PR into `develop` and merge it. CI applies the previous state to dev.
+- **Production:** revert on `develop` as for dev, then release. If `develop` holds other work that isn't ready for production, branch off `main` instead, open the revert as a PR into `main` and merge it, then merge `main` back into `develop` so the two don't diverge.
+- **Reverts that delete or replace resources** (undoing an added resource, say): the apply refuses them. Check the plan in the job summary, then run the [Terraform workflow](.github/workflows/terraform.yml) by hand on that branch with **allow_destroy** ticked.
+- **An apply that fails partway:** Terraform records what it finished in state. Re-run the job if the error was temporary (an API timeout); otherwise fix forward with a new PR. Never apply from your machine.
+- **State:** the state bucket is versioned and keeps the last 10 versions of each root's state. Restoring an old version is a last resort for a corrupted state, done by the owner; reverting the code is almost always the right fix.
+
+After any apply, check its job summary shows the plan you expected. The weekly drift check then confirms GCP matches the code; a manual run on `develop` or `main` applies, so don't use one just to check.
 
 ## Code review
 
@@ -70,7 +93,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, below the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project). These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. It replaces the section on later pushes.
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project). These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
@@ -93,7 +116,7 @@ The [Board status workflow](.github/workflows/board-status.yml) keeps the projec
 | Into `develop`, opened or marked ready | In Review |
 | Into `develop`, merged | QA for `Closes` tickets; back to In Progress for `Refs` tickets |
 | Into `develop`, turned into a draft or closed without merging | Back to In Progress (from In Review only) |
-| Release into `main`, merged | Done for the tickets the released PRs close; the board then closes them |
+| Release into `main`, merged | No change. Each open ticket the released PRs close gets a comment naming the release; it moves to Done by hand (or through a separate QA process) once it passes QA, and the board then closes it |
 
 A ticket stays In Review while another open PR closes it (or, for a `Refs` ticket, references it). A PR that only `Refs` a ticket never moves it out of QA; only a PR that closes it (a fix after QA fails, say) moves it back to In Review. When every sub-issue of a parent reaches QA or Done, the parent moves to QA too. Done tickets never move.
 
