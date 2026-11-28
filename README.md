@@ -59,7 +59,7 @@ Work on feature branches off `develop`; merge to `main` for releases.
 
 ## Code review
 
-Every non-draft PR into `develop` gets an automatic bug-focused review from Claude Code ([claude-review.yml](.github/workflows/claude-review.yml)). Once CI finishes, it checks the PR against `CLAUDE.md` and the skills. It confirms each suspected issue before reporting it, posts an inline comment for every important finding, and posts one summary comment (with nits and the CI result), which it replaces on later pushes. Release PRs into `main` aren't reviewed, because their code was reviewed on the way into `develop`. It runs on the owner's Claude subscription, so there's no per-use API cost.
+Every non-draft PR into `develop` gets an automatic bug-focused review from Claude Code ([claude-review.yml](.github/workflows/claude-review.yml)). Once CI finishes, it checks the PR against `CLAUDE.md` and the skills. It confirms each suspected issue before reporting it, posts an inline comment for every important finding, and writes its summary (with nits and the CI result) to a `## Claude review` section of the PR description, which it replaces on later pushes. Release PRs into `main` aren't reviewed, because their code was reviewed on the way into `develop`. It runs on the owner's Claude subscription, so there's no per-use API cost.
 
 Setup (once, by the owner):
 
@@ -70,7 +70,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and posts a `## Cost check` comment with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It replaces the comment on later pushes.
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, below the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
@@ -78,7 +78,9 @@ Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, 
 | Free tier: billable, but realistic use stays within free limits | Passes |
 | May cost money, or it can't tell | Fails until the owner adds the `cost approved` label |
 
-The label approves the estimate shown in the comment. If a later push changes the estimate, the check removes the label and the owner approves again. The [gate script](.github/scripts/cost-check.sh), taken from the base branch so a PR can't change it, posts the comment and passes or fails the check from its first line. The verdict comes from Claude reading code the PR's author wrote, so it backs up the owner's review rather than replacing it.
+The label approves the estimate shown in the section. If a later push changes the estimate, the check removes the label and the owner approves again. The [gate script](.github/scripts/cost-check.sh), taken from the base branch so a PR can't change it, writes the section and passes or fails the check from its first line. The verdict comes from Claude reading code the PR's author wrote, so it backs up the owner's review rather than replacing it.
+
+Each report sits between `<!-- name:start -->` and `<!-- name:end -->` markers in the description ([pr-section.sh](.github/scripts/pr-section.sh)), and the rest of the description is left alone. When editing a PR description, keep those sections.
 
 It uses the same `CLAUDE_CODE_OAUTH_TOKEN` secret and Claude GitHub App as the code review, and also starts once the workflow is on `main`. Until then it passes with a notice. Release PRs into `main` are skipped.
 

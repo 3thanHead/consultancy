@@ -2,9 +2,10 @@ name: Cost check
 
 # Checks whether a pull request into develop could raise the monthly bill (GCP
 # beyond the free tier, or any other paid service), run by Claude Code on the
-# owner's Claude subscription (no per-use API cost). It posts a `## Cost check`
-# comment with a verdict and estimate, and the check fails on "May cost money"
-# until the owner adds the `cost approved` label. Release PRs into main are
+# owner's Claude subscription (no per-use API cost). It writes a `## Cost check`
+# section in the PR description with a verdict and estimate, next to the Claude
+# review's section, and the check fails on "May cost money" until the owner
+# adds the `cost approved` label. Release PRs into main are
 # skipped: their changes were checked on the way into develop.
 #
 # Setup: the same CLAUDE_CODE_OAUTH_TOKEN secret and Claude GitHub App as the
@@ -74,16 +75,18 @@ jobs:
           fi
           echo "run=true" >>"$GITHUB_OUTPUT"
 
-      # The gate script comes from the base branch and is copied out of the
+      # The scripts come from the base branch and are copied out of the
       # checkout, so neither the PR nor Claude (which can write files) can
       # change what passes or fails the check.
-      - name: Copy the gate script from the base branch
+      - name: Copy the scripts from the base branch
         if: steps.ready.outputs.run == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.ref }}
         run: |
-          git show "origin/$BASE:.github/scripts/cost-check.sh" >"$RUNNER_TEMP/cost-check.sh"
-          chmod +x "$RUNNER_TEMP/cost-check.sh"
+          for s in cost-check.sh pr-section.sh; do
+            git show "origin/$BASE:.github/scripts/$s" >"$RUNNER_TEMP/$s"
+            chmod +x "$RUNNER_TEMP/$s"
+          done
 
       - name: Re-check the approval label
         if: steps.ready.outputs.run == 'true' && (github.event.action == 'labeled' || github.event.action == 'unlabeled')
@@ -137,7 +140,7 @@ jobs:
             something is free, say "May cost money" and explain.
 
             Then use the Write tool to write your report to cost-check-report.md in the working
-            directory, in exactly this Markdown format (a script posts it as the PR comment and
+            directory, in exactly this Markdown format (a script puts it in the PR description and
             passes or fails the check from the first line):
 
             **Verdict:** No cost | Free tier | May cost money
@@ -151,10 +154,10 @@ jobs:
             - Free tier: it uses billable services, but realistic use stays within free limits.
             - May cost money: it can raise the bill, or you can't tell.
 
-            Write only that file. Don't post comments, and don't @mention anyone.
+            Write only that file. Don't post comments, edit the PR, or @mention anyone.
           claude_args: |
             --allowedTools "Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(git grep:*),Read,Glob,Grep,Write"
 
-      - name: Post the report and gate on it
+      - name: Put the report in the PR description and gate on it
         if: steps.ready.outputs.run == 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
         run: $RUNNER_TEMP/cost-check.sh post cost-check-report.md
