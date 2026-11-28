@@ -76,7 +76,7 @@ Keep this section current: update it when work is merged, applied or decided. It
 **In progress:** secrets (#181): a `config.Secret` type that is never logged (#182). Deferred to Backlog on 2026-11-28 until something uses them: Terraform-managed secrets (#183, with the first real secret, likely `DATABASE_URL` from #173) and the CI deploy account (#45, with #194 and #29; the GitHub sign-in it needs is already in #253).
 
 **Waiting on the owner:**
-- Release `develop` to `main` (the Cost check skips every PR until then, since `cost-check.yml` differs from `main`'s). The release that ships the Cost check on release PRs (#263) skips it too, for the same reason; the release after that is the first one it checks.
+- Release `develop` to `main` (the Cost check skips every PR until then, since `cost-check.yml` differs from `main`'s). The release that ships the Cost check on release PRs (#264) skips it too, for the same reason; the release after that is the first one it checks.
 - Run the README's one-time setup from `main`. Each apply needs the owner's go-ahead.
 - After the release, test the Cost check with a paid change on a throwaway PR.
 - The old release rule moved #43, #170, #244, #249 and #251 to Done, which closed them. #170 isn't verified (the admin project isn't applied); reopen any that aren't.
