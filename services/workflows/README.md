@@ -64,7 +64,14 @@ Each run, and each of its steps, moves through a state machine, and every move i
 - run: `pending` → `running` → `succeeded`, `failed` or `cancelled`
 - step: `pending` → `running` → `succeeded` or `failed`, or `pending` → `skipped`
 
-Runs are stored in memory for now (Postgres in #272), and they run synchronously (waiting steps and timers in #59). Input and output values are never logged. Until requests carry a verified identity (#275, #276), the actor is `unauthenticated`.
+`WORKFLOW_STORE` picks where runs are kept:
+
+- `memory`, the default: runs are lost when the service stops.
+- `postgres`: runs go to `DATABASE_URL`, in the `workflow_runs` and `workflow_transitions` tables. That's the docker-compose Postgres locally (`make up` uses it), and Neon in the cloud (#278). The service creates the tables at startup if they're missing; migrations replace that in #177. The first connection waits up to 30 seconds, because Neon takes a moment to wake a database that has scaled to zero. Connection errors never include the URL.
+
+  Its integration tests run only when `TEST_DATABASE_URL` is set, and CI doesn't set it yet, so they skip there. To run them, start Postgres with `make up`, then run `TEST_DATABASE_URL=postgres://app:app@localhost:5432/consultancy?sslmode=disable make test-workflows`.
+
+Runs are synchronous (waiting steps and timers come in #59). Input and output values are never logged. Until requests carry a verified identity (#275, #276), the actor is `unauthenticated`.
 
 ## API
 
