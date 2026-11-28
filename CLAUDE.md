@@ -71,7 +71,7 @@ Keep this section current: update it when work is merged, applied or decided. It
 
 **Merged into `develop` too:** releases only comment on their tickets; tickets move from QA to Done by hand, or through a separate QA process (not built yet) (#44, #260). The Cost check estimates the dev and prod projects' monthly cost (#261).
 
-**In progress:** secrets (#181): a `config.Secret` type that is never logged (#182). Deferred to Backlog on 2026-11-28 until something uses them: Terraform-managed secrets (#183, with the first real secret, likely `DATABASE_URL` from #173) and the CI deploy account (#45, with #194 and #29; the GitHub sign-in it needs is already in #253).
+**In progress:** secrets (#181): a `config.Secret` type that is never logged (#182). Database secrets (#183): each environment has a `database-url` secret for its Neon connection string, defined in Terraform without a value; admins add the value with gcloud (README, "Database connection strings"), and services read version `latest`. Locally, services use the docker-compose Postgres. Deferred to Backlog until something uses it: the CI deploy account (#45, with #194 and #29; the GitHub sign-in it needs is already in #253).
 
 **Waiting on the owner:**
 - Release `develop` to `main`. The Cost check runs on release PRs too (#264), and no longer skips when `cost-check.yml` differs from `main` (it uses the workflow's token, not the Claude App's).

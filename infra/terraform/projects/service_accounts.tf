@@ -103,6 +103,21 @@ resource "google_project_iam_member" "admins_quota" {
   member  = each.value
 }
 
+# Admins set each environment's DATABASE_URL secret (modules/environment,
+# secrets.tf): they can add versions but not read them, so a connection string
+# is written once and only the services read it. Granted on the projects here
+# because the admins list lives in this root.
+resource "google_project_iam_member" "admins_secret_versions" {
+  for_each = {
+    for pair in setproduct(var.admins, keys(google_project.env)) :
+    "${pair[0]}/${pair[1]}" => { member = pair[0], project = google_project.env[pair[1]].project_id }
+  }
+
+  project = each.value.project
+  role    = "roles/secretmanager.secretVersionAdder"
+  member  = each.value.member
+}
+
 # terraform-shared creates environment projects with
 # roles/resourcemanager.projectCreator on the org. That grant is made once by
 # hand (README, one-time setup), not here: managing it needs read access to the
