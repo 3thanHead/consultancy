@@ -68,6 +68,20 @@ Setup (once, by the owner):
 
 Until the secret exists, the review skips itself. The action also only runs when the workflow matches the copy on `main`, so reviews start once it has been released.
 
+## Cost check
+
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and posts a `## Cost check` comment with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It replaces the comment on later pushes.
+
+| Verdict | Check |
+|---|---|
+| No cost | Passes |
+| Free tier: billable, but realistic use stays within free limits | Passes |
+| May cost money, or it can't tell | Fails until the owner adds the `cost approved` label |
+
+The label approves the estimate shown in the comment. If a later push changes the estimate, the check removes the label and the owner approves again. The [gate script](.github/scripts/cost-check.sh) posts the comment and passes or fails the check from its first line.
+
+It uses the same `CLAUDE_CODE_OAUTH_TOKEN` secret and Claude GitHub App as the code review, and also starts once the workflow is on `main`. Until then it passes with a notice. Release PRs into `main` are skipped.
+
 ## Board status
 
 The [Board status workflow](.github/workflows/board-status.yml) keeps the project board in step with pull requests, from the tickets each PR lists with `Closes #N` or `Refs #N`:
