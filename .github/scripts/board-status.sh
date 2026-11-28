@@ -22,9 +22,11 @@
 # - After a merge into develop, a parent whose sub-issues are all in QA or Done
 #   (or closed) moves to QA too, then its parent is checked the same way.
 #   Moving a parent to Done is left to the owner, after its end-to-end QA.
-# - Release PR into main, merged: Done for the tickets that the PRs it releases
-#   close (`Closes`, `Fixes` or `Resolves`). The board's "Auto-close issue"
-#   workflow then closes the issue. Tickets only referenced with `Refs` stay.
+# - Release PR into main, merged: no status changes. A release only puts the
+#   work in production; it doesn't mean the ticket passed QA. Each open ticket
+#   the released PRs close (`Closes`, `Fixes` or `Resolves`) gets a comment
+#   saying which release shipped it, and the owner moves it from QA to Done
+#   once it's verified (the board's "Auto-close issue" workflow then closes it).
 # Done tickets never move.
 set -euo pipefail
 # A failed gh call inside $(...) stops the script too.
@@ -71,7 +73,7 @@ case $base:$state in
   develop:OPEN) [[ $draft == true ]] && target="In Progress" || target="In Review" ;;
   develop:MERGED) target=QA ;;
   develop:CLOSED) target="In Progress" ;;
-  main:MERGED) target=Done ;;
+  main:MERGED) target=Released ;;
   *)
     echo "PR #$pr ($base, $state): no board change."
     exit 0
@@ -79,7 +81,7 @@ case $base:$state in
 esac
 
 closes=""
-if [[ $target == Done ]]; then
+if [[ $target == Released ]]; then
   # A release PR's tickets are the ones closed by the PRs it releases: its
   # merge commits ("Merge pull request #N") or squashed commits ("... (#N)").
   headlines=$(gh api --paginate "repos/$REPO/pulls/$pr/commits" \
@@ -92,7 +94,35 @@ if [[ $target == Done ]]; then
     text+=$'\n'$(pr_body "$n")
   done
   issues=$(refs "$close_ref" <<<"$text")
-  closes=$issues
+
+  # Comment once per ticket and release (re-runs find the marker and skip).
+  marker="<!-- released-in-$pr -->"
+  summary=()
+  for n in $issues; do
+    issue=$(gh api "repos/$REPO/issues/$n")
+    if [[ $(jq -r '.pull_request != null or .state != "open"' <<<"$issue") == true ]]; then
+      echo "#$n: not an open issue; skipped."
+      continue
+    fi
+    comments=$(gh api --paginate "repos/$REPO/issues/$n/comments" --jq '.[].body')
+    if grep -qF "$marker" <<<"$comments"; then
+      echo "#$n: already noted as released in #$pr."
+      continue
+    fi
+    if [[ $dry_run == false ]]; then
+      gh api "repos/$REPO/issues/$n/comments" -f body="$marker
+Released to production in #$pr. Move this ticket from QA to Done once it's verified there." >/dev/null
+    fi
+    echo "#$n: noted as released in #$pr."
+    summary+=("- #$n: released")
+  done
+  if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+    {
+      echo "### Board status for release PR #$pr"
+      if ((${#summary[@]})); then printf '%s\n' "${summary[@]}"; else echo "No tickets to note."; fi
+    } >>"$GITHUB_STEP_SUMMARY"
+  fi
+  exit 0
 else
   text=$(pr_text "$pr")
   issues=$(refs "$any_ref" <<<"$text")
