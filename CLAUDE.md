@@ -6,7 +6,7 @@ A consultancy platform: lead discovery, appointment booking, contract e-signatur
 
 - `services/`: Go backend services, one Go module each, tied together by `go.work`
   - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
-  - `workflows` (:8081): moves each client through the business process as a state machine (stages, gates, timers, events). Other domain services (leads, scheduling, contracts) are added with the add-go-service skill when their first real feature starts.
+  - `workflows` (:8081): runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs and a series of steps that call Go adapter actions; see `services/workflows/README.md`. Other domain services (leads, scheduling, contracts) are added with the add-go-service skill when their first real feature starts.
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
@@ -71,7 +71,7 @@ Keep this section current: update it when work is merged, applied or decided. It
 
 **Merged into `develop` too:** releases only comment on their tickets; tickets move from QA to Done by hand, or through a separate QA process (not built yet) (#44, #260). The Cost check estimates the dev and prod projects' monthly cost (#261).
 
-**In progress:** secrets (#181): a `config.Secret` type that is never logged (#182). Deferred to Backlog on 2026-11-28 until something uses them: Terraform-managed secrets (#183, with the first real secret, likely `DATABASE_URL` from #173) and the CI deploy account (#45, with #194 and #29; the GitHub sign-in it needs is already in #253).
+**In progress:** the workflow engine (#269, under #4): YAML workflows, the run state machine, the step runner and the adapter registry (#267, #58, #270, #271); the integration adapters (#272–#276) are in Backlog. Secrets (#181): `config.Secret` (#182) is merged. Deferred to Backlog on 2026-11-28 until something uses them: Terraform-managed secrets (#183, with the first real secret, likely `DATABASE_URL` from #173) and the CI deploy account (#45, with #194 and #29; the GitHub sign-in it needs is already in #253).
 
 **Waiting on the owner:**
 - Release `develop` to `main`. The Cost check runs on release PRs too (#264), and no longer skips when `cost-check.yml` differs from `main` (it uses the workflow's token, not the Claude App's).
