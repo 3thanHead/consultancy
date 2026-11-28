@@ -38,6 +38,13 @@ func testRegistry(t *testing.T) *adapter.Registry {
 					return map[string]string{"value": "x", "secret": "y"}, nil
 				},
 			},
+			"block": {
+				Outputs: []string{"value"},
+				Run: func(ctx context.Context, _ map[string]string) (map[string]string, error) {
+					<-ctx.Done()
+					return nil, ctx.Err()
+				},
+			},
 			"missing": {
 				Outputs: []string{"value"},
 				Run: func(context.Context, map[string]string) (map[string]string, error) {

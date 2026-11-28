@@ -101,11 +101,18 @@ func TestParseReportsEveryProblem(t *testing.T) {
 func TestLoadNamesTheFile(t *testing.T) {
 	fsys := fstest.MapFS{
 		"good.yml": {Data: []byte(valid)},
-		"bad.yaml": {Data: []byte("name: bad\nsteps: []\n")},
+		"bad.yml":  {Data: []byte("name: bad\nsteps: []\n")},
 	}
 	_, err := Load(fsys, testRegistry(t))
-	if err == nil || !strings.Contains(err.Error(), "bad.yaml: ") {
-		t.Errorf("err = %v, want it to name bad.yaml", err)
+	if err == nil || !strings.Contains(err.Error(), "bad.yml: ") {
+		t.Errorf("err = %v, want it to name bad.yml", err)
+	}
+}
+
+func TestLoadRejectsYAMLExtension(t *testing.T) {
+	_, err := Load(fstest.MapFS{"a.yml": {Data: []byte(valid)}, "b.yaml": {Data: []byte(valid)}}, testRegistry(t))
+	if err == nil || !strings.Contains(err.Error(), "b.yaml: name workflow templates *.yml") {
+		t.Errorf("err = %v, want b.yaml rejected", err)
 	}
 }
 

@@ -98,6 +98,7 @@ func TestStartRejects(t *testing.T) {
 		"unknown workflow": {"/v1/workflows/nope/runs", `{"inputs": {}}`, 404},
 		"not JSON":         {"/v1/workflows/client-intake/runs", `nope`, 400},
 		"unknown field":    {"/v1/workflows/client-intake/runs", `{"inputs": {}, "x": 1}`, 400},
+		"trailing data":    {"/v1/workflows/client-intake/runs", `{"inputs": {"name": "Ada", "email": "a@b.co"}} {}`, 400},
 		"non-string input": {"/v1/workflows/client-intake/runs", `{"inputs": {"name": 1}}`, 400},
 		"missing input":    {"/v1/workflows/client-intake/runs", `{"inputs": {"name": "Ada"}}`, 400},
 		"unknown input":    {"/v1/workflows/client-intake/runs", `{"inputs": {"name": "Ada", "email": "a@b.co", "x": "y"}}`, 400},

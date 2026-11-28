@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/3thanHead/consultancy/services/workflows/templates"
 )
@@ -200,4 +201,17 @@ func equal(a, b []Status) bool {
 		}
 	}
 	return true
+}
+
+func TestCancelledDuringAStep(t *testing.T) {
+	e := newTestEngine(t, "name: x\nsteps:\n  - {id: one, uses: test/block}\n  - {id: two, uses: test/echo, with: {value: x}}\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	r, err := e.Start(ctx, "x", nil, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Status != Cancelled || !equal(statuses(r), []Status{Failed, Skipped}) {
+		t.Errorf("run %s, steps %v; want cancelled, [failed skipped]", r.Status, statuses(r))
+	}
 }

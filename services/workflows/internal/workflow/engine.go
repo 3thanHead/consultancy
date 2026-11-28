@@ -127,7 +127,12 @@ func (e *Engine) execute(ctx context.Context, d *Definition, r *Run) error {
 			if err := step(r.moveStep(i, Failed, System, err.Error(), e.now())); err != nil {
 				return err
 			}
-			failed = fmt.Sprintf("step %s failed", s.ID)
+			if ctx.Err() != nil {
+				// The step failed because the run was cancelled.
+				cancelled = "the run was cancelled: " + ctx.Err().Error()
+			} else {
+				failed = fmt.Sprintf("step %s failed", s.ID)
+			}
 			e.log.Warn("workflow step failed", "run", r.ID, "workflow", r.Workflow, "step", s.ID)
 			continue
 		}

@@ -4,7 +4,7 @@ Runs business processes as workflows. A workflow is a black box: callers see onl
 
 ## Writing a workflow
 
-Workflows are YAML files in [`templates/`](templates/), built into the binary. The service loads and checks every file at startup, and won't start if one is invalid; the error names the file and each problem. The example is [`client-intake.yml`](templates/client-intake.yml).
+Workflows are YAML files named `*.yml` in [`templates/`](templates/), built into the binary. The service loads and checks every file at startup, and won't start if one is invalid; the error names the file and each problem. The example is [`client-intake.yml`](templates/client-intake.yml).
 
 ```yaml
 name: client-intake            # lowercase letters, digits and dashes; the API path

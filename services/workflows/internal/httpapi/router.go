@@ -67,7 +67,7 @@ func (h *handlers) start(w http.ResponseWriter, r *http.Request) {
 	var req startRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
+	if err := dec.Decode(&req); err != nil || dec.More() {
 		writeError(w, http.StatusBadRequest, `body must be {"inputs": {"NAME": "string value", ...}}`)
 		return
 	}

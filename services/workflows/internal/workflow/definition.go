@@ -15,6 +15,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -172,19 +173,18 @@ func (d *Definition) checkRefs(v string, outputs map[string][]string) []error {
 	return errs
 }
 
-// Load reads every *.yml and *.yaml file in fsys. An invalid file, or two
-// files with the same workflow name, fails the whole load, with an error
-// naming the file.
+// Load reads every *.yml file in fsys. An invalid file, or two files with
+// the same workflow name, fails the whole load, with an error naming the
+// file. Templates use the .yml extension only, so a *.yaml file is rejected
+// rather than silently skipped.
 func Load(fsys fs.FS, reg *adapter.Registry) (map[string]*Definition, error) {
-	var files []string
-	for _, pattern := range []string{"*.yml", "*.yaml"} {
-		m, err := fs.Glob(fsys, pattern)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, m...)
+	files, err := fs.Glob(fsys, "*.yml")
+	if err != nil {
+		return nil, err
 	}
-	slices.Sort(files)
+	if other, _ := fs.Glob(fsys, "*.yaml"); len(other) > 0 {
+		return nil, fmt.Errorf("%s: name workflow templates *.yml", strings.Join(other, ", "))
+	}
 
 	defs := map[string]*Definition{}
 	from := map[string]string{}
