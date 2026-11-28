@@ -150,6 +150,14 @@ jobs:
             each free limit once across all three projects, and say which project uses it up
             first. These are estimates from the code at realistic use, not actual spend.
 
+            Add one External row for paid services outside GCP that the code uses or configures:
+            hosted databases (Neon, Supabase), hosted Redis (Upstash), LLM and other third-party
+            APIs (OpenAI, Anthropic API, Maps, email or SMS), hosted SaaS such as Documenso
+            cloud, domains, and GitHub Actions minutes beyond the free 2,000 a month. Apply each
+            provider's own free tier, and name each provider with its cost in the change bullets
+            or the assumptions line. The Claude runs in this repo's CI use the owner's
+            subscription, not a billed API, so they don't count. Total is GCP plus External.
+
             Then use the Write tool to write your report to cost-check-report.md in the working
             directory, in exactly this Markdown format (a script puts it in the PR description and
             passes or fails the check from the first line):
@@ -167,6 +175,7 @@ jobs:
             | Dev | $… | $… |
             | Prod | $… | $… |
             | Shared | $… | $… |
+            | External | $… | $… |
             | **Total** | $… | $… |
 
             Then one line on the main assumptions behind the totals (for example "all usage
