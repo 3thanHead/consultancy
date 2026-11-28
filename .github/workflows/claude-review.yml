@@ -3,6 +3,9 @@ name: Claude review
 # Automatic bug-focused review of every pull request into develop, run by Claude
 # Code on the owner's Claude subscription (no per-use API cost). Release PRs
 # into main are skipped: their code was reviewed on the way into develop.
+# Important findings are inline comments; the summary goes in a `## Claude
+# review` section of the PR description (.github/scripts/pr-section.sh), next
+# to the Cost check's section.
 #
 # Setup (once, by the owner):
 #   1. Install the Claude GitHub App on this repo: https://github.com/apps/claude
@@ -81,6 +84,22 @@ jobs:
         with:
           # Full history, so the review can use git log, blame and show.
           fetch-depth: 0
+
+      # pr-section.sh comes from the base branch and is copied out of the
+      # checkout, so neither the PR nor Claude (which can write files) can
+      # change it. The summary must come from this run, not from the PR.
+      - name: Prepare the summary step
+        if: steps.token.outputs.present == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          rm -f claude-review-summary.md
+          if git show "origin/$BASE:.github/scripts/pr-section.sh" >"$RUNNER_TEMP/pr-section.sh" 2>/dev/null; then
+            chmod +x "$RUNNER_TEMP/pr-section.sh"
+          else
+            rm -f "$RUNNER_TEMP/pr-section.sh"
+            echo "::notice::$BASE has no pr-section.sh yet; the summary won't be written to the description."
+          fi
 
       - name: Claude review
         if: steps.token.outputs.present == 'true'
@@ -163,8 +182,9 @@ jobs:
             Report only issues you can defend with evidence from the code. No praise, no
             restating what the PR does, no pure style preferences. Quality over quantity.
 
-            Before posting, run `gh pr view --comments` and don't repeat an issue already raised
-            there unless it is still unfixed. Don't @mention anyone.
+            Before posting, run `gh pr view --comments` (the description holds the previous
+            review's summary, if any) and don't repeat an issue already raised there unless it is
+            still unfixed. Don't @mention anyone.
 
             Post an inline comment for every important finding, on every changed line where it
             occurs: if the same bug appears in five places, comment on all five (the later ones
@@ -184,9 +204,9 @@ jobs:
             An important finding that doesn't belong on one line (for example something missing
             from the PR) goes in the summary with its full Failure and Fix.
 
-            Finally post one summary comment with `gh pr comment`. If you have already posted a
-            summary on this PR, replace it with `gh pr comment --edit-last` instead of adding a
-            new one. Format:
+            Finally write one summary with the Write tool to claude-review-summary.md in the
+            working directory. Don't post it or edit the PR yourself: a later step puts it in the
+            PR description, replacing the previous review's summary. Format:
 
             ## Claude review
             **Intent:** one or two sentences: does the PR do what it says, and fit the repo?
@@ -197,4 +217,24 @@ jobs:
             issue and fix. Findings without a line get their full Failure and Fix here. If there
             are no findings, say so.
           claude_args: |
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,mcp__github_ci__get_ci_status,mcp__github_ci__get_workflow_run_details,mcp__github_ci__download_job_log,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git diff:*),Bash(git grep:*),Read,Glob,Grep"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,mcp__github_ci__get_ci_status,mcp__github_ci__get_workflow_run_details,mcp__github_ci__download_job_log,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git diff:*),Bash(git grep:*),Read,Glob,Grep,Write"
+
+      - name: Put the summary in the PR description
+        if: steps.token.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The action skips a PR that changes this workflow, and writes nothing.
+          if [ ! -x "$RUNNER_TEMP/pr-section.sh" ]; then
+            exit 0
+          fi
+          if [ ! -s claude-review-summary.md ]; then
+            echo "::notice::The review wrote no summary; the description is unchanged."
+            exit 0
+          fi
+          text="$RUNNER_TEMP/claude-review-section.md"
+          { cat claude-review-summary.md; printf '\n<sub>Commit %s.</sub>\n' "${SHA:0:7}"; } >"$text"
+          "$RUNNER_TEMP/pr-section.sh" put claude-review "$text"
