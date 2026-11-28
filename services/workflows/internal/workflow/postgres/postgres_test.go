@@ -36,7 +36,8 @@ func TestOpenDoesNotLeakTheURL(t *testing.T) {
 }
 
 // testStore connects to TEST_DATABASE_URL, such as the docker-compose
-// Postgres (`make up`). It skips the test when that's unset; CI sets it.
+// Postgres (`make up`). It skips the test when that's unset, as in CI, which
+// doesn't run the Postgres tests yet.
 func testStore(t *testing.T) *Store {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
