@@ -15,12 +15,13 @@ import (
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/kv"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/text"
 	"github.com/3thanHead/consultancy/services/workflows/internal/workflow"
+	"github.com/3thanHead/consultancy/services/workflows/scripts"
 	"github.com/3thanHead/consultancy/services/workflows/templates"
 )
 
 func newRouter(t *testing.T) http.Handler {
 	t.Helper()
-	reg, err := adapter.NewRegistry(text.Adapter(), kv.Adapter(kv.NewMemory()), database.Adapter(config.Secret{}))
+	reg, err := adapter.NewRegistry(text.Adapter(), kv.Adapter(kv.NewMemory()), database.Adapter(config.Secret{}), scripts.Adapter())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestListAndGet(t *testing.T) {
 			t.Error("the list shows steps; it should show only inputs and outputs")
 		}
 	}
-	if code != 200 || len(list) != len(names) || !names["client-intake"] || !names["database-check"] {
+	if code != 200 || len(list) != len(names) || !names["client-intake"] || !names["database-check"] || !names["service-check"] {
 		t.Errorf("list: %d %v", code, body)
 	}
 

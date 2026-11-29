@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter"
+	"github.com/3thanHead/consultancy/services/workflows/internal/shell"
 )
 
 // System is the actor for transitions the engine makes on its own.
@@ -156,29 +157,50 @@ func (e *Engine) execute(ctx context.Context, d *Definition, r *Run) error {
 	return step(r.moveTo(Succeeded, System, "all steps succeeded", e.now()))
 }
 
-// runStep calls the step's action, and checks it returned exactly its
-// declared outputs.
+// runStep calls the step's action or runs its script, within the step's
+// timeout, and checks it returned exactly its declared outputs.
 func (e *Engine) runStep(ctx context.Context, s Step, inputs map[string]string, outputs map[string]map[string]string) (map[string]string, error) {
-	action, ok := e.reg.Lookup(s.Uses)
-	if !ok {
-		return nil, fmt.Errorf("no action %q", s.Uses) // checked at load time
+	timeout := cmp.Or(s.timeout, DefaultTimeout) // set by Parse
+	stepCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	what, declared := s.Uses, s.Outputs
+	var out map[string]string
+	var err error
+	if s.Run != "" {
+		what = "the script"
+		env := map[string]string{}
+		for key, v := range s.Env {
+			env[key] = expand(v, inputs, outputs)
+		}
+		out, err = shell.Run(stepCtx, s.Run, env, s.Outputs)
+	} else {
+		action, ok := e.reg.Lookup(s.Uses)
+		if !ok {
+			return nil, fmt.Errorf("no action %q", s.Uses) // checked at load time
+		}
+		declared = action.Outputs
+		in := map[string]string{}
+		for key := range action.Inputs {
+			in[key] = expand(s.With[key], inputs, outputs)
+		}
+		out, err = action.Run(stepCtx, in)
 	}
-	in := map[string]string{}
-	for key := range action.Inputs {
-		in[key] = expand(s.With[key], inputs, outputs)
-	}
-	out, err := action.Run(ctx, in)
 	if err != nil {
+		// The step's own timeout, rather than the run being cancelled.
+		if ctx.Err() == nil && errors.Is(stepCtx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("the step took longer than its %s timeout", timeout)
+		}
 		return nil, err
 	}
-	for _, name := range action.Outputs {
+	for _, name := range declared {
 		if _, ok := out[name]; !ok {
-			return nil, fmt.Errorf("%s didn't return its output %q", s.Uses, name)
+			return nil, fmt.Errorf("%s didn't return its output %q", what, name)
 		}
 	}
 	for name := range out {
-		if !slices.Contains(action.Outputs, name) {
-			return nil, fmt.Errorf("%s returned an undeclared output %q", s.Uses, name)
+		if !slices.Contains(declared, name) {
+			return nil, fmt.Errorf("%s returned an undeclared output %q", what, name)
 		}
 	}
 	return out, nil

@@ -1,6 +1,8 @@
 // Command workflows runs the workflows service. It runs workflows defined in
 // YAML (services/workflows/templates): each declares its inputs and outputs
-// and runs a series of steps, which call actions from Go adapters.
+// and runs a series of steps, which call actions from Go adapters, call Go
+// scripts or run Bash scripts. A workflow with a schedule also runs on its
+// own.
 package main
 
 import (
@@ -19,6 +21,7 @@ import (
 	"github.com/3thanHead/consultancy/services/workflows/internal/httpapi"
 	"github.com/3thanHead/consultancy/services/workflows/internal/workflow"
 	"github.com/3thanHead/consultancy/services/workflows/internal/workflow/postgres"
+	"github.com/3thanHead/consultancy/services/workflows/scripts"
 	"github.com/3thanHead/consultancy/services/workflows/templates"
 )
 
@@ -44,7 +47,36 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	log.Info("workflows loaded", "count", len(engine.Definitions()))
 
+	// Deferred after closeStore, so it runs first: the scheduler's runs
+	// finish saving before the store closes.
+	stopScheduler, err := startScheduler(engine, log, config.String("WORKFLOW_SCHEDULE", "on"))
+	if err != nil {
+		return err
+	}
+	defer stopScheduler()
+
 	return server.Run(cfg, log, httpapi.NewRouter(engine, log), ready...)
+}
+
+// startScheduler starts the scheduler unless schedule is "off", and returns
+// a function that stops it and waits for its runs. It's on by default,
+// which suits a local process. In the cloud, where Cloud Run scales to zero,
+// Cloud Scheduler will start the runs instead (#29), and Terraform will set
+// it to "off".
+func startScheduler(engine *workflow.Engine, log *slog.Logger, schedule string) (func(), error) {
+	switch schedule {
+	case "off":
+		return func() {}, nil
+	case "on":
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			workflow.NewScheduler(engine, log).Run(ctx)
+			close(done)
+		}()
+		return func() { cancel(); <-done }, nil
+	}
+	return nil, fmt.Errorf(`WORKFLOW_SCHEDULE is %q: use "on" or "off"`, schedule)
 }
 
 // newStore returns the run store that kind names: "memory" (the default) or
@@ -77,6 +109,7 @@ func newEngine(log *slog.Logger, store workflow.Store, databaseURL config.Secret
 		text.Adapter(),
 		kv.Adapter(kv.NewMemory()),
 		database.Adapter(databaseURL),
+		scripts.Adapter(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("adapters: %w", err)

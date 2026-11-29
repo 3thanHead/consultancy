@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/3thanHead/consultancy/services/workflows/templates"
 )
@@ -75,9 +76,26 @@ func TestParseRejects(t *testing.T) {
 			"no earlier step"},
 		"own step": {"name: x\nsteps:\n  - {id: one, uses: test/echo, with: {value: '${{ steps.one.outputs.value }}'}}\n",
 			"no earlier step"},
-		"unknown output": {"name: x\n" + step + "outputs:\n  o: {value: '${{ steps.one.outputs.nope }}'}\n", "has outputs [value]"},
-		"bad expression": {"name: x\nsteps:\n  - {id: one, uses: test/echo, with: {value: '${{ env.HOME }}'}}\n", "use ${{ inputs.NAME }}"},
-		"unclosed":       {"name: x\nsteps:\n  - {id: one, uses: test/echo, with: {value: '${{ inputs.a'}}\n", "unclosed"},
+		"unknown output":           {"name: x\n" + step + "outputs:\n  o: {value: '${{ steps.one.outputs.nope }}'}\n", "has outputs [value]"},
+		"bad expression":           {"name: x\nsteps:\n  - {id: one, uses: test/echo, with: {value: '${{ env.HOME }}'}}\n", "use ${{ inputs.NAME }}"},
+		"unclosed":                 {"name: x\nsteps:\n  - {id: one, uses: test/echo, with: {value: '${{ inputs.a'}}\n", "unclosed"},
+		"uses and run":             {"name: x\nsteps:\n  - {id: one, uses: test/echo, run: 'true', with: {value: x}}\n", "uses or run, not both"},
+		"neither":                  {"name: x\nsteps:\n  - {id: one}\n", "set uses (an action) or run"},
+		"run with with":            {"name: x\nsteps:\n  - {id: one, run: 'true', with: {value: x}}\n", "pass values to a script with env"},
+		"uses with env":            {"name: x\nsteps:\n  - {id: one, uses: test/echo, with: {value: x}, env: {A: b}}\n", "env and outputs are for run steps"},
+		"expression in run":        {"name: x\ninputs: {a: {}}\nsteps:\n  - {id: one, run: 'echo ${{ inputs.a }}'}\n", "isn't expanded in a script"},
+		"bad env name":             {"name: x\nsteps:\n  - {id: one, run: 'true', env: {A-B: c}}\n", "env.A-B: use letters"},
+		"reserved env":             {"name: x\nsteps:\n  - {id: one, run: 'true', env: {PATH: /tmp}}\n", "env.PATH: set by the engine"},
+		"env ref":                  {"name: x\nsteps:\n  - {id: one, run: 'true', env: {A: '${{ inputs.nope }}'}}\n", "env.A: inputs.nope"},
+		"duplicate output":         {"name: x\nsteps:\n  - {id: one, run: 'true', outputs: [a, a]}\n", `"a" is listed twice`},
+		"bad output name":          {"name: x\nsteps:\n  - {id: one, run: 'true', outputs: ['a b']}\n", `outputs: "a b"`},
+		"undeclared script output": {"name: x\nsteps:\n  - {id: one, run: 'true', outputs: [a]}\noutputs:\n  o: {value: '${{ steps.one.outputs.b }}'}\n", "has outputs [a]"},
+		"bad timeout":              {"name: x\nsteps:\n  - {id: one, run: 'true', timeout: soon}\n", `timeout "soon"`},
+		"long timeout":             {"name: x\nsteps:\n  - {id: one, run: 'true', timeout: 2h}\n", "up to 1h0m0s"},
+		"bad cron":                 {"name: x\n" + step + "schedule:\n  - {cron: '61 * * * *'}\n", "schedule 1: cron"},
+		"schedule missing input":   {"name: x\ninputs: {a: {required: true}}\n" + step + "schedule:\n  - {cron: '* * * * *'}\n", `schedule 1: invalid input: "a" is required`},
+		"schedule unknown input":   {"name: x\n" + step + "schedule:\n  - {cron: '* * * * *', inputs: {b: c}}\n", `"b" isn't an input`},
+		"schedule expression":      {"name: x\ninputs: {a: {}}\n" + step + "schedule:\n  - {cron: '* * * * *', inputs: {a: '${{ inputs.a }}'}}\n", "fixed values"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -121,5 +139,30 @@ func TestLoadRejectsDuplicateNames(t *testing.T) {
 	_, err := Load(fsys, testRegistry(t))
 	if err == nil || !strings.Contains(err.Error(), `"ok" is already defined in a.yml`) {
 		t.Errorf("err = %v, want a duplicate-name error", err)
+	}
+}
+
+func TestParseRunStepAndSchedule(t *testing.T) {
+	d := mustParse(t, testRegistry(t), `
+name: ok
+inputs:
+  a: {default: x}
+steps:
+  - id: script
+    run: echo "v=$A" >> "$WORKFLOW_OUTPUT"
+    env: {A: "${{ inputs.a }}"}
+    outputs: [v]
+    timeout: 5s
+  - id: after
+    uses: test/echo
+    with: {value: "${{ steps.script.outputs.v }}"}
+schedule:
+  - cron: "*/5 * * * *"
+`)
+	if d.Steps[0].timeout != 5*time.Second || d.Steps[1].timeout != DefaultTimeout {
+		t.Errorf("timeouts = %s, %s", d.Steps[0].timeout, d.Steps[1].timeout)
+	}
+	if !d.Schedule[0].cron.matches(at("2026-11-30 10:05")) || d.Schedule[0].cron.matches(at("2026-11-30 10:06")) {
+		t.Errorf("schedule not parsed: %+v", d.Schedule[0])
 	}
 }

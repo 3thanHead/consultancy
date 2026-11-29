@@ -12,13 +12,14 @@ import (
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/database"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/kv"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/text"
+	"github.com/3thanHead/consultancy/services/workflows/scripts"
 )
 
 // testRegistry has the real adapters plus a "test" adapter whose actions
 // fail, misbehave or record what they got.
 func testRegistry(t *testing.T) *adapter.Registry {
 	t.Helper()
-	reg, err := adapter.NewRegistry(text.Adapter(), kv.Adapter(kv.NewMemory()), database.Adapter(config.Secret{}), adapter.Adapter{
+	reg, err := adapter.NewRegistry(text.Adapter(), kv.Adapter(kv.NewMemory()), database.Adapter(config.Secret{}), scripts.Adapter(), adapter.Adapter{
 		Name: "test",
 		Actions: map[string]adapter.Action{
 			"fail": {
