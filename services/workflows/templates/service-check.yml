@@ -1,0 +1,43 @@
+# Checks that a service answers its health check quickly, every 15 minutes
+# while the service runs locally (WORKFLOW_SCHEDULE=on). It shows the three
+# kinds of step: a Bash script (run), a Go script (go/...) and the schedule.
+# The format is described in services/workflows/README.md.
+name: service-check
+description: Check that a service answers its health check within a time limit.
+
+inputs:
+  url:
+    description: The health check to request.
+    default: http://localhost:8081/readyz
+  limit:
+    description: The most the request may take, in seconds.
+    default: "2"
+
+steps:
+  - id: request
+    name: Request the health check
+    run: |
+      curl -fsS -o /dev/null --max-time 10 \
+        -w 'status=%{http_code}\nseconds=%{time_total}\n' "$URL" >> "$WORKFLOW_OUTPUT"
+    env:
+      URL: ${{ inputs.url }}
+    outputs: [status, seconds]
+    timeout: 15s
+
+  - id: speed
+    name: Check it answered in time
+    uses: go/time-limit
+    with:
+      seconds: ${{ steps.request.outputs.seconds }}
+      limit: ${{ inputs.limit }}
+
+outputs:
+  status:
+    description: The HTTP status it answered with.
+    value: ${{ steps.request.outputs.status }}
+  seconds:
+    description: How long it took, in seconds.
+    value: ${{ steps.speed.outputs.seconds }}
+
+schedule:
+  - cron: "*/15 * * * *"

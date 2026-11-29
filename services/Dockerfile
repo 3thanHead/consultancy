@@ -15,6 +15,16 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
       -o /out/app ./services/${SERVICE}/cmd/${SERVICE}
 
+# For a service that runs Bash scripts (the workflows service's `run:` steps):
+# Alpine with Bash, curl and jq. Select it with --target scripts.
+FROM alpine:3.22 AS scripts
+RUN apk add --no-cache bash ca-certificates curl jq \
+ && adduser -D -H -u 65532 nonroot
+COPY --from=build /out/app /app
+USER nonroot:nonroot
+ENTRYPOINT ["/app"]
+
+# The default, for every other service: no shell at all.
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/app /app
 USER nonroot:nonroot

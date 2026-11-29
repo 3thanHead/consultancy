@@ -6,7 +6,7 @@ A consultancy platform: lead discovery, appointment booking, contract e-signatur
 
 - `services/`: Go backend services, one Go module each, tied together by `go.work`
   - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
-  - `workflows` (:8081): runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs and a series of steps that call Go adapter actions; see `services/workflows/README.md`. Other domain services (leads, scheduling, contracts) are added with the add-go-service skill when their first real feature starts.
+  - `workflows` (:8081): runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `services/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `services/workflows/README.md`. Other domain services (leads, scheduling, contracts) are added with the add-go-service skill when their first real feature starts.
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
@@ -67,7 +67,7 @@ Keep this section current: update it when work is merged, applied or decided. It
 
 **Next infrastructure PR:** drop the `removed` blocks marked "Drop ... once" in `infra/terraform/projects/` now that the setup is applied.
 
-**In progress:** Database (#173): Neon's free plan, one project each for dev and prod (decision in `docs/decisions.md`). The `database-check` workflow (`database/ping`) checks a service's connection, and `/readyz` fails while the workflows service's database is down. The cloud side (a Cloud Run service reading the `database-url` secret) waits for Cloud Run (#29). The workflow engine (#269, under #4) is merged; its other integration adapters (#273–#276) are in Backlog. Deferred to Backlog until something uses it: the CI deploy account (#45, with #194 and #29).
+**In progress:** Database (#173): Neon's free plan, one project each for dev and prod (decision in `docs/decisions.md`). The `database-check` workflow (`database/ping`) checks a service's connection, and `/readyz` fails while the workflows service's database is down. The cloud side (a Cloud Run service reading the `database-url` secret) waits for Cloud Run (#29). The workflow engine (#269, under #4) is merged; Bash and Go script steps (#286) and schedules (#287) are in review, and its other integration adapters (#273–#276) are in Backlog. Deferred to Backlog until something uses it: the CI deploy account (#45, with #194 and #29).
 
 **Waiting on the owner:**
 - Test the Cost check with a paid change on a throwaway PR.
