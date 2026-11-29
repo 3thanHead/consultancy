@@ -25,12 +25,12 @@ func TestProxiesToUpstream(t *testing.T) {
 	defer upstream.Close()
 
 	tokens := &fakeTokens{}
-	router, err := NewRouter(Upstreams{Leads: upstream.URL, Scheduling: upstream.URL, Contracts: upstream.URL}, tokens)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL}, tokens)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "http://gateway.example/api/v1/leads", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://gateway.example/api/v1/workflows", nil)
 	req.Header.Set("Authorization", "Bearer user-token")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -38,8 +38,8 @@ func TestProxiesToUpstream(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if got.URL.Path != "/v1/leads" {
-		t.Errorf("upstream path = %q, want /v1/leads", got.URL.Path)
+	if got.URL.Path != "/v1/workflows" {
+		t.Errorf("upstream path = %q, want /v1/workflows", got.URL.Path)
 	}
 	wantHost := mustHost(t, upstream.URL)
 	if got.Host != wantHost {
@@ -63,18 +63,18 @@ func TestNoTokenSourceSendsNoServerlessAuth(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	router, err := NewRouter(Upstreams{Leads: upstream.URL, Scheduling: upstream.URL, Contracts: upstream.URL}, nil)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/leads", nil))
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/workflows", nil))
 	if h := got.Header.Get("X-Serverless-Authorization"); h != "" {
 		t.Errorf("X-Serverless-Authorization = %q, want empty", h)
 	}
 }
 
 func TestInvalidUpstream(t *testing.T) {
-	if _, err := NewRouter(Upstreams{Leads: "not a url"}, nil); err == nil {
+	if _, err := NewRouter(Upstreams{Workflows: "not a url"}, nil); err == nil {
 		t.Fatal("expected error for invalid upstream URL")
 	}
 }
@@ -86,7 +86,7 @@ func TestMetadataTokenSourceCaches(t *testing.T) {
 		if r.Header.Get("Metadata-Flavor") != "Google" {
 			t.Errorf("missing Metadata-Flavor header")
 		}
-		if aud := r.URL.Query().Get("audience"); aud != "https://leads.run.app" {
+		if aud := r.URL.Query().Get("audience"); aud != "https://workflows.run.app" {
 			t.Errorf("audience = %q", aud)
 		}
 		_, _ = w.Write([]byte("tok\n"))
@@ -99,7 +99,7 @@ func TestMetadataTokenSourceCaches(t *testing.T) {
 	s.now = func() time.Time { return now }
 
 	for range 2 {
-		tok, err := s.Token(context.Background(), "https://leads.run.app")
+		tok, err := s.Token(context.Background(), "https://workflows.run.app")
 		if err != nil || tok != "tok" {
 			t.Fatalf("Token = %q, %v", tok, err)
 		}
@@ -109,7 +109,7 @@ func TestMetadataTokenSourceCaches(t *testing.T) {
 	}
 
 	now = now.Add(tokenTTL + time.Second)
-	if _, err := s.Token(context.Background(), "https://leads.run.app"); err != nil {
+	if _, err := s.Token(context.Background(), "https://workflows.run.app"); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 2 {

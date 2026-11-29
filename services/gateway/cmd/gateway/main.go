@@ -16,9 +16,7 @@ func main() {
 	log := logging.New(cfg)
 
 	upstreams := httpapi.Upstreams{
-		Leads:      config.String("LEADS_URL", "http://localhost:8081"),
-		Scheduling: config.String("SCHEDULING_URL", "http://localhost:8082"),
-		Contracts:  config.String("CONTRACTS_URL", "http://localhost:8083"),
+		Workflows: config.String("WORKFLOWS_URL", "http://localhost:8081"),
 	}
 
 	// On Cloud Run the backends are private; UPSTREAM_AUTH=google makes the

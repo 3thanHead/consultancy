@@ -18,9 +18,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 .
 ├── services/            # Go services (each its own module)
 │   ├── gateway/         # public API, proxies to internal services
-│   ├── leads/           # lead discovery & qualification
-│   ├── scheduling/      # appointment booking
-│   ├── contracts/       # contracts & e-signature
+│   ├── workflows/       # business process state machine
 │   └── Dockerfile       # shared service image build
 ├── pkg/                 # shared Go library (config, logging, server)
 ├── web/                 # React + TS frontend
@@ -48,14 +46,37 @@ make dev            # all services + web, Ctrl-C stops all
                     #   gateway  http://localhost:8080
 
 make help           # list all commands
-make run-leads      # run a single service (:8081)
+make run-workflows  # run a single service (:8081)
 make up             # optional: full stack + Postgres in Docker (web on :3000)
 make ci             # lint + test + build (same as CI)
 ```
 
-## Branching
+## Branching and environments
 
-Work on feature branches off `develop`; merge to `main` for releases.
+Work happens on feature branches off `develop`. Each branch maps to one environment, and CI deploys on merge:
+
+| Step | Branch | What CI does | Tickets |
+|---|---|---|---|
+| Feature PR, open | `feature/*` → `develop` | Plans every root; review and cost check | In Review |
+| Feature PR, merged | `develop` | Applies `environments/dev` to the dev project | QA: verify in dev |
+| Release PR, merged | `develop` → `main` | Applies `projects`, then `environments/prod` | Stay in QA; each gets a release comment |
+| QA passed | | | Moved to Done, by hand or through a separate QA process |
+
+- A release PR is `develop` → `main`. Its description lists the infrastructure changes it will apply. Merging it is the approval for production.
+- `main` never applies dev, and nothing is committed to `main` directly.
+- Today only infrastructure deploys. The services and web app join the same flow when CI builds images (#194) and deploys them to Cloud Run (#29).
+
+### Rollback
+
+Roll back by reverting in Git and letting CI apply the result. Don't change GCP by hand: the weekly drift check flags it, and the next apply would undo it.
+
+- **Dev:** revert the PR on GitHub ("Revert" on the merged PR, or `git revert -m 1 <merge commit>` on a branch), open the revert as a PR into `develop` and merge it. CI applies the previous state to dev.
+- **Production:** revert on `develop` as for dev, then release. If `develop` holds other work that isn't ready for production, branch off `main` instead, open the revert as a PR into `main` and merge it, then merge `main` back into `develop` so the two don't diverge.
+- **Reverts that delete or replace resources** (undoing an added resource, say): the apply refuses them. Check the plan in the job summary, then run the [Terraform workflow](.github/workflows/terraform.yml) by hand on that branch with **allow_destroy** ticked.
+- **An apply that fails partway:** Terraform records what it finished in state. Re-run the job if the error was temporary (an API timeout); otherwise fix forward with a new PR. Never apply from your machine.
+- **State:** the state bucket is versioned and keeps the last 10 versions of each root's state. Restoring an old version is a last resort for a corrupted state, done by the owner; reverting the code is almost always the right fix.
+
+After any apply, check its job summary shows the plan you expected. The weekly drift check then confirms GCP matches the code; a manual run on `develop` or `main` applies, so don't use one just to check.
 
 ## Code review
 
@@ -70,7 +91,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, below the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It replaces the section on later pushes.
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project), plus an External row for paid services outside GCP (such as Neon, Upstash or third-party APIs, each with its own free tier). These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
@@ -82,7 +103,7 @@ The label approves the estimate shown in the section. If a later push changes th
 
 Each report sits between `<!-- name:start -->` and `<!-- name:end -->` markers in the description ([pr-section.sh](.github/scripts/pr-section.sh)), and the rest of the description is left alone. When editing a PR description, keep those sections.
 
-It uses the same `CLAUDE_CODE_OAUTH_TOKEN` secret and Claude GitHub App as the code review, and also starts once the workflow is on `main`. Until then it passes with a notice. Release PRs into `main` are skipped.
+It uses the same `CLAUDE_CODE_OAUTH_TOKEN` secret as the code review, but signs in to GitHub with the workflow's own token rather than the Claude GitHub App, so it runs even while `cost-check.yml` differs from `main` (the App refuses a workflow that doesn't match `main`'s copy). It also runs on release PRs into `main`, since merging one applies the shared `projects` root and prod: the release's section shows the cost of everything it ships, and a "May cost money" release needs the `cost approved` label too.
 
 ## Board status
 
@@ -93,7 +114,7 @@ The [Board status workflow](.github/workflows/board-status.yml) keeps the projec
 | Into `develop`, opened or marked ready | In Review |
 | Into `develop`, merged | QA for `Closes` tickets; back to In Progress for `Refs` tickets |
 | Into `develop`, turned into a draft or closed without merging | Back to In Progress (from In Review only) |
-| Release into `main`, merged | Done for the tickets the released PRs close; the board then closes them |
+| Release into `main`, merged | No change. Each open ticket the released PRs close gets a comment naming the release; it moves to Done by hand (or through a separate QA process) once it passes QA, and the board then closes it |
 
 A ticket stays In Review while another open PR closes it (or, for a `Refs` ticket, references it). A PR that only `Refs` a ticket never moves it out of QA; only a PR that closes it (a fix after QA fails, say) moves it back to In Review. When every sub-issue of a parent reaches QA or Done, the parent moves to QA too. Done tickets never move.
 
@@ -105,7 +126,7 @@ Setup (once, by the owner): the workflow's own token can't edit a user-owned pro
 Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. Each root applies from one branch only: a merge to `develop` applies `environments/dev`, and a merge to `main` applies the shared `projects` root and `environments/prod`. Every other run plans. Each root is a separate job, with its own check and its own PR comment showing its plan. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost. Each apply runs the exact plan it prints, and refuses a plan that deletes or replaces anything unless the workflow is run by hand with **allow_destroy** ticked. A weekly scheduled run fails if any root has drifted from its code (`main` for `projects` and prod, `develop` for dev).
 
 - `infra/terraform/projects/` is the shared root. It holds the admin project (`consultancy-admin-960073`), one GCP project per environment (`consultancy-dev-960073` and `consultancy-prod-960073`), a $1/month budget alert, Terraform's service accounts, GitHub's keyless sign-in, and the state bucket. The admin project holds only what Terraform runs on, with no app resources.
-- `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both).
+- `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both), and the `database-url` secret in Secret Manager (see "Database connection strings").
 
 Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
 
@@ -131,6 +152,26 @@ cp infra/terraform/projects/terraform.tfvars.example infra/terraform/projects/te
 make tf-init tf-plan TF_DIR=infra/terraform/projects
 make tf-init tf-plan
 ```
+
+### Database connection strings
+
+Locally, every service uses the docker-compose Postgres (`make up`, `postgres://app:app@localhost:5432/consultancy`), never a cloud database. Dev and prod each use a Neon database (#173), and the connection string is kept in that project's `database-url` secret in Secret Manager:
+
+- Terraform creates the secret, but not its value, so the string never lands in Terraform state or in git.
+- Services read its `latest` version, through the `database_url_secret` output of each environment root, so a new version takes effect the next time they start.
+- Admins can add, disable and destroy versions, but can't read them (`roles/secretmanager.secretVersionManager`, granted in the `projects` root).
+
+To set or rotate a value, once the secret exists (after the environment's apply), sign in as yourself: `make auth` impersonates the read-only planner, which can't add versions. The string is read from your terminal, so it doesn't end up in your shell history:
+
+```sh
+gcloud config unset auth/impersonate_service_account
+read -rs DB_URL   # paste the Neon connection string, then Enter
+printf '%s' "$DB_URL" | gcloud secrets versions add database-url --project=consultancy-dev-960073 --data-file=-   # or consultancy-prod-960073
+unset DB_URL
+make auth   # back to the planner
+```
+
+The free tier covers 6 active secret versions across the billing account, so after rotating, destroy the old version: `gcloud secrets versions destroy OLD_VERSION --secret=database-url --project=...`.
 
 ### One-time setup
 

@@ -13,7 +13,7 @@ type Config struct {
 	Env             string
 	Port            int
 	LogLevel        string
-	DatabaseURL     string
+	DatabaseURL     Secret
 	ShutdownTimeout time.Duration
 }
 
@@ -25,7 +25,7 @@ func Load(serviceName string, defaultPort int) Config {
 		Env:             String("APP_ENV", "development"),
 		Port:            Int("PORT", defaultPort),
 		LogLevel:        String("LOG_LEVEL", "info"),
-		DatabaseURL:     String("DATABASE_URL", ""),
+		DatabaseURL:     SecretString("DATABASE_URL", ""),
 		ShutdownTimeout: Duration("SHUTDOWN_TIMEOUT", 10*time.Second),
 	}
 }

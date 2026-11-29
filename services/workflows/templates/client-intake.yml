@@ -1,0 +1,43 @@
+# Example workflow: checks a new client's intake details and saves them.
+# The format is described in services/workflows/README.md.
+name: client-intake
+description: Check a new client's intake details and save them.
+
+inputs:
+  name:
+    description: The client's name.
+    required: true
+  email:
+    description: The client's contact email.
+    required: true
+  company:
+    description: The client's company.
+    default: independent
+
+steps:
+  - id: email
+    name: Check and normalize the email
+    uses: text/email
+    with:
+      value: ${{ inputs.email }}
+
+  - id: company
+    name: Make an ID from the company name
+    uses: text/slug
+    with:
+      value: ${{ inputs.company }}
+
+  - id: save
+    name: Save the intake
+    uses: kv/put
+    with:
+      key: intake/${{ steps.company.outputs.value }}/${{ steps.email.outputs.value }}
+      value: ${{ inputs.name }}
+
+outputs:
+  email:
+    description: The normalized email.
+    value: ${{ steps.email.outputs.value }}
+  intake_key:
+    description: Where the intake was saved.
+    value: ${{ steps.save.outputs.key }}

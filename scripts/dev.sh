@@ -25,11 +25,9 @@ run() {
   ("$@" 2>&1 | sed -u "s/^/[$name] /") &
 }
 
-run gateway    env PORT=8080 go run ./services/gateway/cmd/gateway
-run leads      env PORT=8081 go run ./services/leads/cmd/leads
-run scheduling env PORT=8082 go run ./services/scheduling/cmd/scheduling
-run contracts  env PORT=8083 go run ./services/contracts/cmd/contracts
-run web        npm --prefix web run dev
+run gateway   env PORT=8080 go run ./services/gateway/cmd/gateway
+run workflows env PORT=8081 go run ./services/workflows/cmd/workflows
+run web       npm --prefix web run dev
 
 echo "dev: web http://localhost:5173  gateway http://localhost:8080  (Ctrl-C to stop)"
 wait

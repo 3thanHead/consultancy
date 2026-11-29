@@ -32,3 +32,6 @@ override.tf.json
 
 # Claude local settings
 .claude/settings.local.json
+
+# Claude Code worktrees (local checkouts of other branches)
+.claude/worktrees/
