@@ -32,7 +32,7 @@ func main() {
 }
 
 func run(cfg config.Config, log *slog.Logger) error {
-	store, closeStore, err := newStore(context.Background(), cfg, config.String("WORKFLOW_STORE", "memory"))
+	store, closeStore, ready, err := newStore(context.Background(), cfg, config.String("WORKFLOW_STORE", "memory"))
 	if err != nil {
 		return fmt.Errorf("run store: %w", err)
 	}
@@ -44,28 +44,29 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	log.Info("workflows loaded", "count", len(engine.Definitions()))
 
-	return server.Run(cfg, log, httpapi.NewRouter(engine, log))
+	return server.Run(cfg, log, httpapi.NewRouter(engine, log), ready...)
 }
 
 // newStore returns the run store that kind names: "memory" (the default) or
-// "postgres", which connects to DATABASE_URL.
-func newStore(ctx context.Context, cfg config.Config, kind string) (workflow.Store, func(), error) {
+// "postgres", which connects to DATABASE_URL. With postgres, it also returns
+// a /readyz check that pings the database.
+func newStore(ctx context.Context, cfg config.Config, kind string) (workflow.Store, func(), []server.Check, error) {
 	switch kind {
 	case "memory":
-		return workflow.NewMemoryStore(), func() {}, nil
+		return workflow.NewMemoryStore(), func() {}, nil, nil
 	case "postgres":
 		db, err := postgres.Open(ctx, cfg.DatabaseURL)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		s, err := postgres.New(ctx, db)
 		if err != nil {
 			db.Close()
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		return s, db.Close, nil
+		return s, db.Close, []server.Check{db.Ping}, nil
 	}
-	return nil, nil, fmt.Errorf(`WORKFLOW_STORE is %q: use "memory" or "postgres"`, kind)
+	return nil, nil, nil, fmt.Errorf(`WORKFLOW_STORE is %q: use "memory" or "postgres"`, kind)
 }
 
 // newEngine registers the adapters and loads the templates. Each adapter's

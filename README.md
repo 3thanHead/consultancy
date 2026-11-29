@@ -23,6 +23,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ├── pkg/                 # shared Go library (config, logging, server)
 ├── web/                 # React + TS frontend
 ├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
+├── docs/decisions.md    # why the platform is built the way it is
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI
 ├── docker-compose.yml
