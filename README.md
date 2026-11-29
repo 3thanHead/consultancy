@@ -161,6 +161,8 @@ Locally, every service uses the docker-compose Postgres (`make up`, `postgres://
 - Services read its `latest` version, through the `database_url_secret` output of each environment root, so a new version takes effect the next time they start.
 - Admins can add, disable and destroy versions, but can't read them (`roles/secretmanager.secretVersionManager`, granted in the `projects` root).
 
+To get the string, open the Neon console, pick the dev or prod project, click **Connect**, and copy the connection string (pooled, starting `postgres://` and ending `?sslmode=require`). It includes the password, so copy it straight into the prompt below, not into a file.
+
 To set or rotate a value, once the secret exists (after the environment's apply), sign in as yourself: `make auth` impersonates the read-only planner, which can't add versions. The string is read from your terminal, so it doesn't end up in your shell history:
 
 ```sh
@@ -176,6 +178,18 @@ The free tier covers 6 active secret versions across the billing account, so aft
 ### One-time setup
 
 This is done once, by the owner, from `main` after a release that includes this setup. Until it is done, the Terraform workflow is skipped. Run it as yourself: none of Terraform's service accounts exist yet. Steps marked **(move)** are only for moving off the earlier setup, which kept the service account and the state in the dev project; skip them on a fresh setup.
+
+Values you need, and where to find them:
+
+| Value | Where to find it |
+| --- | --- |
+| `ORG_ID` | `gcloud organizations list` (the `ID` column), or `org_id` in your `infra/terraform/projects/terraform.tfvars` |
+| `BILLING_ACCOUNT` | `gcloud billing accounts list` (the `ACCOUNT_ID` column, such as `XXXXXX-XXXXXX-XXXXXX`), or `billing_account` in `terraform.tfvars` |
+| Admins | `admins` in `terraform.tfvars`: each person's Google login, as `user:EMAIL` |
+| GitHub sign-in (step 7) | Created in step 5; `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider` prints it |
+| Neon connection strings | Neon console → the dev or prod project → **Connect** → copy the connection string (see "Database connection strings") |
+
+If you have no `terraform.tfvars` yet, copy `terraform.tfvars.example` and fill it in from the commands above.
 
 1. Sign in as yourself, with no impersonation:
    ```sh
@@ -212,20 +226,32 @@ This is done once, by the owner, from `main` after a release that includes this 
    gcloud organizations add-iam-policy-binding ORG_ID --role=roles/resourcemanager.projectCreator \
      --member=serviceAccount:terraform-shared@consultancy-admin-960073.iam.gserviceaccount.com
    ```
-6. Switch to the planner, and check that every root plans. New IAM grants can take a few minutes to work. `projects` and `environments/dev` should show no changes; `environments/prod` adds its Artifact Registry repo, which CI applies from `main`.
+6. Switch to the planner, and check that every root plans. New IAM grants can take a few minutes to work. `projects` should show no changes. `environments/dev` adds the Secret Manager API and the `database-url` secret, and `environments/prod` adds those plus its Artifact Registry repo; CI applies them in step 8. Nothing should be changed or destroyed.
    ```sh
    make auth
    make tf-plan TF_DIR=infra/terraform/projects
    make tf-plan TF_ENV=dev
    make tf-plan TF_ENV=prod
    ```
-7. In the repo settings, under **Actions**:
-   - set the variable `GCP_WORKLOAD_IDENTITY_PROVIDER` to the output of `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider`;
-   - add the secrets `TF_VAR_ORG_ID`, `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_ADMINS`, set to the values in your `terraform.tfvars` (`TF_VAR_ADMINS` is the list as JSON, such as `["user:you@gmail.com"]`).
-8. Run the Terraform workflow (Actions → Terraform → Run workflow) on `develop`, which applies the dev environment, and on `main`, which applies the prod environment and shows the `projects` root has no changes.
+7. Give CI its sign-in and variables, in the repo's **Settings → Secrets and variables → Actions**, or with `gh` (values from the table above):
+   ```sh
+   gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --body "$(terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider)"
+   gh secret set TF_VAR_ORG_ID            # paste ORG_ID
+   gh secret set TF_VAR_BILLING_ACCOUNT   # paste BILLING_ACCOUNT
+   gh secret set TF_VAR_ADMINS            # paste the admins list as JSON, such as ["user:you@gmail.com"]
+   ```
+   `gh secret set` with no `--body` prompts for the value, so it stays out of your shell history.
+8. Run the Terraform workflow (Actions → Terraform → Run workflow) on `main`, which applies the prod environment and shows the `projects` root has no changes, and on `develop`, which applies the dev environment. Leave **allow_destroy** off. From the terminal:
+   ```sh
+   gh workflow run terraform.yml --ref main && gh run watch
+   gh workflow run terraform.yml --ref develop && gh run watch
+   ```
+   After this, CI applies on every merge, and the `database-url` secrets exist: add the Neon connection strings to them as in "Database connection strings".
 9. **(move)** Check that the new bucket has every root's state, then delete the old bucket:
    ```sh
+   gcloud config unset auth/impersonate_service_account   # the planner can't delete buckets
    gcloud storage ls -r gs://consultancy-admin-960073-tfstate
    gcloud storage rm -r gs://consultancy-dev-960073-tfstate
+   make auth
    ```
    Then drop the `removed` blocks marked "Drop ... once" in `infra/terraform/projects/` in a follow-up PR.
