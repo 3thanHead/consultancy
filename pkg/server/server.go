@@ -16,15 +16,23 @@ import (
 	"github.com/3thanHead/consultancy/pkg/config"
 )
 
+// Check reports whether something the service needs, such as its database,
+// is reachable. Its error is logged, never sent in the response.
+type Check func(ctx context.Context) error
+
+// readyTimeout bounds all of /readyz's checks together.
+const readyTimeout = 5 * time.Second
+
 // Run serves handler until SIGINT/SIGTERM, then shuts down gracefully.
-// /healthz and /readyz are registered automatically.
-func Run(cfg config.Config, log *slog.Logger, handler http.Handler) error {
+// /healthz and /readyz are registered automatically: /healthz answers while
+// the process is up, and /readyz only while every check passes.
+func Run(cfg config.Config, log *slog.Logger, handler http.Handler, checks ...Check) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           withHealth(withLogging(log, handler)),
+		Handler:           withHealth(log, withLogging(log, handler), checks),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -59,10 +67,22 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func withHealth(next http.Handler) http.Handler {
+func withHealth(log *slog.Logger, next http.Handler, checks []Check) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/healthz", "/readyz":
+		case "/healthz":
+			WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+			return
+		case "/readyz":
+			ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
+			defer cancel()
+			for _, check := range checks {
+				if err := check(ctx); err != nil {
+					log.Warn("not ready", "err", err)
+					WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+					return
+				}
+			}
 			WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 			return
 		}
