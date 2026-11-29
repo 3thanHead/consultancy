@@ -54,8 +54,11 @@ outputs:                       # what the run returns
 | `text/slug` | `value` | `value` | Lowercase ID of letters, digits and dashes |
 | `kv/put` | `key`, `value` | `key` | Stores a value (in memory locally) |
 | `kv/get` | `key` | `value`, `found` | Reads a value; `found` is `true` or `false` |
+| `database/ping` | | `database`, `user`, `server_version`, `latency_ms` | Connects to `DATABASE_URL` and reports which database answered |
 
 To add an action, add it to an adapter in [`internal/adapter/`](internal/adapter/), declaring its inputs and outputs. An integration adapter picks its backend with an env var, and defaults to a local one (memory, a directory, or a container in `docker-compose.yml`), so `make dev` needs no cloud account. An action's error is stored on the run, so it must not include input values.
+
+The `database-check` workflow runs `database/ping`, to check that the service reaches its database: locally the docker-compose Postgres, and in the cloud the environment's Neon database. Run it with `curl -X POST localhost:8081/v1/workflows/database-check/runs -d '{}'`; a failed run's error says why it couldn't connect, without the URL.
 
 ## Runs
 

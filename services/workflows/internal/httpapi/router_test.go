@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/3thanHead/consultancy/pkg/config"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter"
+	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/database"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/kv"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/text"
 	"github.com/3thanHead/consultancy/services/workflows/internal/workflow"
@@ -18,7 +20,7 @@ import (
 
 func newRouter(t *testing.T) http.Handler {
 	t.Helper()
-	reg, err := adapter.NewRegistry(text.Adapter(), kv.Adapter(kv.NewMemory()))
+	reg, err := adapter.NewRegistry(text.Adapter(), kv.Adapter(kv.NewMemory()), database.Adapter(config.Secret{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,11 +47,15 @@ func TestListAndGet(t *testing.T) {
 	h := newRouter(t)
 	code, body := do(t, h, "GET", "/v1/workflows", "")
 	list, _ := body["workflows"].([]any)
-	if code != 200 || len(list) != 1 || list[0].(map[string]any)["name"] != "client-intake" {
-		t.Errorf("list: %d %v", code, body)
+	names := map[string]bool{}
+	for _, w := range list {
+		names[w.(map[string]any)["name"].(string)] = true
+		if _, hasSteps := w.(map[string]any)["steps"]; hasSteps {
+			t.Error("the list shows steps; it should show only inputs and outputs")
+		}
 	}
-	if _, hasSteps := list[0].(map[string]any)["steps"]; hasSteps {
-		t.Error("the list shows steps; it should show only inputs and outputs")
+	if code != 200 || len(list) != len(names) || !names["client-intake"] || !names["database-check"] {
+		t.Errorf("list: %d %v", code, body)
 	}
 
 	code, body = do(t, h, "GET", "/v1/workflows/client-intake", "")
