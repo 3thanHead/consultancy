@@ -1,0 +1,24 @@
+# Checks that the service can reach its database (DATABASE_URL): the
+# docker-compose Postgres locally, or the environment's Neon database in the
+# cloud. The format is described in services/workflows/README.md.
+name: database-check
+description: Check that the service connects to its database.
+
+steps:
+  - id: ping
+    name: Connect and ask the database who it is
+    uses: database/ping
+
+outputs:
+  database:
+    description: The database that answered.
+    value: ${{ steps.ping.outputs.database }}
+  user:
+    description: The user it connected as.
+    value: ${{ steps.ping.outputs.user }}
+  server_version:
+    description: The Postgres server version.
+    value: ${{ steps.ping.outputs.server_version }}
+  latency_ms:
+    description: How long connecting and the query took, in milliseconds.
+    value: ${{ steps.ping.outputs.latency_ms }}
