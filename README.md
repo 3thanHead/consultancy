@@ -163,13 +163,11 @@ Locally, every service uses the docker-compose Postgres (`make up`, `postgres://
 
 To get the string, open the Neon console, pick the dev or prod project, click **Connect**, and copy the connection string (pooled, starting `postgres://` and ending `?sslmode=require`). It includes the password, so copy it straight into the prompt below, not into a file.
 
-To set or rotate a value, once the secret exists (after the environment's apply), sign in as yourself: `make auth` impersonates the read-only planner, which can't add versions. The string is read from your terminal, so it doesn't end up in your shell history:
+To set or rotate a value, once the secret exists (after the environment's apply), sign in as yourself: `make auth` impersonates the read-only planner, which can't add versions. The string is read from a hidden prompt, so it isn't shown or kept in your shell history. Run each command on its own; the second is one line, so a paste can't be read as the string. It prints only the start and length to check, and refuses an empty value:
 
 ```sh
 gcloud config unset auth/impersonate_service_account
-read -rs DB_URL   # paste the Neon connection string, then Enter
-printf '%s' "$DB_URL" | gcloud secrets versions add database-url --project=consultancy-dev-960073 --data-file=-   # or consultancy-prod-960073
-unset DB_URL
+read -rsp 'Paste the Neon string, then Enter: ' DB_URL; echo; [ -n "$DB_URL" ] && echo "${DB_URL:0:11}… (${#DB_URL} chars)" && printf '%s' "$DB_URL" | gcloud secrets versions add database-url --project=consultancy-dev-960073 --data-file=-; unset DB_URL   # or consultancy-prod-960073
 make auth   # back to the planner
 ```
 
