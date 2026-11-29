@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/3thanHead/consultancy/pkg/config"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter"
+	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/database"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/kv"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/text"
 )
@@ -16,7 +18,7 @@ import (
 // fail, misbehave or record what they got.
 func testRegistry(t *testing.T) *adapter.Registry {
 	t.Helper()
-	reg, err := adapter.NewRegistry(text.Adapter(), kv.Adapter(kv.NewMemory()), adapter.Adapter{
+	reg, err := adapter.NewRegistry(text.Adapter(), kv.Adapter(kv.NewMemory()), database.Adapter(config.Secret{}), adapter.Adapter{
 		Name: "test",
 		Actions: map[string]adapter.Action{
 			"fail": {

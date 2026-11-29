@@ -13,6 +13,7 @@ import (
 	"github.com/3thanHead/consultancy/pkg/logging"
 	"github.com/3thanHead/consultancy/pkg/server"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter"
+	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/database"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/kv"
 	"github.com/3thanHead/consultancy/services/workflows/internal/adapter/text"
 	"github.com/3thanHead/consultancy/services/workflows/internal/httpapi"
@@ -37,7 +38,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	defer closeStore()
 
-	engine, err := newEngine(log, store)
+	engine, err := newEngine(log, store, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("workflows didn't load: %w", err)
 	}
@@ -70,10 +71,11 @@ func newStore(ctx context.Context, cfg config.Config, kind string) (workflow.Sto
 // newEngine registers the adapters and loads the templates. Each adapter's
 // backend is local for now; the env vars that pick a cloud backend come with
 // their adapters (#273, #274).
-func newEngine(log *slog.Logger, store workflow.Store) (*workflow.Engine, error) {
+func newEngine(log *slog.Logger, store workflow.Store, databaseURL config.Secret) (*workflow.Engine, error) {
 	reg, err := adapter.NewRegistry(
 		text.Adapter(),
 		kv.Adapter(kv.NewMemory()),
+		database.Adapter(databaseURL),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("adapters: %w", err)
