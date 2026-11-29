@@ -5,7 +5,7 @@ description: Scaffold a new Go backend service in this monorepo (module, cmd, ht
 
 # Add a Go service
 
-Follow the existing services (`services/workflows` is the simplest reference). For a service named `<name>` on port `<port>`:
+Follow the existing services (`services/workflows` and `services/gateway`). For a service named `<name>` on port `<port>`:
 
 1. **Module**: create `services/<name>/go.mod`:
    ```
@@ -18,7 +18,7 @@ Follow the existing services (`services/workflows` is the simplest reference). F
    replace github.com/3thanHead/consultancy/pkg => ../../pkg
    ```
    Add `./services/<name>` to the `use` block in `go.work` (keep it sorted).
-2. **Entrypoint**: `services/<name>/cmd/<name>/main.go`, which calls `config.Load("<name>", <port>)`, `logging.New`, `server.Run`. Copy from workflows. A secret the service needs is a `config.SecretString` env var (see "Secrets" in CLAUDE.md), with a local value in `.env.example`.
+2. **Entrypoint**: `services/<name>/cmd/<name>/main.go`, which calls `config.Load("<name>", <port>)`, `logging.New`, `server.Run` (see `services/workflows/cmd/workflows/main.go`). A secret the service needs is a `config.SecretString` env var (see "Secrets" in CLAUDE.md), with a local value in `.env.example`.
 3. **HTTP layer**: `services/<name>/internal/httpapi/router.go` exposing `NewRouter() http.Handler`, with routes under `/v1/<resource>`, plus `router_test.go`.
    Domain logic goes in `internal/<domain>/`, not in handlers.
 4. **Wiring**:

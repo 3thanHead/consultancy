@@ -45,7 +45,7 @@ services:
         dockerfile: services/Dockerfile,
         args: { SERVICE: workflows },
       }
-    environment: { <<: *service-env, PORT: "8081" }
+    environment: { <<: *service-env, PORT: "8081", WORKFLOW_STORE: postgres }
     ports: ["8081:8081"]
 
   web:
