@@ -2,6 +2,25 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-05: Re-plan around the B2B flow, one service per domain and a home lab
+
+**Decision:** the platform follows the owner's architecture whiteboards, drawn in [architecture.md](architecture.md):
+
+- One Go service on Cloud Run per domain (lead, customer portal, consultancy web, admin, home lab, IoT), with static dashboards on Cloud Storage.
+- The existing `workflows` service is the whiteboards' "integrations service". It keeps its name; there is no separate integrations service.
+- A home lab (open-source models, workers, agents, IoT) connects to GCP through a free-tier Compute Engine relay, IAP and a reverse SSH tunnel.
+- Each managed-hosting client gets its own `<client>-dev` and `<client>-prod` GCP projects and its own repos, which are transferred at offboarding.
+- E-signatures stay on self-hosted Documenso (#230).
+- The project board gets two new epics: `epic: delivery` (split out of operations) and `epic: home lab`. The old lifecycle tickets are re-mapped, not closed; the lead service replaces the separate open-source CRM (#16).
+
+**Why:** the business model changed. An offshore client operations team and a sales closer do the selling, helped by AI agents for research, outreach and content. Delivery runs on Claude Code skills and subagents. The earlier plan of a gateway, one generic workflows service and automated sales steps didn't match that.
+
+**What it means:**
+
+- How traffic reaches the dashboards and services, and whether the gateway stays, is still open (#294). A global load balancer costs about $18/month, so it needs the owner's approval.
+- The repo layout changes to fit (#289).
+- CLAUDE.md holds only standards. Where work stands is on the board.
+
 ## 2026-11-28: Neon Postgres for the primary database
 
 **Decision:** the services use Postgres. In dev and prod it's [Neon](https://neon.com)'s free plan, with one Neon project each for dev and prod. Locally it's the docker-compose Postgres (`make up`), never Neon. (#173, #174)
