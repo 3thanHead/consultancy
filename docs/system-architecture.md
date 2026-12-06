@@ -1,36 +1,63 @@
 # System architecture
 
-The whole system in one diagram: every part of the platform, the home lab, the client organizations we work with and the outside services we use, and how the business flows move through them. It combines the whiteboard diagrams in [initial-architecture.md](initial-architecture.md) with the choices in [decisions.md](decisions.md). It shows the target, not what is built today.
+The whole system: every part of the platform, the home lab, the client organizations we work with and the outside services we use, and how the business flows move through them. It combines the whiteboard diagrams in [initial-architecture.md](initial-architecture.md) with the choices in [decisions.md](decisions.md). It shows the target, not what is built today.
 
-Each node has one ticket in `epic: system`. A node ticket says what the node is, how it connects and how to check it, and lists the tickets that build it under "Built by". The [node catalog](#node-catalog) maps each node to its ticket. When a node is added, removed or changed, update this diagram, the catalog and the node's ticket in the same PR, and add an entry to [decisions.md](decisions.md) if it replaces an earlier choice.
+The [overview](#overview) shows the layers and how they connect, and each layer then has its own diagram. A node keeps the same name in every diagram it appears in.
 
-Two decisions are still open, and the diagram shows them as open:
+Each node has one ticket in `epic: system`. A node ticket says what the node is, how it connects and how to check it, and lists the tickets that build it under "Built by". The [node catalog](#node-catalog) maps each node to its ticket. When a node is added, removed or changed, update its diagrams, the catalog and the node's ticket in the same PR, and add an entry to [decisions.md](decisions.md) if it replaces an earlier choice.
+
+Two decisions are still open, and the diagrams show them as open:
 
 - **How traffic reaches the sites and services** (#294): a global load balancer with NEGs costs about $18/month, so it needs the owner's approval.
 - **Whether the gateway stays** in front of the services (#296).
 
-## System diagram
+In every diagram, solid arrows are requests and data, and dotted arrows are deploys, health checks and access control.
 
-Solid arrows are requests and data, dotted arrows are deploys, health checks and access control. Dev and prod have the same layout, so the inside of an environment project is drawn once.
+## Overview
+
+The layers, and the main paths between them. Dev and prod have the same layout, so an environment project is drawn once.
+
+```mermaid
+flowchart TB
+    PEOPLE(["People: prospects, clients, client operations team, sales closer, owner and staff"])
+    GH["GitHub: repos, boards, skills, CI/CD"]
+    GCPORG["GCP organization: admin, internal and client projects"]
+    EDGE["Edge and access"]
+    SITES["Static sites and dashboards (Cloud Storage)"]
+    RUN["Services (Cloud Run)"]
+    DATA["Data, secrets and observability"]
+    EXT["External providers"]
+    HOME["Home lab: workers, models, agents, IoT"]
+    CORG["Client organizations"]
+
+    PEOPLE --> EDGE
+    EDGE --> SITES
+    EDGE --> RUN
+    SITES --> RUN
+    RUN --> DATA
+    RUN <--> EXT
+    RUN <-->|relay and tunnel| HOME
+    PEOPLE --> GH
+    GH -.->|Terraform| GCPORG
+    GCPORG -.- EDGE
+    GH -.->|access and transfer| CORG
+```
+
+## Code to cloud
+
+How a change gets from GitHub to the GCP projects. Tickets: #354, #365, #369.
 
 ```mermaid
 flowchart LR
-    subgraph PEOPLE["People"]
-        PROS([Prospect])
-        CLIENT([Client user])
-        OPS(["Client operations team (offshore)"])
-        CLOSER([Sales closer])
-        OWNER(["Owner and staff"])
-    end
+    OWNER(["Owner and staff"])
 
     subgraph GH["GitHub"]
+        SKILLS["Claude Code skills and subagents"]
         MONO[Consultancy monorepo]
         CREPO[Client repos]
         BOARD["Project boards"]
-        SKILLS["Claude Code skills and subagents"]
         GATES["Claude review and Cost check"]
         ACT["Actions CI/CD"]
-        OT[Ownership transfer]
     end
 
     subgraph QA["QA testing"]
@@ -49,143 +76,119 @@ flowchart LR
     QA --> ACT
     ACT --> WIF["Workload Identity Federation"]
     WIF --> TF[Terraform]
+    ACT -->|images| AR[Artifact Registry]
 
     subgraph GCP["GCP organization (free tier by default, with budgets and org policies)"]
-        direction TB
         ADMINP["consultancy-admin: Terraform state and CI identities"]
-
         subgraph INT["Internal projects"]
             CDEV[consultancy-dev]
             CPROD[consultancy-prod]
         end
-
         subgraph CLI["Client projects (one pair per managed-hosting client)"]
             EDEV["example-company-dev"]
             EPROD["example-company-prod"]
             MSVC["Managed service"]
-            EPROD --- MSVC
         end
-
-        subgraph ENV["Inside consultancy-dev and consultancy-prod"]
-            direction TB
-            subgraph EDGE["Edge and access"]
-                DNS["DNS, NEG and global IP (#294)"]
-                IAP[IAP]
-                IDP[Identity Platform]
-                GW["API gateway (#296)"]
-                IAM["IAM and service accounts"]
-            end
-
-            subgraph SITES["Static sites (Cloud Storage)"]
-                WEB[Consultancy public website]
-                LDASH[Lead dashboard]
-                IDASH[Integrations dashboard]
-                HLDASH[Home lab admin dashboard]
-                SYS[System monitor dashboard]
-            end
-
-            subgraph RUN["Services (Cloud Run)"]
-                WSVC[Consultancy web service]
-                LSVC["Lead service and leads DB"]
-                PORTAL[Customer portal]
-                ADMIN[Admin service]
-                ISVC["Integrations service (workflows)"]
-                HLSVC[Home lab service]
-                IOTSVC[IoT service]
-                DOCU["Documenso (e-sign)"]
-                MAIL[Email service]
-                LLM[LLM gateway]
-            end
-
-            subgraph DATA["Data"]
-                CACHE["Go in-memory cache (per instance)"]
-                SM[Secret Manager]
-                FILES["Private file buckets (Cloud Storage)"]
-                AUDIT[Audit log]
-                AR[Artifact Registry]
-            end
-
-            subgraph OBS["Observability"]
-                LOGS["Cloud Logging, traces and errors"]
-                ALERTS["Uptime, error and budget alerts"]
-            end
-
-            subgraph RELAY["Home lab link"]
-                EG[Cloud Run egress]
-                CE["Compute Engine relay VM (e2-micro)"]
-            end
-        end
-
-        CDEV -.- ENV
-        CPROD -.- ENV
     end
 
-    ACT -->|images| AR
     TF -->|state| ADMINP
-    TF -.->|deploys| CDEV
-    TF -.->|deploys| CPROD
-    TF -.->|deploys| EDEV
-    TF -.->|deploys| EPROD
+    TF -.->|develop| CDEV
+    TF -.->|main, approved| CPROD
+    TF -.-> EDEV
+    TF -.->|approved| EPROD
+    EPROD --- MSVC
+    AR -.-> CDEV
+    AR -.-> CPROD
+```
+
+## Requests and access
+
+Who reaches what, and through which door. Tickets: #376, #382.
+
+```mermaid
+flowchart LR
+    PROS([Prospect])
+    CLIENT([Client user])
+    OPS(["Client operations team (offshore)"])
+    CLOSER([Sales closer])
+    OWNER(["Owner and staff"])
+
+    subgraph EDGE["Edge and access"]
+        DNS["DNS, NEG and global IP (#294)"]
+        IAP[IAP]
+        IDP[Identity Platform]
+        GW["API gateway (#296)"]
+        IAM["IAM and service accounts"]
+    end
+
+    subgraph SITES["Static sites (Cloud Storage)"]
+        WEB[Consultancy public website]
+        LDASH[Lead dashboard]
+        IDASH[Integrations dashboard]
+        HLDASH[Home lab admin dashboard]
+        SYS[System monitor dashboard]
+    end
+
+    subgraph RUN["Services (Cloud Run)"]
+        WSVC[Consultancy web service]
+        LSVC["Lead service and leads DB"]
+        PORTAL[Customer portal]
+        ADMIN[Admin service]
+        ISVC["Integrations service (workflows)"]
+        HLSVC[Home lab service]
+    end
+
+    PROS --> DNS
+    DNS --> WEB
+    DNS --> GW
+    WEB -->|Contact Us, intake| GW
+    GW --> WSVC
+    WSVC -->|new lead| LSVC
+    CLIENT --> IDP --> PORTAL
+
+    OPS --> IAP
+    CLOSER --> IAP
+    OWNER --> IAP
+    IAP --> LDASH --> LSVC
+    IAP --> IDASH --> ISVC
+    IAP --> HLDASH --> HLSVC
+    IAP --> SYS
+    IAP --> ADMIN
+    SYS -.->|health| RUN
+    IAM -.->|service accounts| RUN
+    ADMIN -.->|staff, clients, access| IAM
+```
+
+## Services and integrations
+
+What each service does in the lifecycle, and the outside services it calls. Tickets: #389, #430.
+
+```mermaid
+flowchart LR
+    PROS([Prospect])
+    BOARD["Project boards"]
+
+    subgraph RUN["Services (Cloud Run)"]
+        WSVC[Consultancy web service]
+        LSVC["Lead service and leads DB"]
+        ISVC["Integrations service (workflows)"]
+        PORTAL[Customer portal]
+        DOCU["Documenso (e-sign)"]
+        MAIL[Email service]
+        LLM[LLM gateway]
+        HLSVC[Home lab service]
+        IOTSVC[IoT service]
+    end
 
     subgraph EXT["External providers"]
-        NEON[(Neon PostgreSQL)]
         PAY[Payment provider]
         CAL["Calendar and video meetings"]
         SOC["Social media, LinkedIn and paid ads"]
         CLAUDE["Claude API"]
     end
 
-    subgraph HOME["Home lab"]
-        RSSH[Reverse SSH tunnel]
-        WK[Workers]
-        OSM[Open-source models]
-        LAPI[Local APIs]
-        IOTNET[IoT micro-lab network]
-        subgraph AGENTS["Agents (runner with human review)"]
-            AG1[Leads agent]
-            AG2[Social media content agent]
-            AG3[Image generation agent]
-            AG4[Continuous research agent]
-            AG5["R&D agent"]
-        end
-        WP[AI web plugin]
-    end
-
-    subgraph CORG["Client organization"]
-        CAUTH["Auth and identity"]
-        VPN["VPC / VPN"]
-        VC[Version control]
-        CDOCS[Document storage]
-    end
-
-    %% Public and client traffic
-    PROS --> DNS
-    SOC --> DNS
-    DNS --> WEB
-    DNS --> GW
-    WEB -->|Contact Us, intake| GW
-    GW --> WSVC
+    SOC -->|visitors, through the website| WSVC
     WSVC -->|new lead| LSVC
-    CLIENT --> IDP
-    IDP --> PORTAL
-
-    %% Staff traffic
-    OPS --> IAP
-    CLOSER --> IAP
-    OWNER --> IAP
-    IAP --> LDASH
-    IAP --> IDASH
-    IAP --> HLDASH
-    IAP --> SYS
-    IAP --> ADMIN
-    LDASH --> LSVC
-    IDASH --> ISVC
-    HLDASH --> HLSVC
-    SYS -.->|health| RUN
-    IAM -.->|service accounts| RUN
-    ADMIN -.->|staff, clients, access| IAM
-
-    %% Lifecycle orchestration
     LSVC -->|proposal accepted| ISVC
     ISVC -->|NDA, MSA, SOW| DOCU
     ISVC -->|deposits, invoices| PAY
@@ -194,17 +197,75 @@ flowchart LR
     ISVC -->|activate| PORTAL
     BOARD -->|progress| PORTAL
     MAIL -->|outreach, notices| PROS
+    LLM --> CLAUDE
+    LLM -->|open-source models| HLSVC
+```
 
-    %% Data
+## Data and observability
+
+Where data, secrets and logs go. Tickets: #402, #407.
+
+```mermaid
+flowchart LR
+    OWNER(["Owner and staff"])
+    RUN["Services (Cloud Run)"]
+    SYS[System monitor dashboard]
+
+    subgraph DATA["Data"]
+        NEON[(Neon PostgreSQL)]
+        CACHE["Go in-memory cache (per instance)"]
+        SM[Secret Manager]
+        FILES["Private file buckets (Cloud Storage)"]
+        AUDIT[Audit log]
+    end
+
+    subgraph OBS["Observability"]
+        LOGS["Cloud Logging, traces and errors"]
+        ALERTS["Uptime, error and budget alerts"]
+    end
+
     RUN <--> NEON
+    CACHE -.- RUN
     RUN --> SM
     RUN --> FILES
     RUN --> AUDIT
-    CACHE -.- RUN
     RUN --> LOGS --> ALERTS --> OWNER
+    SYS -.->|health| RUN
+```
 
-    %% AI and the home lab
-    LLM --> CLAUDE
+## Home lab
+
+How Cloud Run reaches the home network, and what runs there. Tickets: #410, #418.
+
+```mermaid
+flowchart LR
+    subgraph GCPSIDE["consultancy-dev and consultancy-prod"]
+        LLM[LLM gateway]
+        LSVC["Lead service and leads DB"]
+        HLSVC[Home lab service]
+        IOTSVC[IoT service]
+        EG[Cloud Run egress]
+        CE["Compute Engine relay VM (e2-micro)"]
+    end
+
+    SOC["Social media, LinkedIn and paid ads"]
+
+    subgraph HOME["Home lab"]
+        RSSH[Reverse SSH tunnel]
+        LAPI[Local APIs]
+        WK[Workers]
+        OSM[Open-source models]
+        IOTNET[IoT micro-lab network]
+        WP[AI web plugin]
+        subgraph AGENTS["Agents (runner with human review)"]
+            AG1[Leads agent]
+            AG2[Social media content agent]
+            AG3[Image generation agent]
+            AG4[Continuous research agent]
+            AG5["R&D agent"]
+        end
+    end
+
     LLM --> HLSVC
     HLSVC --> EG -->|IAP| CE
     CE <--> RSSH
@@ -217,12 +278,36 @@ flowchart LR
     AG1 -->|unreviewed leads| LSVC
     AG2 -->|after approval| SOC
     IOTNET -->|telemetry| IOTSVC
+```
 
-    %% Delivery to clients
+## Client organizations
+
+How we work with a client's own systems during delivery and at offboarding. Ticket: #425.
+
+```mermaid
+flowchart LR
+    subgraph GH["GitHub"]
+        ACT["Actions CI/CD"]
+        CREPO[Client repos]
+        OT[Ownership transfer]
+    end
+
+    ADMIN[Admin service]
+    FILES["Private file buckets (Cloud Storage)"]
+    MSVC["Managed service"]
+
+    subgraph CORG["Client organization"]
+        CAUTH["Auth and identity"]
+        VPN["VPC / VPN"]
+        VC[Version control]
+        CDOCS[Document storage]
+    end
+
     ACT --> CAUTH
     CAUTH --> VPN
     CREPO --> OT --> VC
     CDOCS --> FILES
+    ADMIN -.->|records access| CAUTH
     MSVC --- CORG
 ```
 

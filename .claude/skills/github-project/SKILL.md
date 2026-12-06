@@ -94,7 +94,7 @@ The system epic has no place in this order: a node ticket is checked off as the 
   - an `## Acceptance criteria` checklist of 2–4 testable statements;
   - a `## QA` checklist.
 - Tickets should be less detailed than the flowchart. A small decision step becomes an acceptance criterion or a sub-issue on a related ticket, not its own parent.
-- **System node tickets** (`epic: system`) are sub-issues, one per node of [docs/system-architecture.md](../../../docs/system-architecture.md), grouped under a parent per layer. Their summary names the node and lists the tickets that build it ("Built by #N, #M."), and their criteria are the node's spec. When a PR adds, removes or changes a node, it updates the diagram, the node catalog and the node's ticket too, and adds a ticket for a new node.
+- **System node tickets** (`epic: system`) are sub-issues, one per node of [docs/system-architecture.md](../../../docs/system-architecture.md), grouped under a parent per layer. Their summary names the node and lists the tickets that build it ("Built by #N, #M."), and their criteria are the node's spec. When a PR adds, removes or changes a node, it updates the node's diagrams, the node catalog and the node's ticket too, and adds a ticket for a new node.
 
 ### Acceptance criteria
 - Write each criterion as something a QA pass can check: observable behaviour, an error status, or what is blocked until a condition is met.
