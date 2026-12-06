@@ -23,7 +23,8 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ├── pkg/                 # shared Go library (config, logging, server)
 ├── web/                 # React + TS frontend
 ├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
-├── docs/initial-architecture.md # target architecture and business flows (Mermaid)
+├── docs/system-architecture.md # the whole system: diagram, flows, node catalog
+├── docs/initial-architecture.md # the original whiteboards (Mermaid)
 ├── docs/decisions.md    # why the platform is built the way it is
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI
