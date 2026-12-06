@@ -2,13 +2,13 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
-## 2026-12-06: One system diagram, with a ticket per node
+## 2026-12-06: System architecture diagrams, with a ticket per node
 
-**Decision:** [system-architecture.md](system-architecture.md) draws the whole system in one diagram, built from the whiteboards in [initial-architecture.md](initial-architecture.md) and the decisions here. Each node has one ticket in a new `epic: system`, grouped by layer. A node ticket holds the node's spec as acceptance criteria and lists the tickets that build it; those keep their own epics.
+**Decision:** [system-architecture.md](system-architecture.md) draws the whole system as an overview and one diagram per layer, built from the whiteboards in [initial-architecture.md](initial-architecture.md) and the decisions here. Each node has one ticket in a new `epic: system`, grouped by layer. A node ticket holds the node's spec as acceptance criteria and lists the tickets that build it; those keep their own epics.
 
 **Why:** the whiteboards are separate views (VPC, internal apps, delivery, L2C, B2B), and no one place showed how they fit together or which work builds each part. The other option, moving the existing tickets into `epic: system`, would have emptied platform init, platform and home lab and reshuffled the priority order.
 
-**What it means:** a PR that adds, removes or changes a node updates the diagram, the node catalog and the node's ticket. The whiteboards doc stays as the record of the whiteboards.
+**What it means:** a PR that adds, removes or changes a node updates its diagrams, the node catalog and the node's ticket. The whiteboards doc stays as the record of the whiteboards.
 
 ## 2026-12-05: Re-plan around the B2B flow, one service per domain and a home lab
 

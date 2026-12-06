@@ -12,7 +12,7 @@ This file holds the standards to follow. Where work stands lives on the project 
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
-- `docs/system-architecture.md`: the whole system in one Mermaid diagram, with the business flows and a node catalog; each node has an `epic: system` ticket. Update the diagram, the catalog and the node's ticket in the same PR when the design changes.
+- `docs/system-architecture.md`: the whole system as an overview and one Mermaid diagram per layer, with the business flows and a node catalog; each node has an `epic: system` ticket. Update the diagrams, the catalog and the node's ticket in the same PR when the design changes.
 - `docs/initial-architecture.md`: the owner's original whiteboards as Mermaid diagrams (2026-12-05), kept as the source of the system diagram.
 - `docs/decisions.md`: why the platform is built the way it is; one short entry per decision, newest first. Add one when a major choice is made.
 - `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
