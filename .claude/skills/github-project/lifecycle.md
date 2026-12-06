@@ -4,27 +4,7 @@ The reference flows for tickets. They're a guide, not a spec: some steps are mor
 
 ## B2B flow
 
-The business flow from the owner's whiteboards (2026-12-05). The client operations team (offshore) and the sales closer are people; AI agents feed and assist them, and nothing an agent produces is sent or published without a person's approval.
-
-```mermaid
-flowchart LR
-    WP[AI web plugin] --> RA[AI research agent]
-    RA --> DB[(Leads DB)]
-    Ads[Paid ads] --> Site[Corporate website]
-    SC[AI social content agent] --> SM[Social media] --> Site
-    Site --> CU[Contact Us] --> DB
-    DB --> OUT[Cold calls, LinkedIn, cold emails]
-    OSA[AI outbound sales agent] --> OUT
-    OUT --> OPS[Client operations team]
-    OPS --> CL[Sales closer] --> ES[E-sign provider] --> CON[Contracting] --> CP[Customer portal]
-    OPS --> BEO[Billing, engagement, onboarding] --> TC[Tech consult and demo]
-    TC --> AM[Access management] --> TI[Tech implementation]
-    CS[Claude skills and subagents] --> RAW[Rapid agentic workflow]
-    TI --> RAW --> DEP[Deployment: self-hosted or client-hosted] --> OFF[Client offboarding]
-    OPS --> OFF
-    CP --> PM[Progress monitor]
-    TI --> PM
-```
+The business flow from the owner's whiteboards (2026-12-05), drawn in [docs/architecture.md](../../../docs/architecture.md#b2b-flow) with the platform architecture. The client operations team (offshore) and the sales closer are people; AI agents feed and assist them, and nothing an agent produces is sent or published without a person's approval.
 
 | Step | Ticket |
 |---|---|
