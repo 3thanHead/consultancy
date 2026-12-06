@@ -1,22 +1,25 @@
 # Consultancy
 
-A consultancy platform: lead discovery, appointment booking, contract e-signature, and a customer-facing web app.
+A consultancy platform: lead generation and outreach, contracting and billing, a customer portal, solution delivery for client projects, and a home lab for agents, open-source models and IoT.
+
+This file holds the standards to follow. Where work stands lives on the project board, not here.
 
 ## Layout
 
 - `services/`: Go backend services, one Go module each, tied together by `go.work`
   - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
-  - `workflows` (:8081): runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `services/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `services/workflows/README.md`. Other domain services (leads, scheduling, contracts) are added with the add-go-service skill when their first real feature starts.
+  - `workflows` (:8081): also the "integrations service" on the architecture whiteboards; runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `services/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `services/workflows/README.md`. Other domain services (lead, customer portal, admin, home lab, IoT) are added with the add-go-service skill when their first real feature starts.
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
+- `docs/initial-architecture.md`: target architecture and business flows as Mermaid diagrams, drawn from the owner's whiteboards. Update them when the design changes.
 - `docs/decisions.md`: why the platform is built the way it is; one short entry per decision, newest first. Add one when a major choice is made.
 - `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
 - `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, run-checks)
 
 ## Tickets
 
-Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority order is platform init, then platform, then the rest.
+Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority order is platform init, then platform, then the rest. To see where things stand, read the board (In Progress, In Review and QA) and recent merges, not this file; don't add status here.
 
 ## Pull requests
 
@@ -54,25 +57,3 @@ The whole app must run locally with `make dev` and no GCP account, credentials o
 ## Cloud cost rule (important)
 
 Infrastructure runs on GCP's free tier. Use free-tier resources first and get the user's explicit approval (state the estimated cost) before adding or resizing anything that can cost money, and before any `terraform apply` or resource-changing `gcloud` command. See the `infra` skill.
-
-## Current status (updated 2026-11-28)
-
-Keep this section current: update it when work is merged, applied or decided. It's where to pick up from.
-
-**Live in GCP** (state in the `consultancy-admin-960073-tfstate` bucket, one prefix per root; CI applies on merge):
-- `projects` root: the admin (`consultancy-admin-960073`), dev (`consultancy-dev-960073`) and prod (`consultancy-prod-960073`) projects, linked to billing; the $1/month budget alert; Terraform's service accounts in the admin project (`terraform-shared`, `terraform-dev` and `terraform-prod`, each tied to its branch, and the read-only `terraform-plan`, the only one people can impersonate); GitHub Workload Identity Federation; the state bucket; admins' `secretVersionManager` on the environment projects. The org-level `projectCreator` grant for `terraform-shared` is made by hand and kept out of Terraform. The one-time setup was done on 2026-11-28, and the old dev-project bucket is deleted.
-- `environments/dev` and `environments/prod`: the Artifact Registry repository and the `database-url` secret, each with the Neon connection string as its one enabled version.
-
-**CI:** the Claude review, Cost check, Board status and Terraform workflows all run. Terraform applies `environments/dev` on merges into `develop`, and `projects` and `environments/prod` on merges into `main`, only when the merge changes Terraform or its workflow.
-
-**Next infrastructure PR:** drop the `removed` blocks marked "Drop ... once" in `infra/terraform/projects/` now that the setup is applied.
-
-**In progress:** Database (#173): Neon's free plan, one project each for dev and prod (decision in `docs/decisions.md`). The `database-check` workflow (`database/ping`) checks a service's connection, and `/readyz` fails while the workflows service's database is down. The cloud side (a Cloud Run service reading the `database-url` secret) waits for Cloud Run (#29). The workflow engine (#269, under #4) is merged; Bash and Go script steps (#286) and schedules (#287) are in review, and its other integration adapters (#273–#276) are in Backlog. Deferred to Backlog until something uses it: the CI deploy account (#45, with #194 and #29).
-
-**Waiting on the owner:**
-- Test the Cost check with a paid change on a throwaway PR.
-- The old release rule moved #43, #170, #244, #249 and #251 to Done, which closed them. Reopen any that aren't verified (#170, the admin project, is applied now).
-- Open questions on tickets:
-  - close #6 as a duplicate of #2?
-  - split the operations epic?
-  - create a ticket for the skills work (#239 has none)?

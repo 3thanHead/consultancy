@@ -7,7 +7,7 @@ description: Manage the "Consultancy" GitHub project board and its issues. Cover
 
 - **Board:** project 9 "Consultancy", owned by `3thanHead`, at https://github.com/users/3thanHead/projects/9
 - **Repo:** `3thanHead/consultancy`. Every ticket is an issue here.
-- **Reference flow:** [lifecycle.md](lifecycle.md) has the client lifecycle flowchart and maps each step to its ticket.
+- **Reference flow:** [lifecycle.md](lifecycle.md) has the B2B flow and the client lifecycle flowchart, and maps each step to its ticket.
 
 ## Before you start
 
@@ -41,10 +41,12 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 | Label | Scope |
 |---|---|
 | `epic: platform init` | Foundations other work depends on. Done first. |
-| `epic: platform` | Shared platform capabilities: services, observability, security, releases. |
-| `epic: sales` | Lead generation, intake, discovery, proposals, CRM, renewals. |
-| `epic: client experience` | Public site, client portal, login, timeline, demos, video. |
-| `epic: operations` | Delivery and internal workflows: agreements, onboarding, backlog, QA, change requests, UAT, release, handoff, billing, support. |
+| `epic: platform` | Shared platform capabilities: the workflows service (the whiteboards' "integrations service"), observability, security, QA pipeline, releases. |
+| `epic: sales` | Lead to contract: lead service and dashboard, research and outbound agents, outreach, marketing, pricing, discovery, proposals, renewals. |
+| `epic: client experience` | Corporate website, customer portal, login, progress monitor, demos, video. |
+| `epic: operations` | Back office: the client operations team's tooling, admin service, agreements and e-signature, onboarding, billing. |
+| `epic: delivery` | Solution delivery for client projects: client repos and GCP projects, access, the agentic delivery workflow, QA, UAT, deployment, offboarding and IP transfer, managed support. |
+| `epic: home lab` | The home network and its link to GCP: reverse SSH tunnel, workers, open-source models, agents, IoT. |
 
 - Keep epics very high level. Only add a new epic, or split one (for example "delivery" out of operations), when the user agrees.
 - When moving an issue to another epic, remove its old epic label.
@@ -56,19 +58,23 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 The current platform init order is:
 1. #169 bootstrap GCP and billing guardrails
 2. #198 ADRs
-3. #8 infra split
-4. #22 dev and staging environments
-5. #181 secrets
-6. #173 database
-7. #177 migrations
-8. #185 tenancy
-9. #189 API contracts
-10. #194 images in CI
-11. #29 Cloud Run
-12. #27 IAM
-13. #10 sanity tests
+3. #289 monorepo layout
+4. #8 infra split (platform and per-client projects)
+5. #22 dev and production environments
+6. #181 secrets
+7. #173 database
+8. #177 migrations
+9. #185 tenancy
+10. #189 API contracts
+11. #194 images in CI
+12. #294 edge routing decision (load balancer cost, gateway)
+13. #29 Cloud Run
+14. #27 IAM
+15. #10 sanity, end-to-end and Playwright tests
 
-Then the platform epic: #201, #206, #213, #210, #217, #4, #17, #2, #21, #220, #223 (low-cost LLM gateway for client chatbots), #230 (self-hosted Documenso e-signatures).
+Then the platform epic: #201, #206, #213, #210, #217, #4, #17, #21, #220, #223 (low-cost LLM gateway for client chatbots), #230 (self-hosted Documenso e-signatures).
+
+Then the home lab epic: #301 (tunnel), #305 (home lab service), #310 (models), #313 (agents), #317 (IoT). The other epics follow, with MVP work first.
 
 ### MVP label
 `MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a proposal, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP.

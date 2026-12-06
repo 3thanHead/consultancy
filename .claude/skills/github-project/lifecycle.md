@@ -1,6 +1,37 @@
 # Client lifecycle flow
 
-The reference flow for tickets. Letters are the step IDs used in ticket summaries ("flow steps J–K"). It's a guide, not a spec: some steps are more detailed than the tickets need to be.
+The reference flows for tickets. They're a guide, not a spec: some steps are more detailed than the tickets need to be.
+
+## B2B flow
+
+The business flow from the owner's whiteboards (2026-12-05), drawn in [docs/initial-architecture.md](../../../docs/initial-architecture.md#b2b-flow) with the platform architecture. The client operations team (offshore) and the sales closer are people; AI agents feed and assist them, and nothing an agent produces is sent or published without a person's approval.
+
+| Step | Ticket |
+|---|---|
+| AI web plugin, AI research agent | #15 lead research agent (runs on #313 home lab agents, #310 models) |
+| Leads DB, lead dashboard, hand-off to the sales closer | #321 lead service |
+| Corporate website, Contact Us | #3 web app, #19 intake and scheduling |
+| Paid ads, social media, AI social content agent | #330 marketing and social content |
+| Cold calls, LinkedIn, cold emails, AI outbound sales agent | #325 outreach, #9 email service |
+| Client operations team | #18 client operations team tooling, #340 admin service |
+| Pricing: tiers, hosting, add-ons, service catalog | #20 |
+| Proposal, sales closer | #104 proposals |
+| E-sign provider, contracting | #7 e-signature, #230 Documenso, #30 agreements |
+| Billing | #13 payments and invoicing |
+| Engagement, onboarding | #12 onboarding, #100 assessment, #136 kickoff |
+| Tech consult and demo | #35 demo and review, #24 demo builds, #14 video calls |
+| Access management | #26 client deployment access, #2 multi-cloud access, #8 client GCP projects |
+| Tech implementation, rapid agentic workflow, Claude skills and subagents | #38 agentic delivery workflow, #33 backlog, #25 QA, #34 change requests |
+| Customer portal, progress monitor | #31 portal, #23 timeline, #28 login |
+| Deployment (self-hosted or client-hosted) | #36 release and deploy, #154 acceptance testing |
+| Client offboarding, IP transfer, handoff | #162 handoff, #32 documents and IP |
+| Managed service | #39 managed support, #37 renewals |
+
+The platform behind it: #4 workflows (the whiteboards' integrations service), #201 system monitor, and the home lab (#301 tunnel, #305 home lab service, #317 IoT).
+
+## Detailed client lifecycle
+
+The earlier, more detailed lifecycle. Letters are the step IDs used in older ticket summaries ("flow steps J–K"). Many of these steps are now done by hand by the client operations team.
 
 ```mermaid
 flowchart TD
@@ -74,7 +105,7 @@ flowchart TD
     BC --> BD([Client relationship continues])
 ```
 
-## Steps → tickets
+### Steps → tickets
 
 | Steps | Ticket |
 |---|---|
@@ -85,7 +116,7 @@ flowchart TD
 | J–K | #100 AI-assisted preliminary assessment |
 | L–O | #20 discovery, scoping and pricing |
 | P–S | #104 proposal creation and review |
-| T–V | #7 e-signature (provider: #230 self-hosted Documenso, if adopted) |
+| T–V | #7 e-signature (provider: #230 self-hosted Documenso) |
 | W | #31 client portal |
 | X, AX | #13 payments and invoicing |
 | Y, AF | #12 onboarding |
@@ -102,4 +133,4 @@ flowchart TD
 | AW | #162 handoff |
 | AY–BA | #39 managed support |
 | BB–BD | #37 closure and renewals |
-| whole flow | #11 lifecycle definition, #4 workflows service, #18 consultant task queue |
+| whole flow | #11 lifecycle definition, #4 workflows service, #18 client operations team tooling |
