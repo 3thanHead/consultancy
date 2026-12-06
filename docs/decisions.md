@@ -4,7 +4,7 @@ Why the platform is built the way it is. Each entry records one decision: what w
 
 ## 2026-12-05: Re-plan around the B2B flow, one service per domain and a home lab
 
-**Decision:** the platform follows the owner's architecture whiteboards, drawn in [architecture.md](architecture.md):
+**Decision:** the platform follows the owner's architecture whiteboards, drawn in [initial-architecture.md](initial-architecture.md):
 
 - One Go service on Cloud Run per domain (lead, customer portal, consultancy web, admin, home lab, IoT), with static dashboards on Cloud Storage.
 - The existing `workflows` service is the whiteboards' "integrations service". It keeps its name; there is no separate integrations service.
