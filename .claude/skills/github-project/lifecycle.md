@@ -52,6 +52,7 @@ The platform behind it: #4 workflows (the whiteboards' integrations service), #2
 ## Detailed client lifecycle
 
 The earlier, more detailed lifecycle. Letters are the step IDs used in older ticket summaries ("flow steps J–K"). Many of these steps are now done by hand by the client operations team.
+
 ```mermaid
 flowchart TD
     A([Client visits website]) --> B[Selects Free Consultation]
