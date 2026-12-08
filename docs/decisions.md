@@ -1,0 +1,55 @@
+# Decisions
+
+Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
+
+## 2026-12-06: System architecture diagrams, with a ticket per node
+
+**Decision:** [system-architecture.md](system-architecture.md) draws the whole system as an overview and one diagram per layer, built from the whiteboards in [initial-architecture.md](initial-architecture.md) and the decisions here. Each node has one ticket in a new `epic: system`, grouped by layer. A node ticket holds the node's spec as acceptance criteria and lists the tickets that build it; those keep their own epics.
+
+**Why:** the whiteboards are separate views (VPC, internal apps, delivery, L2C, B2B), and no one place showed how they fit together or which work builds each part. The other option, moving the existing tickets into `epic: system`, would have emptied platform init, platform and home lab and reshuffled the priority order.
+
+**What it means:** a PR that adds, removes or changes a node updates its diagrams, the node catalog and the node's ticket. The whiteboards doc stays as the record of the whiteboards.
+
+## 2026-12-05: Re-plan around the B2B flow, one service per domain and a home lab
+
+**Decision:** the platform follows the owner's architecture whiteboards, drawn in [initial-architecture.md](initial-architecture.md):
+
+- One Go service on Cloud Run per domain (lead, customer portal, consultancy web, admin, home lab, IoT), with static dashboards on Cloud Storage.
+- The existing `workflows` service is the whiteboards' "integrations service". It keeps its name; there is no separate integrations service.
+- A home lab (open-source models, workers, agents, IoT) connects to GCP through a free-tier Compute Engine relay, IAP and a reverse SSH tunnel.
+- Each managed-hosting client gets its own `<client>-dev` and `<client>-prod` GCP projects and its own repos, which are transferred at offboarding.
+- E-signatures stay on self-hosted Documenso (#230).
+- The project board gets two new epics: `epic: delivery` (split out of operations) and `epic: home lab`. The old lifecycle tickets are re-mapped, not closed; the lead service replaces the separate open-source CRM (#16).
+
+**Why:** the business model changed. An offshore client operations team and a sales closer do the selling, helped by AI agents for research, outreach and content. Delivery runs on Claude Code skills and subagents. The earlier plan of a gateway, one generic workflows service and automated sales steps didn't match that.
+
+**What it means:**
+
+- How traffic reaches the dashboards and services, and whether the gateway stays, is still open (#294). A global load balancer costs about $18/month, so it needs the owner's approval.
+- The repo layout changes to fit (#289).
+- CLAUDE.md holds only standards. Where work stands is on the board.
+
+## 2026-11-28: Neon Postgres for the primary database
+
+**Decision:** the services use Postgres. In dev and prod it's [Neon](https://neon.com)'s free plan, with one Neon project each for dev and prod. Locally it's the docker-compose Postgres (`make up`), never Neon. (#173, #174)
+
+**Why:** the services need a relational database at $0, and Cloud SQL, Google's managed Postgres, isn't free. These were the options:
+
+| Option                           | Cost                                                       | Trade-offs                                                                                                                                                                |
+| -------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloud SQL                        | About $9/month per instance, so about $18 for dev and prod | Managed and inside GCP, but not free                                                                                                                                      |
+| Postgres on the free e2-micro VM | $0 (one VM per billing account)                            | We'd run backups, upgrades and security ourselves, and the one free VM would be shared by dev and prod                                                                    |
+| Neon free plan                   | $0                                                         | Managed Postgres with backups. It scales to zero when idle, so the first connection after a quiet spell takes a few seconds, and the free plan limits storage and compute |
+| Supabase free plan               | $0                                                         | Like Neon, but a free project is paused after a week without use                                                                                                          |
+| Firestore                        | $0 within its free quota                                   | A document database, so no SQL or joins, and the data model would change                                                                                                  |
+
+Neon is plain Postgres, so the same driver and SQL work locally and in the cloud, and moving to Cloud SQL later is a change of connection string.
+
+**What it means:**
+
+- Each environment's connection string is in its `database-url` secret in Secret Manager. Terraform creates the secret without a value, admins add the value with gcloud, and services read the `latest` version. See "Database connection strings" in the README.
+- The Neon projects themselves are made by hand in the Neon console, not with Terraform.
+- Neon accepts connections from anywhere, but only with the password, over TLS (`sslmode=require`).
+- Services wait up to 30 seconds for the first connection, to cover Neon waking up.
+- A service that uses the database fails `/readyz` while the database is unreachable.
+- Staying within the free plan's limits matters: anything paid needs the owner's approval first.
