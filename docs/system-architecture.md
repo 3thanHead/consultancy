@@ -45,7 +45,7 @@ flowchart TB
 
 ## Code to cloud
 
-How a change gets from GitHub to the GCP projects. Tickets: #354, #365, #369.
+How a change gets from GitHub to the GCP projects, including the preview of each client request. Tickets: #354, #365, #369, #462.
 
 ```mermaid
 flowchart LR
@@ -88,6 +88,7 @@ flowchart LR
             EDEV["example-company-dev"]
             EPROD["example-company-prod"]
             MSVC["Managed service"]
+            PREV["Preview environments (one per request)"]
         end
     end
 
@@ -97,13 +98,15 @@ flowchart LR
     TF -.-> EDEV
     TF -.->|approved| EPROD
     EPROD --- MSVC
+    EDEV --- PREV
+    ACT -.->|request previews| PREV
     AR -.-> CDEV
     AR -.-> CPROD
 ```
 
 ## Requests and access
 
-Who reaches what, and through which door. Tickets: #376, #382.
+Who reaches what, and through which door. Prospects get a limited portal workspace before signing, and clients reach their request previews through the same sign-in. Tickets: #376, #382, #460, #462.
 
 ```mermaid
 flowchart LR
@@ -133,10 +136,13 @@ flowchart LR
         WSVC[Consultancy web service]
         LSVC["Lead service and leads DB"]
         PORTAL[Customer portal]
+        REQ[Client request pipeline]
         ADMIN[Admin service]
         ISVC["Integrations service (workflows)"]
         HLSVC[Home lab service]
     end
+
+    PREV["Preview environments (one per request)"]
 
     PROS --> DNS
     DNS --> WEB
@@ -145,6 +151,9 @@ flowchart LR
     GW --> WSVC
     WSVC -->|new lead| LSVC
     CLIENT --> IDP --> PORTAL
+    PROS -->|"workspace before signing (limited)"| IDP
+    PORTAL --> REQ
+    IDP -->|clients only| PREV
 
     OPS --> IAP
     CLOSER --> IAP
@@ -154,6 +163,7 @@ flowchart LR
     IAP --> HLDASH --> HLSVC
     IAP --> SYS
     IAP --> ADMIN
+    IAP -->|staff sizing| REQ
     SYS -.->|health| RUN
     IAM -.->|service accounts| RUN
     ADMIN -.->|staff, clients, access| IAM
@@ -161,7 +171,7 @@ flowchart LR
 
 ## Services and integrations
 
-What each service does in the lifecycle, and the outside services it calls. Tickets: #389, #430.
+What each service does in the lifecycle, and the outside services it calls. The client request pipeline sits on the customer portal: it clarifies requests through the LLM gateway, and approved requests reach the client's board through the integrations service and its GitHub App. Tickets: #389, #430, #460, #461, #464.
 
 ```mermaid
 flowchart LR
@@ -173,6 +183,8 @@ flowchart LR
         LSVC["Lead service and leads DB"]
         ISVC["Integrations service (workflows)"]
         PORTAL[Customer portal]
+        REQ[Client request pipeline]
+        EXPORT[Client data export job]
         DOCU["Documenso (e-sign)"]
         MAIL[Email service]
         LLM[LLM gateway]
@@ -196,6 +208,12 @@ flowchart LR
     ISVC --> MAIL
     ISVC -->|activate| PORTAL
     BOARD -->|progress| PORTAL
+    PORTAL --> REQ
+    REQ -->|clarify| LLM
+    REQ -->|approved requests| ISVC
+    ISVC -->|"tickets (GitHub App)"| BOARD
+    ISVC -->|"monthly report, request notices"| MAIL
+    PORTAL -->|export| EXPORT
     MAIL -->|outreach, notices| PROS
     LLM --> CLAUDE
     LLM -->|open-source models| HLSVC
@@ -203,7 +221,7 @@ flowchart LR
 
 ## Data and observability
 
-Where data, secrets and logs go. Tickets: #402, #407.
+Where data, secrets and logs go, including each client project's cloud costs (for the portal, monthly report and bills) and client data exports. Tickets: #402, #407, #461, #463.
 
 ```mermaid
 flowchart LR
@@ -222,8 +240,16 @@ flowchart LR
     subgraph OBS["Observability"]
         LOGS["Cloud Logging, traces and errors"]
         ALERTS["Uptime, error and budget alerts"]
+        COSTS["Client cost data (per-project billing)"]
     end
 
+    EXPORT[Client data export job]
+    CLIENTP["Client projects"]
+
+    CLIENTP -.->|costs| COSTS
+    COSTS -->|allowance, report, bills| RUN
+    RUN --> EXPORT
+    EXPORT -->|archive, signed link| FILES
     RUN <--> NEON
     CACHE -.- RUN
     RUN --> SM
@@ -316,12 +342,13 @@ flowchart LR
 Each flow, traced through the nodes it uses. Steps done by a person are marked "(person)"; nothing an agent produces is sent or published without a person's approval.
 
 1. **Lead to contract.** The leads agent and the AI web plugin find prospects and add them to the lead service as unreviewed leads. Paid ads and social posts bring visitors to the public website, and Contact Us reaches the consultancy web service, which creates a lead. The client operations team (person) works leads on the lead dashboard (calls, LinkedIn, cold email through the email service) and hands qualified ones to the sales closer (person). The closer's accepted proposal starts a workflow in the integrations service, which sends the NDA, MSA and SOW through Documenso and takes the deposit through the payment provider.
-2. **Onboarding and the portal.** When the agreements are signed, the workflow activates the customer portal. The client signs in through Identity Platform and sees their project, documents, invoices and progress, which comes from the client project's board and repo.
-3. **Delivery.** Claude Code skills and subagents work in the client repos, created from the client template. Actions runs the QA pipelines, the Claude review and the Cost check, then deploys through Terraform to the client's dev project, and after the client's acceptance and an approval, to their prod project. Access to the client's identity, network, version control and documents is granted for the engagement and recorded in the admin service.
-4. **Managed service or offboarding.** A managed-hosting client's services run in their prod project as a managed service, with uptime checks and support billed monthly. Otherwise, at offboarding the repos and projects are transferred to the client and our access is removed.
-5. **Platform deployment.** A merge to `develop` deploys consultancy-dev, and a merged release PR to `main` deploys consultancy-prod, through Workload Identity Federation and Terraform, with images from Artifact Registry. Terraform state lives in consultancy-admin.
-6. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run open-source models and the agents; the LLM gateway uses them, or the Claude API, by config.
-7. **Monitoring.** Every service logs to Cloud Logging. Uptime, error and budget alerts reach the owner, and the system monitor dashboard shows the health of every node.
+2. **Onboarding and the portal.** After the first conversation, the client operations team (person) opens a limited portal workspace for the prospect, who signs in through Identity Platform and adds and ranks requests; the written plan is built from them. When the agreements are signed, the workflow turns the workspace into the client's full account. The client sees their project, requests, documents, invoices and progress, which comes from the client project's board and repo.
+3. **Client requests.** Every change goes through the client request pipeline in the customer portal: the client submits a request, clarifies it with the AI assistant (through the LLM gateway), and staff (person) size it through IAP. The client approves and ranks it, and the integrations service creates the ticket on the client's board through the GitHub App. Delivery builds it, CI deploys a preview environment in the client's dev project, and the client (person) accepts it before it is released. Notices go out through the email service.
+4. **Delivery.** Claude Code skills and subagents work in the client repos, created from the client template. Actions runs the QA pipelines, the Claude review and the Cost check, then deploys through Terraform to the client's dev project, and after the client's acceptance and an approval, to their prod project. Access to the client's identity, network, version control and documents is granted for the engagement and recorded in the admin service.
+5. **Managed service or offboarding.** A managed-hosting client's services run in their prod project as a managed service, with uptime checks and support billed monthly. Each month a scheduled workflow sends the client a report (requests delivered, allowance used, uptime and their project's cloud costs from the client cost data) by email and in the portal. A client can run the data export job at any time to get their code and data. At offboarding the repos and projects are transferred to the client and our access is removed.
+6. **Platform deployment.** A merge to `develop` deploys consultancy-dev, and a merged release PR to `main` deploys consultancy-prod, through Workload Identity Federation and Terraform, with images from Artifact Registry. Terraform state lives in consultancy-admin.
+7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run open-source models and the agents; the LLM gateway uses them, or the Claude API, by config.
+8. **Monitoring.** Every service logs to Cloud Logging. Uptime, error and budget alerts reach the owner, and the system monitor dashboard shows the health of every node.
 
 ## Node catalog
 
@@ -368,6 +395,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | #373 | Run production in the consultancy-prod project | #22, #21, #65 |
 | #374 | Create an isolated dev project for each managed-hosting client | #297, #8, #76 |
 | #375 | Create an isolated prod project for each managed-hosting client | #297, #133, #166 |
+| #462 | Run preview environments for client requests in client dev projects | #76, #444 |
 
 ### Control traffic and access at the edge (#376)
 
@@ -376,14 +404,14 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | #377 | Route the domain to sites and services with DNS, NEGs and a global IP | #294, #295, #66 |
 | #378 | Protect staff dashboards and internal endpoints with IAP | #27, #50, #275 |
 | #379 | Give every service and pipeline a least-privilege service account | #27, #49, #338 |
-| #380 | Sign in clients and staff with Identity Platform | #28, #78, #79, #80, #276 |
+| #380 | Sign in prospects, clients and staff with Identity Platform | #28, #78, #79, #80, #276, #457 |
 | #381 | Decide and run the API gateway in front of the services | #296, #206, #207, #208, #209 |
 
 ### Serve the public site and dashboards from Cloud Storage (#382)
 
 | Ticket | Node | Built by |
 |---|---|---|
-| #383 | Host static sites and private files on Cloud Storage | #213, #214, #215, #216, #294 |
+| #383 | Host static sites and private files on Cloud Storage | #213, #214, #215, #216, #294, #439, #458 |
 | #384 | Publish the consultancy public website | #3, #68, #69, #70, #333 |
 | #385 | Run the lead dashboard on the lead service | #323, #324, #326 |
 | #386 | Run the integrations dashboard on the workflows service | #299 |
@@ -397,15 +425,17 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | #390 | Run every service on Cloud Run with free-tier scaling | #29, #47, #180 |
 | #391 | Run the consultancy web service behind the public website | #19, #93, #94, #95, #96 |
 | #392 | Run the lead service with the leads database | #321, #322, #88, #89, #92 |
-| #393 | Run the customer portal service for signed clients | #31, #81, #82, #83, #23, #346 |
+| #393 | Run the customer portal service for prospects and clients | #31, #81, #82, #83, #23, #346, #438, #457 |
 | #394 | Run the admin service for staff, clients and access | #340, #341, #342, #343, #338 |
-| #395 | Run the integrations service (workflows) for business processes and integrations | #4, #269, #59, #60, #272, #273, #274, #275, #276, #286, #287 |
+| #395 | Run the integrations service (workflows) for business processes and integrations | #4, #269, #59, #60, #272, #273, #274, #275, #276, #286, #287, #443, #454 |
 | #396 | Run the home lab service as the GCP side of the home lab | #305, #306, #307, #308 |
 | #397 | Run the IoT service for telemetry | #317, #319, #320 |
 | #398 | Run self-hosted Documenso for e-signatures | #230, #231, #232, #233, #234, #235, #236, #7, #121 |
 | #399 | Run the email service for transactional and outreach mail | #9, #84, #85, #86, #328 |
-| #400 | Run the LLM gateway for agents and client chatbots | #223, #227, #228, #312 |
-| #401 | Run managed services for hosted clients | #39, #133, #165, #166, #167, #168 |
+| #400 | Run the LLM gateway for agents and client chatbots | #223, #227, #228, #312, #440 |
+| #401 | Run managed services for hosted clients | #39, #133, #165, #166, #167, #168, #454, #455, #459 |
+| #460 | Run the client request pipeline in the customer portal | #438, #439, #440, #441, #442, #443, #444, #445, #457 |
+| #461 | Run the client data export job | #458, #448 |
 
 ### Store data, cache and secrets (#402)
 
@@ -422,6 +452,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 |---|---|---|
 | #408 | Send structured logs, traces and errors to Cloud Logging | #201, #202, #203, #204, #205 |
 | #409 | Alert on downtime, errors and spend | #67, #171, #205 |
+| #463 | Report each client project's cloud costs | #459, #455, #445 |
 
 ### Connect the home lab to GCP (#410)
 
@@ -462,5 +493,6 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | #431 | Take payments and send invoices through the payment provider | #13, #123, #124, #125, #126 |
 | #432 | Book video meetings through the calendar provider | #14, #71, #72, #96 |
 | #433 | Post to social and ad platforms within approved budgets | #325, #330, #334 |
+| #464 | Create client board tickets through a GitHub App | #443 |
 
 People (prospects, client users, the client operations team, the sales closer, the owner and staff) aren't nodes with tickets; the tooling they use is (#18).
