@@ -24,6 +24,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ├── web/                 # React + TS frontend
 ├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
 ├── docs/initial-architecture.md # target architecture and business flows (Mermaid)
+├── docs/business-process.md  # client journey, request pipeline, revenue model
 ├── docs/decisions.md    # why the platform is built the way it is
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI

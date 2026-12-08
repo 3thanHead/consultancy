@@ -13,6 +13,7 @@ This file holds the standards to follow. Where work stands lives on the project 
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
 - `docs/initial-architecture.md`: target architecture and business flows as Mermaid diagrams, drawn from the owner's whiteboards. Update them when the design changes.
+- `docs/business-process.md`: how we find, agree, build and evolve client work around the client request pipeline. Update it when the business process changes.
 - `docs/decisions.md`: why the platform is built the way it is; one short entry per decision, newest first. Add one when a major choice is made.
 - `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
 - `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, run-checks)
