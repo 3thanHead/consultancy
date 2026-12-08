@@ -424,7 +424,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 |---|---|---|
 | #390 | Run every service on Cloud Run with free-tier scaling | #29, #47, #180 |
 | #391 | Run the consultancy web service behind the public website | #19, #93, #94, #95, #96 |
-| #392 | Run the lead service with the leads database | #321, #322, #88, #89, #92 |
+| #392 | Run the lead service with the leads database | #321, #322, #88, #89, #92, #468, #469 |
 | #393 | Run the customer portal service for prospects and clients | #31, #81, #82, #83, #23, #346, #438, #457 |
 | #394 | Run the admin service for staff, clients and access | #340, #341, #342, #343, #338 |
 | #395 | Run the integrations service (workflows) for business processes and integrations | #4, #269, #59, #60, #272, #273, #274, #275, #276, #286, #287, #443, #454 |
@@ -433,7 +433,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | #398 | Run self-hosted Documenso for e-signatures | #230, #231, #232, #233, #234, #235, #236, #7, #121 |
 | #399 | Run the email service for transactional and outreach mail | #9, #84, #85, #86, #328 |
 | #400 | Run the LLM gateway for agents and client chatbots | #223, #227, #228, #312, #440 |
-| #401 | Run managed services for hosted clients | #39, #133, #165, #166, #167, #168, #454, #455, #459 |
+| #401 | Run managed services for hosted clients | #39, #133, #165, #166, #167, #168, #454, #455, #459, #467 |
 | #460 | Run the client request pipeline in the customer portal | #438, #439, #440, #441, #442, #443, #444, #445, #457 |
 | #461 | Run the client data export job | #458, #448 |
 
@@ -476,6 +476,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | #422 | Run the image generation agent | #332 |
 | #423 | Run the continuous research agent | #316 |
 | #424 | Run the R&D agent | #316 |
+| #465 | Run the AI web plugin for staff | #329 |
 
 ### Connect client organizations for delivery (#425)
 
@@ -494,5 +495,6 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | #432 | Book video meetings through the calendar provider | #14, #71, #72, #96 |
 | #433 | Post to social and ad platforms within approved budgets | #325, #330, #334 |
 | #464 | Create client board tickets through a GitHub App | #443 |
+| #466 | Call the Claude API through the LLM gateway within approved spend | #224, #227, #228 |
 
 People (prospects, client users, the client operations team, the sales closer, the owner and staff) aren't nodes with tickets; the tooling they use is (#18).
