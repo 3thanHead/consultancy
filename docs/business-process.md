@@ -20,9 +20,11 @@ flowchart TD
         F1["Research agent and web plugin find leads"]
         F2["Website, social content and ads bring visitors"]
         F3["Outreach: calls, LinkedIn, email"]
+        F5["Referrals and networking"]
         F4[(Leads DB)]
         F1 --> F4
         F2 -->|Contact Us| F4
+        F5 --> F4
         F4 --> F3
     end
 
@@ -165,12 +167,12 @@ Ownership and exit (proposed, decided in #448): the client owns the code and dat
 
 | Stage | Tickets |
 |---|---|
-| Find | #321 leads, #325 outreach, #330 marketing, #15 research agent, #3 website |
-| First conversation | #19 intake and scheduling, #450 existing-tools check, #18 client operations team |
-| Shape | #438 request pipeline, #31 customer portal |
+| Find | #321 leads, #468 referrals and networking, #325 outreach, #330 marketing, #15 research agent, #3 website |
+| First conversation | #19 intake and scheduling, #450 existing-tools check, #469 follow-up for prospects not ready yet, #18 client operations team |
+| Shape | #457 prospect workspace, #438 request pipeline, #31 customer portal |
 | Agree | #104 proposals, #449 written plan, #30 agreements, #451 terms, #7 and #230 e-signature, #13 payments |
 | Setup build | #12 onboarding, #26 access, #38 agentic delivery, #444 preview and accept |
-| Evolve | #39 managed support, #454 monthly report, #455 hosting costs, #445 portal status |
-| Exit | #162 handoff, #448 ownership and exit terms |
+| Evolve | #39 managed support, #454 monthly report, #467 quarterly roadmap review, #455 hosting costs, #459 client cost data, #445 portal status |
+| Exit | #162 handoff, #458 client export, #448 ownership and exit terms |
 | Pricing | #20, #446 unit of work, #447 allowances, #336 tiers, #337 hosting |
 | Review before publishing | #437 originality and legal review |
