@@ -25,6 +25,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
 ├── docs/system-architecture.md # the whole system: diagrams, flows, node catalog
 ├── docs/initial-architecture.md # the original whiteboards (Mermaid)
+├── docs/business-process.md  # client journey, request pipeline, revenue model
 ├── docs/decisions.md    # why the platform is built the way it is
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI
