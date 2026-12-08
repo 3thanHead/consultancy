@@ -53,31 +53,21 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 - When moving an issue to another epic, remove its old epic label.
 
 ### Priority
-- Priority is the order on the board; there is no Priority field. Platform init comes first, then platform, then everything else.
-- Within an epic, order by dependency. Each parent is followed by its sub-issues.
+- Priority is the order on the board; there is no Priority field. Order by importance: the foundations first, then what the MVP needs to win and sign a client, then delivery, then growth. The `epic: system` node tickets go last: they're done when the tickets that build them are done.
+- Within a group, order by dependency. Each parent is followed by its sub-issues.
+- Re-run the order with `scripts/reorder.sh` (below) after adding parents, passing every open top-level parent in this order.
 
-The current platform init order is:
-1. #169 bootstrap GCP and billing guardrails
-2. #198 ADRs
-3. #289 monorepo layout
-4. #8 infra split (platform and per-client projects)
-5. #22 dev and production environments
-6. #181 secrets
-7. #173 database
-8. #177 migrations
-9. #185 tenancy
-10. #189 API contracts
-11. #194 images in CI
-12. #294 edge routing decision (load balancer cost, gateway)
-13. #29 Cloud Run
-14. #27 IAM
-15. #10 sanity, end-to-end and Playwright tests
+The current order (2026-12-08):
 
-Then the platform epic: #201, #206, #213, #210, #217, #4, #17, #21, #220, #223 (low-cost LLM gateway for client chatbots), #230 (self-hosted Documenso e-signatures).
-
-Then the home lab epic: #301 (tunnel), #305 (home lab service), #310 (models), #313 (agents), #317 (IoT). The other epics follow, with MVP work first.
-
-The system epic has no place in this order: a node ticket is checked off as the tickets it lists under "Built by" are done.
+1. **Platform init:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #289 monorepo layout, #177 migrations, #185 tenancy, #294 edge routing decision (load balancer cost, gateway), #29 Cloud Run, #27 IAP and IAM, #10 sanity, end-to-end and Playwright tests, #194 images in CI, #8 infra split and client projects, #198 ADRs, #189 API contracts.
+2. **Platform for the MVP:** #4 workflows service, #21 production deployment, #201 observability, #206 gateway hardening, #213 object storage, #220 backups, #230 Documenso, #266.
+3. **Win and sign a client (MVP path):** #435 business model, #20 pricing, #3 website, #19 intake and scheduling, #9 email, #321 lead service, #104 proposals and the written plan, #30 agreements, #7 e-signature, #13 payments, #28 login, #31 customer portal, #438 client request pipeline, #18 client operations team, #11 lifecycle, #14 video calls.
+4. **Delivery:** #12 onboarding, #26 access, #38 agentic delivery, #33 backlog, #25 QA, #35 demos, #154 acceptance, #36 release, #162 handoff and export, #32 documents and IP, #39 managed support, #34 change requests, #136 kickoff, #2 multi-cloud access.
+5. **Growth:** #325 outreach, #340 admin service, #23 progress timeline, #24 demo showcase.
+6. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #313 agents, #317 IoT.
+7. **Agents and expansion:** #15 lead research agent, #330 social content, #100 AI assessment, #37 renewals.
+8. **Platform extras:** #210 audit logging, #217 dependency updates and releases, #17 feature flags, #223 LLM options.
+9. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
 
 ### MVP label
 `MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a proposal, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP.
