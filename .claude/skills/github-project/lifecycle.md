@@ -4,7 +4,7 @@ The reference flows for tickets. They're a guide, not a spec: some steps are mor
 
 ## B2B flow
 
-The business flow from the owner's whiteboards (2026-12-05), drawn in [docs/initial-architecture.md](../../../docs/initial-architecture.md#b2b-flow) with the platform architecture. The client operations team (offshore) and the sales closer are people; AI agents feed and assist them, and nothing an agent produces is sent or published without a person's approval.
+The business flow from the owner's whiteboards (2026-12-05), drawn in [docs/initial-architecture.md](../../../docs/initial-architecture.md#b2b-flow). [docs/system-architecture.md](../../../docs/system-architecture.md) shows how each step runs on the system. The client operations team (offshore) and the sales closer are people; AI agents feed and assist them, and nothing an agent produces is sent or published without a person's approval.
 
 | Step | Ticket |
 |---|---|

@@ -1,6 +1,6 @@
 # Architecture
 
-The platform's architecture and business flows, drawn from the owner's whiteboards (2026-12-05). They show the target, not what is built today; the project board tracks what is built. When the design changes, update these diagrams and add an entry to [decisions.md](decisions.md).
+The platform's architecture and business flows, drawn from the owner's whiteboards (2026-12-05). They show the target, not what is built today. [system-architecture.md](system-architecture.md) combines them into the system diagrams, with a ticket per node: when the design changes, update those and add an entry to [decisions.md](decisions.md), and keep these as the record of the whiteboards.
 
 Naming used on the whiteboards:
 
