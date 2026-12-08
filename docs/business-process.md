@@ -2,7 +2,7 @@
 
 How the consultancy finds clients, agrees the work, builds it and keeps improving it, with the client at the center. One idea runs through all of it: **everything a client wants is a request, and the client steers every request themselves** in the customer portal, from the first conversation to the day they leave.
 
-This is a draft for the owner to approve (#436). Names, units and terms marked *proposed* are set by their tickets: the unit of work and sizing (#446), tier allowances (#447), and ownership and exit terms (#448). Nothing here is published until the originality and legal review (#437) is done. It builds on the B2B flow in [initial-architecture.md](initial-architecture.md#b2b-flow).
+This is a draft for the owner to approve (#436). Names, units and terms marked *proposed* are set by their tickets: the unit of work and sizing (#446), tier allowances (#447), and ownership and exit terms (#448). Nothing here is published until the originality and legal review (#437) is done. It builds on the B2B flow in [initial-architecture.md](initial-architecture.md#b2b-flow), and [system-architecture.md](system-architecture.md) shows the parts of the system each stage uses (the request pipeline is under "Requests and access" and "Services and integrations").
 
 Who acts:
 
