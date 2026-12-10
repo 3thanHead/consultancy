@@ -12,6 +12,7 @@ This file holds the standards to follow. Where work stands lives on the project 
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
+- New components go in the folder for their kind: `services/<name>` (Go on Cloud Run), `apps/<name>` (static web apps; `web/` becomes `apps/site`, and every staff dashboard is a section of one `apps/staff`), `packages/<name>` (TypeScript shared by two or more apps), `agents/<name>` (Go AI agents) and `homelab/<part>` (code that runs on the home lab). Create a folder only when its first component arrives. The full list is in the README and `docs/decisions.md`.
 - `docs/system-architecture.md`: the whole system as an overview and one Mermaid diagram per layer, with the business flows and a node catalog; each node has an `epic: system` ticket. Update the diagrams, the catalog and the node's ticket in the same PR when the design changes.
 - `docs/initial-architecture.md`: the owner's original whiteboards as Mermaid diagrams (2026-12-05), kept as the source of the system diagram.
 - `docs/business-process.md`: how we find, agree, build and evolve client work around the client request pipeline. Update it when the business process changes.

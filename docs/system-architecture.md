@@ -126,10 +126,12 @@ flowchart LR
 
     subgraph SITES["Static sites (Cloud Storage)"]
         WEB[Consultancy public website]
-        LDASH[Lead dashboard]
-        IDASH[Integrations dashboard]
-        HLDASH[Home lab admin dashboard]
-        SYS[System monitor dashboard]
+        subgraph STAFF["Staff app (one app, a section per dashboard)"]
+            LDASH[Lead dashboard]
+            IDASH[Integrations dashboard]
+            HLDASH[Home lab admin dashboard]
+            SYS[System monitor dashboard]
+        end
     end
 
     subgraph RUN["Services (Cloud Run)"]
@@ -408,6 +410,8 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | #381 | Decide and run the API gateway in front of the services | #296, #206, #207, #208, #209 |
 
 ### Serve the public site and dashboards from Cloud Storage (#382)
+
+The public website (`apps/site`) and the staff app (`apps/staff`) are separate builds. The four staff dashboards are sections of the one staff app, behind IAP ([decisions](decisions.md), 2026-12-10).
 
 | Ticket | Node | Built by |
 |---|---|---|
