@@ -179,6 +179,21 @@ make auth   # back to the planner
 
 The free tier covers 6 active secret versions across the billing account, so after rotating, destroy the old version: `gcloud secrets versions destroy OLD_VERSION --secret=database-url --project=...`.
 
+### Leaked secrets
+
+CI's **Secret scan** job runs [gitleaks](https://github.com/gitleaks/gitleaks) over the whole git history on every PR and push, and fails on any finding. Run it locally with `make secrets-scan` (part of `make lint` and `make ci`); it needs only Go. Findings are redacted in the output.
+
+If a secret reaches a commit that has been pushed, treat it as compromised, even if the commit is removed later:
+
+1. **Revoke it at the source first.** Generate a new value where the secret comes from (for the database, reset the role's password in the Neon console), so the leaked one stops working.
+2. **Store the new value** as a new Secret Manager version (the commands above). Services read `latest`, so restart or redeploy the ones that use it.
+3. **Destroy the old version** with `gcloud secrets versions destroy`, which also keeps within the free tier.
+4. **Take it out of the code.** Read it from an env var with `config.SecretString` instead, with a local value in `.env`. Don't rewrite shared history: the value is already revoked.
+5. **Let the scan pass again.** Add the finding's fingerprint (`commit:file:rule:line`, printed by gitleaks) to `.gitleaksignore`, with a comment saying when it was revoked.
+6. **Check for misuse** in the provider's access logs since the commit was pushed, and note what happened on the ticket.
+
+A false positive (a test value or example, not a real secret) gets a `gitleaks:allow` comment on its line, or its fingerprint in `.gitleaksignore`.
+
 ### One-time setup
 
 This is done once, by the owner, from `main` after a release that includes this setup. Until it is done, the Terraform workflow is skipped. Run it as yourself: none of Terraform's service accounts exist yet. Steps marked **(move)** are only for moving off the earlier setup, which kept the service account and the state in the dev project; skip them on a fresh setup.

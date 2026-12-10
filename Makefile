@@ -17,6 +17,12 @@ GCP_PROJECT := consultancy-admin-960073
 # (make auth GCP_IMPERSONATE=) means your own login, for the one-time setup.
 GCP_IMPERSONATE ?= terraform-plan@$(GCP_PROJECT).iam.gserviceaccount.com
 
+# Secret scanner. Locally it runs through `go run`, so there is nothing to
+# install; CI downloads the same release and passes GITLEAKS=path. Change the
+# version here and in ci.yml (with its checksum) together; CI checks they match.
+GITLEAKS_VERSION := 8.30.1
+GITLEAKS ?= go run github.com/zricethezav/gitleaks/v8@v$(GITLEAKS_VERSION)
+
 # Load local settings from .env (optional; copy .env.example) and export
 # only the variables it defines to every recipe.
 ifneq (,$(wildcard .env))
@@ -82,7 +88,7 @@ dev: ## Run all services + web locally with prefixed logs (Ctrl-C stops all)
 .PHONY: build test lint fmt ci
 build: go-build web-build ## Build everything
 test: go-test web-test ## Run all tests
-lint: go-lint web-lint tf-fmt-check ## Lint everything
+lint: go-lint web-lint tf-fmt-check secrets-scan ## Lint everything
 fmt: go-fmt web-fmt tf-fmt ## Format everything
 ci: lint test build tf-validate ## Run the same checks as CI
 
@@ -185,6 +191,12 @@ tf-plan: ## terraform plan, as the read-only planner (it can't lock state)
 
 tf-apply: ## terraform apply: one-time setup only, with GCP_IMPERSONATE= (CI applies everything else)
 	GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=$(GCP_IMPERSONATE) terraform -chdir=$(TF_DIR) apply
+
+##@ Security
+
+.PHONY: secrets-scan
+secrets-scan: ## Scan the git history for committed secrets (gitleaks)
+	$(GITLEAKS) git --redact --no-banner --verbose .
 
 ##@ Housekeeping
 
