@@ -5,7 +5,8 @@ name: Claude review
 # into main are skipped: their code was reviewed on the way into develop.
 # Important findings are inline comments; the summary goes in a `## Claude
 # review` section of the PR description (.github/scripts/pr-section.sh), next
-# to the Cost check's section.
+# to the Cost check's section, and is also posted as a comment-only PR review so
+# each run shows on the Conversation tab and notifies the owner.
 #
 # Setup (once, by the owner):
 #   1. Install the Claude GitHub App on this repo: https://github.com/apps/claude
@@ -242,3 +243,22 @@ jobs:
           text="$RUNNER_TEMP/claude-review-section.md"
           { cat claude-review-summary.md; printf '\n<sub>Commit %s.</sub>\n' "${SHA:0:7}"; } >"$text"
           "$RUNNER_TEMP/pr-section.sh" put claude-review "$text"
+
+      # Also post the summary as a comment-only review, so every run shows on
+      # the Conversation tab and notifies the owner, even with no findings.
+      - name: Post the summary as a PR review
+        if: steps.token.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Nothing to post when the review skipped itself or wrote no summary.
+          text="$RUNNER_TEMP/claude-review-section.md"
+          if [ ! -s "$text" ]; then
+            exit 0
+          fi
+          jq -n --rawfile body "$text" --arg sha "$SHA" \
+            '{event: "COMMENT", commit_id: $sha, body: $body}' |
+            gh api -X POST "repos/$REPO/pulls/$PR/reviews" --input - --silent
