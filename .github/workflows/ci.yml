@@ -41,6 +41,44 @@ jobs:
       - run: make web-test
       - run: make web-build
 
+  # One job for every security scan, a step each, so a failure names the
+  # area. The same scans run locally with `make security`.
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    env:
+      # Keep in step with GITLEAKS_VERSION in the Makefile (checked below).
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The whole history, so a secret in any commit of the PR is caught.
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          grep -qx "GITLEAKS_VERSION := $GITLEAKS_VERSION" Makefile ||
+            { echo "::error::GITLEAKS_VERSION differs between ci.yml and the Makefile."; exit 1; }
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tarball"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+      - name: Secrets
+        run: make secrets-scan GITLEAKS="$RUNNER_TEMP/gitleaks"
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.mod"
+      - name: Go dependencies
+        run: make go-vulncheck
+      # npm audit reads package-lock.json; no install needed.
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.nvmrc
+      - name: Web dependencies
+        run: make web-audit
+
   terraform:
     name: Terraform
     runs-on: ubuntu-latest
