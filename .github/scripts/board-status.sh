@@ -10,15 +10,14 @@
 # The target comes from the PR's current state, not the event that ran it, so
 # running it again gives the same result:
 # - PR into develop, open and ready: In Review.
-# - PR into develop, merged: QA for the tickets it closes (`Closes`, `Fixes`
-#   or `Resolves`). Tickets it only `Refs` go back to In Progress, since their
-#   work continues. A ticket stays In Review while another open PR into
-#   develop closes it (or, for a `Refs` ticket, references it).
+# - PR into develop, merged: QA for the tickets it closes. A ticket stays In
+#   Review while another open PR into develop closes it.
 # - PR into develop, a draft or closed without merging: In Progress, but only
 #   for tickets in In Review (a ticket already further along stays put).
-#   The same applies to `Refs` tickets of a merged PR.
-# - A PR that only `Refs` a ticket never moves it out of QA: only a PR that
-#   closes it (a fix after QA fails, say) moves it back to In Review.
+# - Only the tickets a PR closes (`Closes`, `Fixes` or `Resolves`) move. A
+#   ticket it only `Refs` keeps its status: its work goes on in other PRs, and
+#   whether anyone is working on it is set by hand. A PR that closes a ticket
+#   in QA (a fix after QA fails, say) moves it back to In Review.
 # - After a merge into develop, a parent whose sub-issues are all in QA or Done
 #   (or closed) moves to QA too, then its parent is checked the same way.
 #   A parent moves to Done by hand (or a separate QA process), after its
@@ -42,7 +41,6 @@ owner=${REPO%%/*}
 name=${REPO#*/}
 project=${PROJECT:-9}
 
-any_ref='\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?) #[0-9]+'
 close_ref='\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+'
 
 # Issue numbers referenced in the text on stdin, one per line, matching $1.
@@ -82,7 +80,6 @@ case $base:$state in
     ;;
 esac
 
-closes=""
 if [[ $target == Released ]]; then
   # A release PR's tickets are the ones closed by the PRs it releases: its
   # merge commits ("Merge pull request #N") or squashed commits ("... (#N)").
@@ -127,19 +124,17 @@ Released to production in #$pr. Move this ticket to Done once it's verified ther
   exit 0
 else
   text=$(pr_text "$pr")
-  issues=$(refs "$any_ref" <<<"$text")
-  closes=$(refs "$close_ref" <<<"$text")
+  # Only the tickets the PR closes move; ones it only refs keep their status.
+  issues=$(refs "$close_ref" <<<"$text")
 fi
 
 if [[ -z $issues ]]; then
-  echo "PR #$pr references no tickets."
+  echo "PR #$pr closes no tickets."
   exit 0
 fi
 
-# Tickets referenced (other_refs) and closed (other_closes) by the other open
-# PRs into develop. A merged PR's ticket stays In Review while one of those
-# is still open.
-other_refs=""
+# Tickets closed by the other open PRs into develop. A merged PR's ticket
+# stays In Review while one of those is still open.
 other_closes=""
 if [[ $target == QA ]]; then
   others=$(gh api --paginate "repos/$REPO/pulls?state=open&base=develop&per_page=100" --jq '.[].number')
@@ -147,7 +142,6 @@ if [[ $target == QA ]]; then
   for n in $others; do
     [[ $n == "$pr" ]] || text+=$'\n'$(pr_text "$n")
   done
-  other_refs=$(refs "$any_ref" <<<"$text")
   other_closes=$(refs "$close_ref" <<<"$text")
 fi
 
@@ -231,23 +225,10 @@ for n in $issues; do
   fi
   current=$(jq -r '.fieldValueByName.name // "No status"' <<<"$item")
 
-  closed_here=false
-  grep -qx "$n" <<<"$closes" && closed_here=true
   want=$target
-  if [[ $want == QA ]]; then
-    if [[ $closed_here == true ]]; then
-      grep -qx "$n" <<<"$other_closes" && want="In Review"
-    else
-      want="In Progress"
-      grep -qx "$n" <<<"$other_refs" && want="In Review"
-    fi
-  fi
+  [[ $want == QA ]] && grep -qx "$n" <<<"$other_closes" && want="In Review"
   if [[ $current == Done ]]; then
     echo "#$n: Done; left as is."
-    continue
-  fi
-  if [[ $current == QA && $closed_here == false ]]; then
-    echo "#$n: QA, and PR #$pr only refers to it; left as is."
     continue
   fi
   if [[ $want == "In Progress" && $current != "In Review" ]]; then
@@ -338,7 +319,7 @@ while [[ -n ${parents// /} ]]; do
       echo "#$p (parent): sub-issues not in QA yet:$pending; left as is."
       continue
     fi
-    if [[ $current == "In Review" ]] && grep -qx "$p" <<<"$other_refs"; then
+    if [[ $current == "In Review" ]] && grep -qx "$p" <<<"$other_closes"; then
       echo "#$p (parent): In Review for another open PR; left as is."
       settled[$p]=1
       continue

@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-10: Prioritize from the core of the platform outwards
+
+**Decision:** the board is ordered from the core of the platform outwards, in rings: foundations; runtime and access (including login); core platform services (workflows, storage, observability, backups, audit logging, the admin service); the core business domain (lead service, customer portal, request pipeline, proposals, agreements, payments); delivery; the client-facing surface (website, timeline, demos, video calls); growth tooling; the home lab; and AI agents and plugins. The `epic: system` node tickets stay last. The order is in the `github-project` skill.
+
+**Why:** the earlier order followed the MVP path to win and sign a client, which pulled peripheral pieces such as the website and video calls ahead of the services they depend on. Building the core first means each ring builds on finished work beneath it.
+
+**What it means:** pick work from the top of the board. A new parent goes in the ring it belongs to, not by how soon a client sees it. The `MVP` label still marks what the MVP needs, but it no longer sets the order.
+
 ## 2026-12-06: System architecture diagrams, with a ticket per node
 
 **Decision:** [system-architecture.md](system-architecture.md) draws the whole system as an overview and one diagram per layer, built from the whiteboards in [initial-architecture.md](initial-architecture.md) and the decisions here. Each node has one ticket in a new `epic: system`, grouped by layer. A node ticket holds the node's spec as acceptance criteria and lists the tickets that build it; those keep their own epics.
