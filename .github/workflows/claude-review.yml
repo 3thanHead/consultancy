@@ -1,6 +1,7 @@
 name: Claude review
 
-# Automatic bug-focused review of every pull request into develop, run by Claude
+# Automatic review of every pull request into develop for bugs, breaks elsewhere
+# in the platform and code smells that will cause failures, run by Claude
 # Code on the owner's Claude subscription (no per-use API cost). Release PRs
 # into main are skipped: their code was reviewed on the way into develop.
 # Important findings are inline comments; the summary is posted as a
@@ -135,9 +136,35 @@ jobs:
                  after failing partway.
                - Inputs: validated arguments and files; quoting and injection in shell, SQL and
                  GraphQL.
-            3. Security: secrets, keys, `*.tfvars` or Terraform state committed; IAM broader than
+            3. Breaks elsewhere. A change can be right in its own file and still break the
+               platform. For every name, path, signature, route, env var, config key, schema or
+               output the PR adds, renames, removes or changes, Grep for what depends on it and
+               check that it still works:
+               - Callers: every function, type, route, file path, Make target and script the PR
+                 changes is updated wherever it is used, including docs and skills.
+               - Contracts: requests and responses between the web app
+                 (web/src/api/client.ts), the gateway's /api/v1 proxy and the services' /v1
+                 routes still match: paths, methods, JSON field names, status codes.
+               - Config: a new or renamed env var is read through pkg/config and is set in
+                 `.env.example`, docker-compose.yml and, for the cloud, Terraform; a removed
+                 one is no longer read anywhere.
+               - Build and deploy: the Dockerfile, the Makefile (SERVICES, GO_MODULES), go.work,
+                 the CI workflows, docker-compose.yml and the Terraform roots still match the
+                 code; a new service or module is wired into all of them.
+               - Data: schema and stored-data changes stay compatible with the version that is
+                 running while the new one deploys; nothing destructive without a migration.
+               - Workflows: YAML templates in services/workflows/templates still match the
+                 adapters, scripts, inputs and outputs they use.
+               - Tests: no test deleted, skipped or weakened just to make the PR pass.
+            4. Code smells that will cause failures later, not style: duplicated logic or
+               constants that will drift apart; hidden coupling such as hard-coded URLs, ports,
+               project IDs or paths; network calls with no timeout, limit or cancellation;
+               unbounded growth (maps, goroutines, queries without a limit); error paths with no
+               test; behaviour that only works locally or only in the cloud. Report one only
+               when you can name the failure it will lead to.
+            5. Security: secrets, keys, `*.tfvars` or Terraform state committed; IAM broader than
                needed; public endpoints; personal data such as email addresses in code.
-            4. Project rules from CLAUDE.md and the skills:
+            6. Project rules from CLAUDE.md and the skills:
                - Local-first: `make dev` still works with no GCP account, credentials or network
                  access to Google; anything cloud-specific sits behind an interface with a local
                  default selected by env var, listed in `.env.example`; tests don't call GCP.
@@ -149,10 +176,10 @@ jobs:
                - Go: service code in internal/, handlers in internal/httpapi, routes versioned
                  (/v1/...), config only from env vars via pkg/config, log with log/slog.
                - Web: backend calls only through web/src/api/client.ts; `@/` imports for src/.
-            5. Docs and tickets: the README, CLAUDE.md, skills and PR description match what the
+            7. Docs and tickets: the README, CLAUDE.md, skills and PR description match what the
                code does. The PR description lists its tickets with `Closes #N` or `Refs #N`.
-            6. CI. Check the CI result (`ci.yml`: Go services, Web frontend, Terraform) for this
-               PR's head commit with `mcp__github_ci__get_ci_status` and
+            8. CI. Check the CI result (`ci.yml`: Go services, Web frontend, Security scan,
+               Terraform) for this PR's head commit with `mcp__github_ci__get_ci_status` and
                `mcp__github_ci__get_workflow_run_details`. A failed job is an important finding:
                read its log with `mcp__github_ci__download_job_log` and name the failing step
                and the error. If CI hasn't finished, say so.
@@ -169,8 +196,10 @@ jobs:
               so every occurrence is found.
 
             Rate every finding with one severity:
-            - important: a bug, a broken project rule or a security issue; fix it in this PR.
-            - nit: minor and optional.
+            - important: a bug, a break elsewhere in the platform, a broken project rule or a
+              security issue; fix it in this PR.
+            - nit: minor and optional. A code smell is a nit unless you can show the concrete
+              failure it causes now, which makes it important.
             Report only issues you can defend with evidence from the code. No praise, no
             restating what the PR does, no pure style preferences. Quality over quantity.
 
@@ -202,7 +231,7 @@ jobs:
 
             ## Claude review
             **Intent:** one or two sentences: does the PR do what it says, and fit the repo?
-            **CI:** Go services ✅/❌ · Web frontend ✅/❌ · Terraform ✅/❌, or pending.
+            **CI:** Go services ✅/❌ · Web frontend ✅/❌ · Security scan ✅/❌ · Terraform ✅/❌, or pending.
             **Findings:** important N · nit N
             Then a section per severity that has findings (### Important, ### Nits), each finding
             a bullet with its title, every `file:line` it occurs at, and a one-line summary of the
