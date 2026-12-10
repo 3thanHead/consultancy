@@ -2,6 +2,36 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-10: Lay the monorepo out by kind of component, with one staff app
+
+**Decision:** each kind of component has one top-level folder, built, tested and deployed the same way as the others in it. A folder is created when its first component arrives, not before.
+
+| Folder | Holds | Built and deployed as |
+|---|---|---|
+| `services/<name>/` | Go services, one module each in `go.work` | the shared `services/Dockerfile`, on Cloud Run |
+| `apps/<name>/` | static web apps (React, TypeScript, Vite), npm workspaces | a static build, on Cloud Storage |
+| `packages/<name>/` | TypeScript shared by two or more apps (API client, UI) | built with the apps that use it |
+| `agents/<name>/` | AI agents in Go | binaries run by the home lab's agent runner |
+| `homelab/<part>/` | code and config that run on the home lab, not in GCP | Bash and Go, set up on the home lab machines |
+| `pkg/` | Go shared by two or more services | built into the services |
+| `infra/terraform/` | all GCP infrastructure | Terraform roots, applied by CI |
+
+Each component in [system-architecture.md](system-architecture.md) has a place:
+
+- **Services:** `gateway`, `workflows` (the integrations service), `website` (the consultancy web service behind the public site: Contact Us and intake), `lead` (with the leads DB), `portal` (the customer portal, with the client request pipeline), `admin`, `email`, `llm-gateway`, `export` (the client data export job, a Cloud Run job), `homelab` and `iot`. Documenso has no folder: Terraform deploys its upstream image.
+- **Apps:** `site` (the public website, today's `web/`), `staff` (one app behind IAP for staff, with a section for each dashboard: lead, integrations, home lab admin and system monitor), `portal` (the customer portal's UI) and `web-plugin` (the AI web plugin, a browser extension).
+- **Agents:** `leads`, `content` (social media), `images`, `research` and `rnd`.
+- **Home lab:** `tunnel` (the reverse SSH tunnel and relay), `workers`, `models` (serving the open-source models) and `iot` (the micro-lab network and devices).
+
+**Why:** the platform is growing from one service and one web app into about a dozen services, several apps, agents and home lab code. Grouping by kind lets the Makefile, CI, `make dev` and the scaffolding skills loop over each folder, so adding a component doesn't mean editing shared files. Two other layouts were considered:
+
+- **By domain** (`domains/lead/{service,dashboard,agent}`) keeps related code together, but mixes Go and TypeScript in every folder, so each build, CI job and skill has to handle every kind.
+- **Minimal change** (keep `web/`, make the dashboards routes in it) is the least work, but ships the public site and the IAP-protected staff dashboards as one bundle.
+
+The four dashboards are one staff app, not four: one build, one bucket and one IAP sign-in for the same people. A dashboard can be split out later if it needs different access.
+
+**What it means:** `web/` moves to `apps/site/`, and the Makefile, CI, Dockerfiles and docker-compose follow (#291). The add-go-service and add-web-page skills scaffold into these folders, and add-web-page can start a new app (#293). The system architecture shows the dashboards as sections of one staff app.
+
 ## 2026-12-10: Prioritize from the core of the platform outwards
 
 **Decision:** the board is ordered from the core of the platform outwards, in rings: foundations; runtime and access (including login); core platform services (workflows, storage, observability, backups, audit logging, the admin service); the core business domain (lead service, customer portal, request pipeline, proposals, agreements, payments); delivery; the client-facing surface (website, timeline, demos, video calls); growth tooling; the home lab; and AI agents and plugins. The `epic: system` node tickets stay last. The order is in the `github-project` skill.

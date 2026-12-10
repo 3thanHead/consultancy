@@ -34,6 +34,17 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 └── Makefile
 ```
 
+New components go in the folder for their kind, created when its first component arrives ([decisions](docs/decisions.md), 2026-12-10):
+
+| Kind | Folder | Examples |
+|---|---|---|
+| Go service on Cloud Run | `services/<name>/` | gateway, workflows, website, lead, portal, admin, email, llm-gateway, export, homelab, iot |
+| Static web app on Cloud Storage | `apps/<name>/` | site (the public website), staff (one app for every staff dashboard), portal, web-plugin |
+| TypeScript shared by two or more apps | `packages/<name>/` | API client, UI components |
+| AI agent (Go) | `agents/<name>/` | leads, content, images, research, rnd |
+| Code that runs on the home lab | `homelab/<part>/` | tunnel, workers, models, iot |
+| Go shared by two or more services | `pkg/` | config, logging, server |
+
 ## Prerequisites
 
 Go 1.27+, Node 24+, Terraform 1.9+, Docker (optional, for `make up`).
