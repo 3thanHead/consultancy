@@ -49,8 +49,8 @@ services:
     environment: { <<: *service-env, PORT: "8081", WORKFLOW_STORE: postgres }
     ports: ["8081:8081"]
 
-  web:
-    build: { context: ./web }
+  site:
+    build: { context: ., dockerfile: apps/Dockerfile, args: { APP: site } }
     ports: ["3000:80"]
     depends_on: [gateway]
 

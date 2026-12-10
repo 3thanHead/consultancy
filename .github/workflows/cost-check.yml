@@ -24,7 +24,10 @@ on:
       - "infra/terraform/**"
       - "services/**"
       - "pkg/**"
-      - "web/**"
+      - "apps/**"
+      - "packages/**"
+      - "agents/**"
+      - "homelab/**"
       - ".github/workflows/**"
       - ".github/scripts/**"
 
@@ -128,7 +131,7 @@ jobs:
               Secret Manager, Cloud Tasks) and how often they're called, request patterns
               that could exceed a free quota (polling loops, fan-out, large egress), and
               logging volume.
-            - Web (web/): calls to paid third-party services, large assets served from GCP
+            - Web apps (apps/, packages/): calls to paid third-party services, large assets served from GCP
               (egress), or polling the backend.
             - Workflows (.github/): new schedules, matrices or long jobs that use GitHub Actions
               minutes (a private repo gets 2,000 free minutes a month), or steps that create

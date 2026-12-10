@@ -6,7 +6,9 @@ SHELL := /bin/bash
 
 SERVICES    := gateway workflows
 GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
-WEB_DIR     := web
+# Static web apps, one npm workspace each (apps/<name>). APP picks the one
+# web-dev runs; the other web-* targets run on every app.
+APP         ?= site
 TF_ENV      ?= dev
 TF_DIR      ?= infra/terraform/environments/$(TF_ENV)
 TF_ROOTS    := infra/terraform/projects $(wildcard infra/terraform/environments/*)
@@ -137,26 +139,28 @@ lint-%: ## Vet one service
 docker-%: ## Build one service's Docker image
 	docker build -f services/Dockerfile --build-arg SERVICE=$* -t consultancy/$*:local .
 
-##@ Web frontend
+##@ Web apps (apps/, npm workspaces)
 
 .PHONY: web-install web-dev web-build web-test web-lint web-fmt
-web-install: ## Install web dependencies
-	cd $(WEB_DIR) && npm ci
+web-install: ## Install dependencies for every web app (one lockfile at the root)
+	npm ci
 
-web-dev: ## Run the Vite dev server (proxies /api to the gateway)
-	cd $(WEB_DIR) && npm run dev
+web-dev: ## Run one app's Vite dev server (APP=site), proxying /api to the gateway
+	npm run dev --workspace apps/$(APP)
 
-web-build: ## Production build of the web app
-	cd $(WEB_DIR) && npm run build
+web-build: ## Production build of every web app
+	npm run build --workspaces --if-present
 
-web-test: ## Run web unit tests
-	cd $(WEB_DIR) && npm test
+web-test: ## Run every web app's unit tests
+	npm test --workspaces --if-present
 
-web-lint: ## ESLint, typecheck and Prettier check
-	cd $(WEB_DIR) && npm run lint && npm run typecheck && npm run format:check
+web-lint: ## ESLint, typecheck and Prettier check for every web app
+	npm run lint --workspaces --if-present
+	npm run typecheck --workspaces --if-present
+	npm run format:check --workspaces --if-present
 
-web-fmt: ## Format web code with Prettier
-	cd $(WEB_DIR) && npm run format
+web-fmt: ## Format every web app with Prettier
+	npm run format --workspaces --if-present
 
 ##@ Local stack (docker compose)
 
@@ -206,10 +210,10 @@ go-vulncheck: ## Check Go modules and the Go version for known vulnerabilities t
 	@for m in $(GO_MODULES); do echo "==> govulncheck $$m"; (cd $$m && go run golang.org/x/vuln/cmd/govulncheck@v$(GOVULNCHECK_VERSION) ./...) || exit 1; done
 
 web-audit: ## Check web dependencies for known high or critical vulnerabilities
-	cd $(WEB_DIR) && npm audit --audit-level=high
+	npm audit --audit-level=high
 
 ##@ Housekeeping
 
 .PHONY: clean
 clean: ## Remove build artifacts
-	rm -rf bin web/dist web/coverage
+	rm -rf bin apps/*/dist apps/*/coverage

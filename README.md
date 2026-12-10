@@ -21,7 +21,8 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 │   ├── workflows/       # business process state machine
 │   └── Dockerfile       # shared service image build
 ├── pkg/                 # shared Go library (config, logging, server)
-├── web/                 # React + TS frontend
+├── apps/                # static web apps, npm workspaces (site: the public website)
+├── package.json         # npm workspace root for apps/ and packages/
 ├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
 ├── docs/system-architecture.md # the whole system: diagrams, flows, node catalog
 ├── docs/initial-architecture.md # the original whiteboards (Mermaid)
@@ -56,13 +57,13 @@ Everything runs locally. No GCP account or Docker is needed.
 ```sh
 make setup          # install deps
 cp .env.example .env  # optional; make loads it
-make dev            # all services + web, Ctrl-C stops all
-                    #   web      http://localhost:5173
+make dev            # all services + web apps, Ctrl-C stops all
+                    #   site     http://localhost:5173
                     #   gateway  http://localhost:8080
 
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
-make up             # optional: full stack + Postgres in Docker (web on :3000)
+make up             # optional: full stack + Postgres in Docker (site on :3000)
 make ci             # lint + test + build (same as CI)
 ```
 
@@ -106,7 +107,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web app or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project), plus an External row for paid services outside GCP (such as Neon, Upstash or third-party APIs, each with its own free tier). These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. It replaces the section on later pushes.
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web apps or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project), plus an External row for paid services outside GCP (such as Neon, Upstash or third-party APIs, each with its own free tier). These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
@@ -198,7 +199,7 @@ CI's **Security scan** job runs on every PR and push to `develop` and `main`, wi
 |---|---|---|---|
 | Secrets | gitleaks (`make secrets-scan`) | a secret in any commit | [Leaked secrets](#leaked-secrets) |
 | Go dependencies | govulncheck (`make go-vulncheck`) | a known vulnerability in a Go module or the Go version that the code calls | update the module (`go get MODULE@FIXED && make go-tidy`) or the Go version in `go.work` and the `go.mod` files |
-| Web dependencies | npm audit (`make web-audit`) | a high or critical advisory in any web package, dev tools included (they run in CI) | `cd web && npm audit fix`; never `--force` without checking the major upgrade |
+| Web dependencies | npm audit (`make web-audit`) | a high or critical advisory in any web package, dev tools included (they run in CI) | `npm audit fix` (at the repo root); never `--force` without checking the major upgrade |
 
 Private repos don't get GitHub's own code and secret scanning (CodeQL and secret scanning need paid Advanced Security), so these checks stand in for them.
 

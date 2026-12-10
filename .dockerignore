@@ -1,5 +1,7 @@
 .git
-web
 infra
+**/node_modules
+**/dist
+**/coverage
 **/bin
 **/.env*
