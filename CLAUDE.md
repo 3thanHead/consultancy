@@ -21,7 +21,7 @@ This file holds the standards to follow. Where work stands lives on the project 
 
 ## Tickets
 
-Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority is the board order: foundations, then the MVP path to win and sign a client, then delivery and growth (the order is in the `github-project` skill). To see where things stand, read the board (In Progress, In Review and QA) and recent merges, not this file; don't add status here.
+Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority is the board order, from the core of the platform outwards: foundations, runtime and core services first, then the business domain, delivery and the client-facing surface, with growth tooling, the home lab and AI agents last (the order is in the `github-project` skill). To see where things stand, read the board (In Progress, In Review and QA) and recent merges, not this file; don't add status here.
 
 ## Pull requests
 
