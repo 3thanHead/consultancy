@@ -24,7 +24,7 @@ Every PR is tied to the board tickets it works on, so each issue shows the PR an
   - `Refs #N` for tickets it only advances, or for parent issues.
   This adds the PR to each issue's timeline.
 - **Find the numbers first:** use the `github-project` skill's board snapshot. If a change has no ticket, ask whether to create one (in Backlog) rather than leaving it unlinked.
-- **The default branch is `main`, and PRs go into `develop`.** Because of that, `Closes #N` neither closes the issue nor adds the PR to the issue's Development panel when the PR merges into `develop`. Until the ticket is moved to Done, the timeline links are what connect the issue to the PR. The Board status workflow moves the tickets: In Review when the PR opens, QA (or back to In Progress for `Refs` tickets) when it merges, and a release only comments on its tickets: Done is set by hand (or a separate QA process) after QA, so use `Closes` only for tickets the PR finishes. If the workflow is skipped (no `PROJECT_TOKEN` secret), move them with the `github-project` skill.
+- **The default branch is `main`, and PRs go into `develop`.** Because of that, `Closes #N` neither closes the issue nor adds the PR to the issue's Development panel when the PR merges into `develop`. Until the ticket is moved to Done, the timeline links are what connect the issue to the PR. The Board status workflow moves the tickets the PR closes: In Review when the PR opens, QA when it merges (tickets it only `Refs` keep their status), and a release only comments on its tickets: Done is set by hand (or a separate QA process) after QA, so use `Closes` only for tickets the PR finishes. If the workflow is skipped (no `PROJECT_TOKEN` secret), move them with the `github-project` skill.
 - **Don't rewrite pushed commits** just to add a reference. Put the missing `Refs #N` in the PR description and in later commits.
 
 ## 1. Gather context
@@ -70,6 +70,8 @@ Look for things that are actually wrong, not for style. For each area of the dif
 - **Errors:** failures that are swallowed. In Bash: `set -e` doesn't fire inside `$(...)` in a `local` declaration, in `<(...)`, in pipelines, or in `&&` lists. In Go: errors ignored or not wrapped, and contexts not passed down.
 - **Re-runs and partial failure:** scripts and Terraform should be safe to run again after failing partway.
 - **Inputs:** arguments and files are validated; quoting and injection in shell, SQL and GraphQL.
+- **Breaks elsewhere:** for every name, path, signature, route, env var, config key or schema the PR changes, Grep for what depends on it: callers, docs and skills; the contracts between `web/src/api/client.ts`, the gateway and the services; `.env.example`, docker-compose and Terraform for env vars; the Dockerfile, Makefile, `go.work`, CI and Terraform roots; stored data and migrations; workflow templates; and tests deleted or weakened to pass.
+- **Code smells that will cause failures:** duplicated logic or constants that will drift, hard-coded URLs, ports, IDs or paths, network calls without a timeout or limit, unbounded growth, untested error paths, behaviour that only works locally or only in the cloud. A smell is a nit unless you can show the failure.
 - **Security:** secrets, keys, tfvars or state committed; IAM broader than needed; public endpoints; personal data such as email addresses in code.
 - **Project rules:**
   - Local-first: `make dev` still works with no GCP.

@@ -84,7 +84,7 @@ After any apply, check its job summary shows the plan you expected. The weekly d
 
 ## Code review
 
-Every non-draft PR into `develop` gets an automatic bug-focused review from Claude Code ([claude-review.yml](.github/workflows/claude-review.yml)). Once CI finishes, it checks the PR against `CLAUDE.md` and the skills. It confirms each suspected issue before reporting it, posts an inline comment for every important finding, and posts its summary (with nits and the CI result) as a comment-only PR review on the reviewed commit, so each run shows on the Conversation tab and notifies the owner. Release PRs into `main` aren't reviewed, because their code was reviewed on the way into `develop`. It runs on the owner's Claude subscription, so there's no per-use API cost.
+Every non-draft PR into `develop` gets an automatic review from Claude Code ([claude-review.yml](.github/workflows/claude-review.yml)). Once CI finishes, it checks the PR against `CLAUDE.md` and the skills, and looks for bugs, for breaks the change causes elsewhere in the platform (callers, API contracts, env vars and config, build and deploy files, data and migrations, workflow templates, weakened tests), and for code smells that will cause failures later. It confirms each suspected issue before reporting it, posts an inline comment for every important finding, and posts its summary (with nits and the CI result) as a comment-only PR review on the reviewed commit, so each run shows on the Conversation tab and notifies the owner. Release PRs into `main` aren't reviewed, because their code was reviewed on the way into `develop`. It runs on the owner's Claude subscription, so there's no per-use API cost.
 
 Setup (once, by the owner):
 
@@ -111,16 +111,16 @@ It uses the same `CLAUDE_CODE_OAUTH_TOKEN` secret as the code review, but signs 
 
 ## Board status
 
-The [Board status workflow](.github/workflows/board-status.yml) keeps the project board in step with pull requests, from the tickets each PR lists with `Closes #N` or `Refs #N`:
+The [Board status workflow](.github/workflows/board-status.yml) keeps the project board in step with pull requests, from the tickets each PR closes with `Closes #N`, `Fixes #N` or `Resolves #N`. Tickets a PR only `Refs` keep their status:
 
 | Pull request | Ticket status |
 |---|---|
 | Into `develop`, opened or marked ready | In Review |
-| Into `develop`, merged | QA for `Closes` tickets; back to In Progress for `Refs` tickets |
+| Into `develop`, merged | QA |
 | Into `develop`, turned into a draft or closed without merging | Back to In Progress (from In Review only) |
 | Release into `main`, merged | No change. Each open ticket the released PRs close gets a comment naming the release; it moves to Done by hand (or through a separate QA process) once it passes QA, and the board then closes it |
 
-A ticket stays In Review while another open PR closes it (or, for a `Refs` ticket, references it). A PR that only `Refs` a ticket never moves it out of QA; only a PR that closes it (a fix after QA fails, say) moves it back to In Review. When every sub-issue of a parent reaches QA or Done, the parent moves to QA too. Done tickets never move.
+A ticket stays In Review while another open PR closes it. A PR that closes a ticket in QA (a fix after QA fails, say) moves it back to In Review. When every sub-issue of a parent reaches QA or Done, the parent moves to QA too. Done tickets never move.
 
 Setup (once, by the owner): the workflow's own token can't edit a user-owned project, so create a [personal access token (classic)](https://github.com/settings/tokens) with the `project` and `repo` scopes and store it: `gh secret set PROJECT_TOKEN --repo 3thanHead/consultancy`. Until the secret exists, the workflow skips itself.
 
