@@ -17,10 +17,12 @@ GCP_PROJECT := consultancy-admin-960073
 # (make auth GCP_IMPERSONATE=) means your own login, for the one-time setup.
 GCP_IMPERSONATE ?= terraform-plan@$(GCP_PROJECT).iam.gserviceaccount.com
 
-# Secret scanner. Locally it runs through `go run`, so there is nothing to
-# install; CI downloads the same release and passes GITLEAKS=path. Change the
-# version here and in ci.yml (with its checksum) together; CI checks they match.
+# Security scanners (make security). Locally they run through `go run`, so
+# there is nothing to install. CI downloads the same gitleaks release and
+# passes GITLEAKS=path: change its version here and in ci.yml (with its
+# checksum) together; CI checks they match.
 GITLEAKS_VERSION := 8.30.1
+GOVULNCHECK_VERSION := 1.11.0
 GITLEAKS ?= go run github.com/zricethezav/gitleaks/v8@v$(GITLEAKS_VERSION)
 
 # Load local settings from .env (optional; copy .env.example) and export
@@ -88,9 +90,9 @@ dev: ## Run all services + web locally with prefixed logs (Ctrl-C stops all)
 .PHONY: build test lint fmt ci
 build: go-build web-build ## Build everything
 test: go-test web-test ## Run all tests
-lint: go-lint web-lint tf-fmt-check secrets-scan ## Lint everything
+lint: go-lint web-lint tf-fmt-check ## Lint everything
 fmt: go-fmt web-fmt tf-fmt ## Format everything
-ci: lint test build tf-validate ## Run the same checks as CI
+ci: lint test build tf-validate security ## Run the same checks as CI
 
 ##@ Go services (all)
 
@@ -194,9 +196,17 @@ tf-apply: ## terraform apply: one-time setup only, with GCP_IMPERSONATE= (CI app
 
 ##@ Security
 
-.PHONY: secrets-scan
+.PHONY: security secrets-scan go-vulncheck web-audit
+security: secrets-scan go-vulncheck web-audit ## Run every security scan (same as the CI Security scan job)
+
 secrets-scan: ## Scan the git history for committed secrets (gitleaks)
 	$(GITLEAKS) git --redact --no-banner --verbose .
+
+go-vulncheck: ## Check Go modules and the Go version for known vulnerabilities the code calls
+	@for m in $(GO_MODULES); do echo "==> govulncheck $$m"; (cd $$m && go run golang.org/x/vuln/cmd/govulncheck@v$(GOVULNCHECK_VERSION) ./...) || exit 1; done
+
+web-audit: ## Check web dependencies for known high or critical vulnerabilities
+	cd $(WEB_DIR) && npm audit --audit-level=high
 
 ##@ Housekeeping
 
