@@ -4,7 +4,9 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-SERVICES    := gateway workflows
+# Every Go service: each services/<name> with a go.mod. A new one is picked up
+# without editing this file.
+SERVICES    := $(patsubst services/%/go.mod,%,$(wildcard services/*/go.mod))
 GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
 # Static web apps, one npm workspace each (apps/<name>). APP picks the one
 # web-dev runs; the other web-* targets run on every app.
@@ -33,10 +35,6 @@ ifneq (,$(wildcard .env))
 include .env
 export $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
 endif
-
-# Default ports per service (override with PORT=...).
-PORT_gateway    := 8080
-PORT_workflows  := 8081
 
 .PHONY: help
 help: ## Show this help
@@ -124,8 +122,8 @@ go-tidy: ## Tidy all Go modules and sync the workspace
 # Note: these pattern rules are intentionally not .PHONY. GNU make skips
 # implicit-rule search for phony targets, which would make them no-ops.
 
-run-%: ## Run a service locally
-	cd services/$* && PORT=$${PORT:-$(PORT_$*)} go run ./cmd/$*
+run-%: ## Run a service locally on its default port (set in its main.go; PORT=... overrides)
+	cd services/$* && go run ./cmd/$*
 
 build-%: ## Build one service binary into ./bin
 	cd services/$* && CGO_ENABLED=0 go build -trimpath -o ../../bin/$* ./cmd/$*

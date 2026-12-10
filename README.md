@@ -46,6 +46,8 @@ New components go in the folder for their kind, created when its first component
 | Code that runs on the home lab | `homelab/<part>/` | tunnel, workers, models, iot |
 | Go shared by two or more services | `pkg/` | config, logging, server |
 
+Scaffold a service with the `add-go-service` skill and a page, staff dashboard or app with `add-web-page`. The Makefile, `make dev`, CI and the Cost check find every service and app on their own, so a new one needs no edits to shared files beyond `go.work`, `package-lock.json` and docker-compose.
+
 ## Prerequisites
 
 Go 1.27+, Node 24+, Terraform 1.9+, Docker (optional, for `make up`).
