@@ -84,7 +84,7 @@ After any apply, check its job summary shows the plan you expected. The weekly d
 
 ## Code review
 
-Every non-draft PR into `develop` gets an automatic bug-focused review from Claude Code ([claude-review.yml](.github/workflows/claude-review.yml)). Once CI finishes, it checks the PR against `CLAUDE.md` and the skills. It confirms each suspected issue before reporting it, posts an inline comment for every important finding, and writes its summary (with nits and the CI result) to a `## Claude review` section of the PR description, which it replaces on later pushes. Release PRs into `main` aren't reviewed, because their code was reviewed on the way into `develop`. It runs on the owner's Claude subscription, so there's no per-use API cost.
+Every non-draft PR into `develop` gets an automatic bug-focused review from Claude Code ([claude-review.yml](.github/workflows/claude-review.yml)). Once CI finishes, it checks the PR against `CLAUDE.md` and the skills. It confirms each suspected issue before reporting it, posts an inline comment for every important finding, and posts its summary (with nits and the CI result) as a comment-only PR review on the reviewed commit, so each run shows on the Conversation tab and notifies the owner. Release PRs into `main` aren't reviewed, because their code was reviewed on the way into `develop`. It runs on the owner's Claude subscription, so there's no per-use API cost.
 
 Setup (once, by the owner):
 

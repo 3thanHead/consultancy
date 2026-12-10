@@ -3,11 +3,10 @@ name: Cost check
 # Checks whether a pull request could raise the monthly bill (GCP
 # beyond the free tier, or any other paid service), run by Claude Code on the
 # owner's Claude subscription (no per-use API cost). It writes a `## Cost check`
-# section in the PR description with a verdict and estimate, next to the Claude
-# review's section, and the check fails on "May cost money" until the owner
-# adds the `cost approved` label. It also runs on release PRs into main: merging
-# one applies the shared projects root and prod, so the owner sees the whole
-# release's cost before approving it.
+# section in the PR description with a verdict and estimate, and the check
+# fails on "May cost money" until the owner adds the `cost approved` label. It
+# also runs on release PRs into main: merging one applies the shared projects
+# root and prod, so the owner sees the whole release's cost before approving it.
 #
 # Setup: the same CLAUDE_CODE_OAUTH_TOKEN secret as the Claude review
 # (claude-review.yml). Until the secret exists, the check skips itself.

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Reads or writes one marked section of a pull request's description. The CI
-# reports (the Claude review and the Cost check) each keep their own section
-# there, between `<!-- NAME:start -->` and `<!-- NAME:end -->`; the rest of the
-# description is left as the author wrote it.
+# Reads or writes one marked section of a pull request's description. CI reports
+# (the Cost check) each keep their own section there, between
+# `<!-- NAME:start -->` and `<!-- NAME:end -->`; the rest of the description
+# is left as the author wrote it.
 #
 # Usage:
 #   pr-section.sh get NAME        print the section's content (nothing if none)

@@ -7,7 +7,7 @@ description: Open pull requests linked to their tickets (Refs #N in every commit
 
 Run this after opening a PR, or when asked to review one. The owner reviews and merges. You never approve, merge or resolve threads.
 
-**CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and writes its summary to a `## Claude review` section of the PR description. The Cost check (`cost-check.yml`) writes a `## Cost check` section below it. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
+**CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and posts its summary as a comment-only PR review. The Cost check (`cost-check.yml`) writes a `## Cost check` section in the PR description. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
 
 **Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so the CI review skips them, and you don't post findings or review comments on them. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
 
@@ -47,14 +47,15 @@ Wait for the check, then read what it posted:
 ```bash
 gh pr checks N --repo 3thanHead/consultancy --watch      # wait for "Claude review"
 .claude/skills/github-review/scripts/review.sh list N     # its inline comments
-gh pr view N --repo 3thanHead/consultancy                 # its "## Claude review" and "## Cost check" sections
+gh pr view N --repo 3thanHead/consultancy --json reviews --jq '.reviews[] | select(.body | startswith("## Claude review")) | .body'  # its summaries, latest last
+gh pr view N --repo 3thanHead/consultancy --json body --jq .body                  # the "## Cost check" section
 ```
 
 - It reviews after CI finishes, so it can take as long as CI plus a few minutes. Each push starts a new review and cancels the one in progress.
 - **Check each finding before fixing it.** Trace the code or reproduce it, as in 2b. If a finding is wrong, don't change the code; say why in the reply.
 - Findings in the summary that have no line (for example something missing from the PR) are fixed the same way; answer them in one PR comment. A Cost check verdict of "May cost money" is for the owner: say so in your hand-off, and never add the `cost approved` label.
 
-**A green check doesn't mean it reviewed.** When it can't review, the check still passes, and it posts nothing. Treat the review as skipped if the check passed but the `## Claude review` section of the description doesn't name the PR's head commit (its last line, "Commit abc1234"). That happens when:
+**A green check doesn't mean it reviewed.** When it can't review, the check still passes, and it posts nothing. Treat the review as skipped if the check passed but no `## Claude review` PR review names the PR's head commit (its last line, "Commit abc1234"). That happens when:
 - the `CLAUDE_CODE_OAUTH_TOKEN` secret isn't set (the log has a notice);
 - the PR changes `claude-review.yml` itself;
 - the workflow isn't on `main` yet, or differs from the copy there.
@@ -150,6 +151,6 @@ Then stop. Don't approve, merge or apply infrastructure. The owner reviews and m
 ## Gotchas
 
 - **`gh pr edit` can fail** on a deprecated Projects (classic) GraphQL field. Use the REST API instead: `gh api -X PATCH repos/3thanHead/consultancy/pulls/N -f title=... -F body=@file.md`.
-- **Keep the CI sections when you edit a description.** `gh api -X PATCH ... -F body=@file` replaces the whole description, so read the current one first and keep everything from `<!-- claude-review:start -->` and `<!-- cost-check:start -->` to their `:end` markers. Otherwise the reports disappear until the next push.
+- **Keep the CI section when you edit a description.** `gh api -X PATCH ... -F body=@file` replaces the whole description, so read the current one first and keep everything from `<!-- cost-check:start -->` to `<!-- cost-check:end -->`. Otherwise the report disappears until the next push.
 - **You can't approve or request changes on your own PR.** Reviews are always event `COMMENT`.
 - **A comment on a line outside the diff fails** with a 422 error for the whole review. The `--dry-run` check catches this.
