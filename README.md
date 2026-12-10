@@ -58,7 +58,7 @@ Everything runs locally. No GCP account or Docker is needed.
 make setup          # install deps
 cp .env.example .env  # optional; make loads it
 make dev            # all services + web apps, Ctrl-C stops all
-                    #   site     http://localhost:5173
+                    #   site     http://localhost:5173 (each app sets its own port)
                     #   gateway  http://localhost:8080
 
 make help           # list all commands

@@ -35,5 +35,5 @@ for pkg in apps/*/package.json; do
   run "$app" npm --prefix "apps/$app" run dev
 done
 
-echo "dev: site http://localhost:5173  gateway http://localhost:8080  (Ctrl-C to stop)"
+echo "dev: gateway http://localhost:8080; each app prints its URL in its Vite line above (Ctrl-C to stop)"
 wait
