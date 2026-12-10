@@ -70,6 +70,8 @@ Look for things that are actually wrong, not for style. For each area of the dif
 - **Errors:** failures that are swallowed. In Bash: `set -e` doesn't fire inside `$(...)` in a `local` declaration, in `<(...)`, in pipelines, or in `&&` lists. In Go: errors ignored or not wrapped, and contexts not passed down.
 - **Re-runs and partial failure:** scripts and Terraform should be safe to run again after failing partway.
 - **Inputs:** arguments and files are validated; quoting and injection in shell, SQL and GraphQL.
+- **Breaks elsewhere:** for every name, path, signature, route, env var, config key or schema the PR changes, Grep for what depends on it: callers, docs and skills; the contracts between `web/src/api/client.ts`, the gateway and the services; `.env.example`, docker-compose and Terraform for env vars; the Dockerfile, Makefile, `go.work`, CI and Terraform roots; stored data and migrations; workflow templates; and tests deleted or weakened to pass.
+- **Code smells that will cause failures:** duplicated logic or constants that will drift, hard-coded URLs, ports, IDs or paths, network calls without a timeout or limit, unbounded growth, untested error paths, behaviour that only works locally or only in the cloud. A smell is a nit unless you can show the failure.
 - **Security:** secrets, keys, tfvars or state committed; IAM broader than needed; public endpoints; personal data such as email addresses in code.
 - **Project rules:**
   - Local-first: `make dev` still works with no GCP.
