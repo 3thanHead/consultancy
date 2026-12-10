@@ -53,7 +53,7 @@ gh pr view N --repo 3thanHead/consultancy --json body --jq .body                
 
 - It reviews after CI finishes, so it can take as long as CI plus a few minutes. Each push starts a new review and cancels the one in progress.
 - **Check each finding before fixing it.** Trace the code or reproduce it, as in 2b. If a finding is wrong, don't change the code; say why in the reply.
-- Findings in the summary that have no line (for example something missing from the PR) are fixed the same way; answer them in one PR comment. A Cost check verdict of "May cost money" is for the owner: say so in your hand-off, and never add the `cost approved` label.
+- Findings in the summary that have no line (for example something missing from the PR) are fixed the same way. Don't answer them in a separate PR comment, which only repeats the review: list what was fixed (and why anything wasn't) in the fix commit's message, and put questions for the owner in your hand-off. A Cost check verdict of "May cost money" is for the owner: say so in your hand-off, and never add the `cost approved` label.
 
 **A green check doesn't mean it reviewed.** When it can't review, the check still passes, and it posts nothing. Treat the review as skipped if the check passed but no `## Claude review` PR review names the PR's head commit (its last line, "Commit abc1234"). That happens when:
 - the `CLAUDE_CODE_OAUTH_TOKEN` secret isn't set (the log has a notice);
@@ -70,7 +70,7 @@ Look for things that are actually wrong, not for style. For each area of the dif
 - **Errors:** failures that are swallowed. In Bash: `set -e` doesn't fire inside `$(...)` in a `local` declaration, in `<(...)`, in pipelines, or in `&&` lists. In Go: errors ignored or not wrapped, and contexts not passed down.
 - **Re-runs and partial failure:** scripts and Terraform should be safe to run again after failing partway.
 - **Inputs:** arguments and files are validated; quoting and injection in shell, SQL and GraphQL.
-- **Breaks elsewhere:** for every name, path, signature, route, env var, config key or schema the PR changes, Grep for what depends on it: callers, docs and skills; the contracts between `web/src/api/client.ts`, the gateway and the services; `.env.example`, docker-compose and Terraform for env vars; the Dockerfile, Makefile, `go.work`, CI and Terraform roots; stored data and migrations; workflow templates; and tests deleted or weakened to pass.
+- **Breaks elsewhere:** for every name, path, signature, route, env var, config key or schema the PR changes, Grep for what depends on it: callers, docs and skills; the contracts between each app's `apps/<name>/src/api/client.ts`, the gateway and the services; `.env.example`, docker-compose and Terraform for env vars; the Dockerfile, Makefile, `go.work`, CI and Terraform roots; stored data and migrations; workflow templates; and tests deleted or weakened to pass.
 - **Code smells that will cause failures:** duplicated logic or constants that will drift, hard-coded URLs, ports, IDs or paths, network calls without a timeout or limit, unbounded growth, untested error paths, behaviour that only works locally or only in the cloud. A smell is a nit unless you can show the failure.
 - **Security:** secrets, keys, tfvars or state committed; IAM broader than needed; public endpoints; personal data such as email addresses in code.
 - **Project rules:**
@@ -130,12 +130,14 @@ The CI review posts its own comments, so skip this step when it ran. Write the f
 .claude/skills/github-review/scripts/review.sh reply N COMMENT_ID "Fixed in <sha>: what changed and how it was checked."
 ```
 
-Give every top-level comment a reply, from the CI review or a manual one:
+Give every inline comment thread a reply, from the CI review or a manual one:
 - what was fixed, with the commit SHA and how it was checked; or
 - why it wasn't changed; or
 - the question for the owner.
 
 Leave the threads unresolved; the owner resolves them.
+
+Reply only in inline threads. Don't post a PR comment that answers the review summary or restates its findings: the summary already says them, and the fix commit and your hand-off say what happened to them.
 
 ## 6. Hand off
 
