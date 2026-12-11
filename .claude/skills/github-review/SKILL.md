@@ -5,7 +5,7 @@ description: Open pull requests linked to their tickets (Refs #N in every commit
 
 # Pull request review
 
-Run this after opening a PR, or when asked to review one. The owner reviews and merges. You never approve, merge or resolve threads.
+Run this after opening a PR, or when asked to review one. Open a PR only when the owner says "push" (see "Pull requests" in `CLAUDE.md`). The owner reviews and merges. You never approve, merge or resolve threads.
 
 **CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and posts its summary as a comment-only PR review. The Cost check (`cost-check.yml`) writes a `## Cost check` section in the PR description. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
 
@@ -121,7 +121,7 @@ The CI review posts its own comments, so skip this step when it ran. Write the f
    - If a finding needs the owner's decision (scope, cost, or a choice they already made), don't change the code. Ask in the reply.
 2. **Before pushing, check the PR is still `OPEN`** with `review.sh state N`. If it was merged meanwhile, put the fixes on a new branch off `develop` and open a follow-up PR. Never push to a merged branch and assume it landed.
 3. **Fix and check:** make the fixes, test them the way you verified the findings, and run `make ci` (or the narrower checks for the area).
-4. **Commit and push:** one commit, "Address review feedback on #N" (N is the PR), listing the fixes and ending with the same `Refs #N` ticket lines as the PR.
+4. **Commit and push:** one commit, "Address review feedback on #N" (N is the PR), listing the fixes and ending with the same `Refs #N` ticket lines as the PR. The PR is already open, so push without asking, unless a fix needs the owner (see "Pull requests" in `CLAUDE.md`): then leave it unstaged and ask.
 
 ## 5. Reply to every thread
 
