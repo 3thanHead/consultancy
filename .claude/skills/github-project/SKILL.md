@@ -88,7 +88,7 @@ Finish #293 Update the scaffolding skills: test it, then open its PR. Should I s
   - a release PR into `main` merged: each open ticket the released PRs close gets a comment naming the release. If its Release QA check (the Playwright suite) passed on the merged commit, tickets in QA move to Done, and parents in QA whose open sub-issues are all Done follow; otherwise nothing moves.
 
   A PR that closes a ticket in QA (a fix after QA fails, say) moves it back to In Review. When a merge leaves every sub-issue of a parent in QA or Done (or closed), the parent moves to QA too, and so on up; it moves to Done with a release whose Release QA passed, or by hand after its end-to-end QA. Done tickets never move. Move the rest by hand: Backlog → Todo → In Progress as work starts (In Progress only while someone is working on it; take the next ticket from the top of Todo), back to Todo or Backlog when work stops, and QA → Done once the ticket has passed QA outside a release (the board then closes the issue); a release moves it only when its Release QA check passed. To catch a PR up by hand, run `REPO=3thanHead/consultancy .github/scripts/board-status.sh PR` (add `--dry-run` to only print the moves).
-- **Failing tests move their tickets too.** The Nightly sanity workflow (`.github/workflows/sanity.yml`) runs every Playwright test against `develop` each night. A failing test's ticket (its `@ticket-N` tag) moves from QA back to In Progress with a comment; if the ticket is Done, a `BUG: <test title>` ticket opens in Todo with the feature's epic. Treat a `BUG:` ticket like any other: it takes its place in the board order by its epic.
+- **Failing tests move their tickets too.** The Nightly sanity workflow (`.github/workflows/sanity.yml`) runs every Playwright test against `develop` each night. A failing test's ticket (its `@ticket-N` tag) moves from QA back to In Progress with a comment; if the ticket is Done, a `BUG: <test title>` ticket opens in Todo, labelled `bug` and the feature's epic. Treat a `BUG:` ticket like any other: it takes its place in the board order by its epic.
 
 ### Titles
 - Use the imperative, sentence case and specific wording, with product names spelled correctly. Examples: "Implement e-signature flow for document handling", "Configure IAP and IAM service account authentication".
@@ -128,6 +128,12 @@ The current order (2026-12-10), from the core outwards:
 8. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #313 agents, #317 IoT.
 9. **AI agents and plugins:** #15 lead research agent, #100 AI assessment, #223 LLM options.
 10. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
+
+### Bug label
+`bug` marks a defect in a feature that already works, or did: a regression, or something that never met its acceptance criteria. It tells bugs apart from new work on the board and in `gh issue list --label bug`.
+- **Every bug gets it:** the `BUG:` tickets the nightly and release sanity runs open have it, and so does any bug filed by hand. Title a hand-filed bug `BUG: <what broke>` too.
+- It sits alongside the epic label, like `MVP`; it is not an epic. A bug takes the epic of the feature it breaks, and goes in Todo, not Backlog.
+- A bug's acceptance criteria say what works again, and that a test (`playwright-tests` skill) covers it.
 
 ### MVP label
 `MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a proposal, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP.
