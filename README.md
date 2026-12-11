@@ -192,11 +192,11 @@ The free tier covers 6 active secret versions across the billing account, so aft
 
 ### Security scan
 
-CI's **Security scan** job runs on every PR and push to `develop` and `main`, with one step per area, and fails on any finding. `make security` runs the same scans locally (it's part of `make ci`) and needs only Go and npm, with network access for the vulnerability databases.
+CI's **Security scan** job runs on every PR and push to `develop` and `main`, with one step per area. A finding doesn't fail the check, except a committed secret: on a PR, the job requests changes in a "## Security scan" review that names the scans, the commit and the end of each log, and it dismisses that review once a later push scans clean. On a push to `develop` or `main` it leaves a warning and a job summary instead ([security-review.sh](.github/scripts/security-review.sh)). `make security` runs the same scans locally (it's part of `make ci`) and needs only Go and npm, with network access for the vulnerability databases.
 
-| Step | Tool | Fails on | Fix |
+| Step | Tool | Flags | Fix |
 |---|---|---|---|
-| Secrets | gitleaks (`make secrets-scan`) | a secret in any commit | [Leaked secrets](#leaked-secrets) |
+| Secrets | gitleaks (`make secrets-scan`) | a secret in any commit (this one also fails the check) | [Leaked secrets](#leaked-secrets) |
 | Go dependencies | govulncheck (`make go-vulncheck`) | a known vulnerability in a Go module or the Go version that the code calls | update the module (`go get MODULE@FIXED && make go-tidy`) or the Go version in `go.work` and the `go.mod` files |
 | Web dependencies | npm audit (`make web-audit`) | a high or critical advisory in any web package, dev tools included (they run in CI) | `cd web && npm audit fix`; never `--force` without checking the major upgrade |
 
@@ -204,7 +204,7 @@ Private repos don't get GitHub's own code and secret scanning (CodeQL and secret
 
 ### Leaked secrets
 
-The Security scan (above) runs [gitleaks](https://github.com/gitleaks/gitleaks) over the whole git history and fails on any committed secret. Run it alone with `make secrets-scan`; findings are redacted in the output.
+The Security scan (above) runs [gitleaks](https://github.com/gitleaks/gitleaks) over the whole git history, fails on any committed secret and requests changes on the PR. Run it alone with `make secrets-scan`; findings are redacted in the output.
 
 If a secret reaches a commit that has been pushed, treat it as compromised, even if the commit is removed later:
 
