@@ -38,7 +38,7 @@ Use the Makefile for everything (`make help`). Key ones:
 - `make dev`: run every service + the web app locally (no GCP, no Docker); loads `.env`
 - `make ci`: everything CI runs. Run before committing.
 - `make run-<service>`, `make test-<service>`, `make build-<service>`
-- `make web-dev`, `make web-test`, `make web-lint`
+- `make web-dev`, `make web-test`, `make web-lint`, `make web-e2e` (Playwright against the local stack; `make web-e2e-install` once)
 - `make up` / `make down`: full local stack via docker compose (includes Postgres)
 - `make tf-validate`, `make tf-plan TF_ENV=dev`
 

@@ -23,6 +23,8 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       globals: true,
       setupFiles: ["./src/test/setup.ts"],
+      // Playwright runs e2e/ (make web-e2e), not Vitest.
+      exclude: ["e2e/**", "node_modules/**"],
     },
   };
 });

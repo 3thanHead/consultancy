@@ -94,7 +94,7 @@ build: go-build web-build ## Build everything
 test: go-test web-test ## Run all tests
 lint: go-lint web-lint tf-fmt-check ## Lint everything
 fmt: go-fmt web-fmt tf-fmt ## Format everything
-ci: lint test build tf-validate security ## Run the same checks as CI
+ci: lint test build tf-validate security web-e2e ## Run the same checks as CI
 
 ##@ Go services (all)
 
@@ -141,7 +141,7 @@ docker-%: ## Build one service's Docker image
 
 ##@ Web apps (apps/, npm workspaces)
 
-.PHONY: web-install web-dev web-build web-test web-lint web-fmt
+.PHONY: web-install web-dev web-build web-test web-lint web-fmt web-e2e web-e2e-install
 web-install: ## Install dependencies for every web app (one lockfile at the root)
 	npm ci
 
@@ -161,6 +161,12 @@ web-lint: ## ESLint, typecheck and Prettier check for every web app
 
 web-fmt: ## Format every web app with Prettier
 	npm run format --workspaces --if-present
+
+web-e2e-install: ## Install the Chromium Playwright drives (once per Playwright version)
+	npx playwright install --only-shell chromium
+
+web-e2e: ## Playwright tests of every web app against the local stack (starts it, or reuses `make dev`)
+	npx playwright test $(E2E_ARGS)
 
 ##@ Local stack (docker compose)
 

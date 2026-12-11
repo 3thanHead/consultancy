@@ -35,3 +35,7 @@ override.tf.json
 
 # Claude Code worktrees (local checkouts of other branches)
 .claude/worktrees/
+
+# Playwright (make web-e2e)
+playwright-report/
+test-results/
