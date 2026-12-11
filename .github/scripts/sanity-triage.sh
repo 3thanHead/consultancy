@@ -74,6 +74,23 @@ set_status() {
     }' >/dev/null
 }
 
+# Adds issue node $1 to the board with Status $2, unless it's already there
+# with a Status (someone may have moved it on).
+ensure_on_board() {
+  local current
+  current=$(gh api graphql -f id="$1" -f query='
+    query($id: ID!) {
+      node(id: $id) {
+        ... on Issue {
+          projectItems(first: 20) {
+            nodes { project { id } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } }
+          }
+        }
+      }
+    }' --jq ".data.node.projectItems.nodes | map(select(.project.id == \"$project_id\")) | first | .fieldValueByName.name // empty")
+  [[ -n $current ]] || set_status "$1" "$2"
+}
+
 # Ticket $1 as JSON: node id, title, state, epic label and board Status.
 ticket() {
   gh api graphql -F owner="$owner" -F name="$name" -F number="$1" -f query='
@@ -105,17 +122,31 @@ tests_of() {
   awk -F'\t' -v t="$1" '$1 == t { printf "- `%s` (%s, `%s`): %s\n", $2, $3, $4, $5 }' <<<"$failures"
 }
 
+# Bugs opened in this run, by title: the search index lags behind creation,
+# so a test tagged with two tickets would otherwise open the same bug twice.
+declare -A opened=()
+
 # Opens a bug for failing test line $1 (TSV), against feature ticket $2 (or
 # none) with epic $3, or comments on the open bug with the same title.
 bug() {
-  local ticket=$2 epic=$3 title test project where error existing feature body
+  local ticket=$2 epic=$3 title test project where error existing feature body query
   IFS=$'\t' read -r _ test project where error <<<"$1"
   title="BUG: $test"
-  existing=$(gh issue list --repo "$REPO" --state open --search "\"$title\" in:title" --json number,title |
-    jq -r --arg t "$title" '.[] | select(.title == $t) | .number' | head -n 1)
+  if [[ -n ${opened[$title]:-} ]]; then
+    echo "- #${opened[$title]} $title: opened earlier in this run"
+    return
+  fi
+  # Quotes would end the search phrase; the exact match below still applies.
+  query=${title//\"/ }
+  existing=$(gh issue list --repo "$REPO" --state open --search "\"$query\" in:title" --json number,title,id |
+    jq -r --arg t "$title" '.[] | select(.title == $t) | "\(.number)\t\(.id)"' | head -n 1)
   if [[ -n $existing ]]; then
+    local existing_node=${existing#*$'\t'}
+    existing=${existing%%$'\t'*}
     $dry_run || gh issue comment "$existing" --repo "$REPO" \
       --body "Still failing in $SOURCE: \`$test\` ($project, \`$where\`): $error. [Run]($RUN_URL)" >/dev/null
+    # A bug whose board update failed last time isn't on the board yet.
+    $dry_run || ensure_on_board "$existing_node" Todo
     echo "- #$existing $title: still failing; commented"
     return
   fi
@@ -139,6 +170,7 @@ It verifies $feature. [Run]($RUN_URL), with the report, traces and screenshots a
 EOF
 )
   if $dry_run; then
+    opened[$title]="(new)"
     echo "- would open \"$title\" in Todo ($epic)"
     return
   fi
@@ -146,6 +178,7 @@ EOF
   url=$(gh issue create --repo "$REPO" --title "$title" --label "$epic" --body "$body")
   num=${url##*/}
   node=$(gh api "repos/$REPO/issues/$num" --jq .node_id)
+  opened[$title]=$num
   set_status "$node" Todo
   echo "- #$num $title: opened in Todo"
 }
@@ -166,7 +199,8 @@ for t in $(cut -f1 <<<"$failures" | sort -u); do
   status=$(jq -r .status <<<"$info")
   state=$(jq -r .state <<<"$info")
   label="#$t $(jq -r .title <<<"$info")"
-  if [[ $status == QA ]]; then
+  # Closed first: a closed ticket left in QA on the board is done, not in QA.
+  if [[ $status == QA && $state != CLOSED ]]; then
     if ! $dry_run; then
       set_status "$(jq -r .id <<<"$info")" "In Progress"
       gh issue comment "$t" --repo "$REPO" --body "$(printf 'Failed QA in %s, so this is back In Progress. Failing tests:\n\n%s\n\n[Run](%s), with the report, traces and screenshots as its `playwright-report` artifact.' "$SOURCE" "$(tests_of "$t")" "$RUN_URL")" >/dev/null
