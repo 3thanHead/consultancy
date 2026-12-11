@@ -79,7 +79,7 @@ make web-e2e E2E_ARGS="--project site --headed"   # one app, with the browser vi
 
 Every test names the ticket whose feature it checks, with a tag: `test("…", { tag: "@ticket-N" }, async ({ page }) => …)`. `make web-lint` (and CI's Web frontend job) fails on a test without one ([scripts/e2e-tags.sh](scripts/e2e-tags.sh)). When tests fail, the End-to-end job's summary lists each failing test with its ticket and the ticket's board status ([scripts/e2e-failures.sh](scripts/e2e-failures.sh)), so the nightly run and the release gate can reopen that ticket or file a bug against it.
 
-CI's **End-to-end** job runs them on every PR and push to `develop` and `main`. A failure fails the check and uploads the HTML report, traces and screenshots as the `playwright-report` artifact (kept 7 days); open a trace with `npx playwright show-trace`. In CI each test gets one retry, so a test that passes on retry is reported as flaky, not failed.
+CI's **End-to-end** job runs them on every PR into `develop` and every push to `develop` and `main`; a PR into `main` runs them as the **Release QA** check instead (see Branching and environments). A failure fails the check and uploads the HTML report, traces and screenshots as the `playwright-report` artifact (kept 7 days); open a trace with `npx playwright show-trace`. In CI each test gets one retry, so a test that passes on retry is reported as flaky, not failed.
 
 The **Nightly sanity** workflow ([sanity.yml](.github/workflows/sanity.yml)) runs every test against `develop` at 07:00 UTC and turns each failure into board work ([sanity-triage.sh](.github/scripts/sanity-triage.sh)), by the failing test's ticket tag:
 
@@ -101,6 +101,7 @@ Work happens on feature branches off `develop`. Each branch maps to one environm
 | QA passed | | | Moved to Done, by hand or through a separate QA process |
 
 - A release PR is `develop` → `main`. Its description lists the infrastructure changes it will apply. Merging it is the approval for production.
+- Every PR into `main` gets the **Release QA** check ([release-qa.yml](.github/workflows/release-qa.yml)): the whole Playwright suite against the local stack built from the PR. On failure the PR goes back to draft, which GitHub won't merge, with a comment listing the failing tests by ticket; failing tickets in QA go back to In Progress and regressions get a `BUG:` ticket, as in the nightly run. Fix on `develop`, and a passing run comments that the release can be marked ready. The workflow never merges. It's a soft gate because GitHub Free has no branch protection ([decisions](docs/decisions.md)).
 - `main` never applies dev, and nothing is committed to `main` directly.
 - Today only infrastructure deploys. The services and web app join the same flow when CI builds images (#194) and deploys them to Cloud Run (#29).
 

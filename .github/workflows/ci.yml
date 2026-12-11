@@ -45,6 +45,8 @@ jobs:
   # service and every app's dev server, started by playwright.config.ts), with
   # no GCP. On failure, the report, traces and screenshots are uploaded.
   e2e:
+    # PRs into main run the same tests as the Release QA gate (release-qa.yml).
+    if: github.base_ref != 'main'
     name: End-to-end
     runs-on: ubuntu-latest
     steps:
