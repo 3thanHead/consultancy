@@ -81,6 +81,14 @@ Every test names the ticket whose feature it checks, with a tag: `test("…", { 
 
 CI's **End-to-end** job runs them on every PR and push to `develop` and `main`. A failure fails the check and uploads the HTML report, traces and screenshots as the `playwright-report` artifact (kept 7 days); open a trace with `npx playwright show-trace`. In CI each test gets one retry, so a test that passes on retry is reported as flaky, not failed.
 
+The **Nightly sanity** workflow ([sanity.yml](.github/workflows/sanity.yml)) runs every test against `develop` at 07:00 UTC and turns each failure into board work ([sanity-triage.sh](.github/scripts/sanity-triage.sh)), by the failing test's ticket tag:
+
+- ticket in **QA**: moved back to **In Progress**, with a comment naming the failing tests and linking the run;
+- ticket **Done**: a regression, so a `BUG: <test title>` ticket opens in **Todo** with the feature's epic and a link to it (if it's already open, it gets a comment instead);
+- any other status: work is under way, so it's left as is and listed in the summary.
+
+The run fails when a test fails, so GitHub also emails its failed-run notice. The schedule runs from `main` (GitHub's rule), so it starts after the next release; run it by hand from the Actions tab before then. It edits the board with the `PROJECT_TOKEN` secret. It costs about 3 Actions minutes a night, inside the private-repo free minutes.
+
 ## Branching and environments
 
 Work happens on feature branches off `develop`. Each branch maps to one environment, and CI deploys on merge:

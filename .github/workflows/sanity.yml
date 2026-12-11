@@ -1,0 +1,85 @@
+name: Nightly sanity
+
+# Runs every Playwright test against `develop` each night, on the local stack
+# (no GCP), and turns each failure into board work
+# (.github/scripts/sanity-triage.sh): a failing ticket in QA goes back to In
+# Progress, and a failure in a Done feature opens a `BUG:` ticket in Todo. The
+# run fails when a test fails, so GitHub also sends its failed-run email.
+#
+# Scheduled workflows run from the default branch (main), so the schedule
+# starts once this file reaches main; until then, run it by hand (Actions,
+# "Nightly sanity", "Run workflow"). It always tests `develop`.
+# The triage edits the board, so it needs the PROJECT_TOKEN secret (see
+# board-status.yml); without it, the failures are only in the job summary.
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # 07:00 UTC, 2 or 3 a.m. US Eastern
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-sanity
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sanity:
+    name: Nightly sanity
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash # -o pipefail, so `| tee` keeps the triage's exit status
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: develop
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.mod"
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: make web-install
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium and its system libraries
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Run the sanity suite
+        id: e2e
+        continue-on-error: true
+        run: make web-e2e
+      - name: Triage failures on the board
+        if: steps.e2e.outcome == 'failure' && hashFiles('playwright-report/results.json') != ''
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          REPO: ${{ github.repository }}
+          SOURCE: the nightly sanity run on develop
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No PROJECT_TOKEN secret, so the board wasn't updated; the failures are listed below."
+            { echo "## Sanity failures"; echo; GH_TOKEN="${{ github.token }}" ./scripts/e2e-failures.sh report playwright-report/results.json; } >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          .github/scripts/sanity-triage.sh playwright-report/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the Playwright report
+        if: steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+      - name: Fail the run when a test failed
+        if: steps.e2e.outcome == 'failure'
+        run: |
+          echo "::error::The sanity suite failed; see the triage in the job summary."
+          exit 1
