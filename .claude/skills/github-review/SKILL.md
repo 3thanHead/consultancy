@@ -11,7 +11,7 @@ Run this after opening a PR, or when asked to review one. The owner reviews and 
 
 **Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so the CI review skips them, and you don't post findings or review comments on them. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
 
-- **Repo:** `3thanHead/consultancy`. PRs go into `develop`.
+- **Repo:** `3thanHead/consultancy`. PRs always go into `develop`: open them with `gh pr create --base develop`, because the repo's default branch is `main` and `gh` targets it otherwise. The only exception: when the owner explicitly says "open PR to main", open a release PR from `develop` into `main` (`gh pr create --base main --head develop`), never from a feature branch.
 - **Script:** [scripts/review.sh](scripts/review.sh) (Bash with `gh` and `jq`) posts a manual review, lists the threads and replies to them.
 
 ## 0. Open the PR linked to its tickets
