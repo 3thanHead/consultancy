@@ -77,6 +77,8 @@ make web-e2e                         # starts the stack (or reuses a running `ma
 make web-e2e E2E_ARGS="--project site --headed"   # one app, with the browser visible
 ```
 
+Every test names the ticket whose feature it checks, with a tag: `test("…", { tag: "@ticket-N" }, async ({ page }) => …)`. `make web-lint` (and CI's Web frontend job) fails on a test without one ([scripts/e2e-tags.sh](scripts/e2e-tags.sh)). When tests fail, the End-to-end job's summary lists each failing test with its ticket and the ticket's board status ([scripts/e2e-failures.sh](scripts/e2e-failures.sh)), so the nightly run and the release gate can reopen that ticket or file a bug against it.
+
 CI's **End-to-end** job runs them on every PR and push to `develop` and `main`. A failure fails the check and uploads the HTML report, traces and screenshots as the `playwright-report` artifact (kept 7 days); open a trace with `npx playwright show-trace`. In CI each test gets one retry, so a test that passes on retry is reported as flaky, not failed.
 
 ## Branching and environments

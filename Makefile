@@ -154,10 +154,11 @@ web-build: ## Production build of every web app
 web-test: ## Run every web app's unit tests
 	npm test --workspaces --if-present
 
-web-lint: ## ESLint, typecheck and Prettier check for every web app
+web-lint: ## ESLint, typecheck and Prettier check for every web app, and a ticket tag on every Playwright test
 	npm run lint --workspaces --if-present
 	npm run typecheck --workspaces --if-present
 	npm run format:check --workspaces --if-present
+	./scripts/e2e-tags.sh
 
 web-fmt: ## Format every web app with Prettier
 	npm run format --workspaces --if-present
