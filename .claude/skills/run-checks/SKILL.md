@@ -9,7 +9,7 @@ Run `make ci` from the repo root. It runs, in order:
 
 - `make lint`: gofmt check + `go vet` (+ golangci-lint if installed), ESLint + `tsc` + Prettier check, `terraform fmt -check`
 - `make test`: `go test -race` for every Go module, Vitest for web
-- `make web-e2e`: Playwright tests of every web app against the local stack (part of `make ci`). For a failing or missing end-to-end test, see the `playwright-tests` skill.
+- `make web-e2e`: Playwright tests of every web app against the local stack. Not part of `make ci` or PR CI (they run nightly and on releases), so run it yourself when a change touches a user-facing feature. For a failing or missing end-to-end test, see the `playwright-tests` skill.
 - `make build`: Go binaries into `./bin`, Vite production build
 - `make tf-validate`: Terraform init (no backend) + validate
 
