@@ -71,7 +71,7 @@ make ci             # lint + test + build + security (same as CI on every PR)
 
 ### End-to-end tests
 
-Playwright tests each web app in a real browser against the local stack: every Go service and every app's dev server, with no GCP. Each app keeps its tests in `apps/<name>/e2e/*.spec.ts`, and [playwright.config.ts](playwright.config.ts) has one project per app (add one, with the app's port, when you add an app).
+Playwright tests each web app in a real browser against the local stack: every Go service and every app's dev server, with no GCP. Each app keeps its tests in `apps/<name>/e2e/*.spec.ts`, and [playwright.config.ts](playwright.config.ts) gives every app with an `e2e/` folder its own project, on the port in its `vite.config.ts`, and waits for every service; a new app or service needs no change to it.
 
 ```sh
 make web-e2e-install                 # once per Playwright version: the Chromium it drives
