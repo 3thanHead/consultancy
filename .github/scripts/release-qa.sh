@@ -6,7 +6,8 @@
 #         failing tests by ticket, and exit 1 so the check fails.
 #   pass: if an earlier run held the release, comment that it passed and can
 #         be marked ready. Never marks it ready or merges.
-# Env: GH_TOKEN (pull-requests: write), REPO (owner/name), PR, SHA, RUN_URL.
+# Env: GH_TOKEN (pull-requests: write), REPO (owner/name), PR, SHA, RUN_URL;
+# for fail, TRIAGE: "updated" if the triage step moved the board, else why not.
 # Reads playwright-report/results.json for the failing tests.
 set -euo pipefail
 shopt -s inherit_errexit
@@ -45,7 +46,13 @@ case $mode in
         mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }' >/dev/null ||
         echo "::warning::Couldn't turn #$PR into a draft; the failed check and the comment still hold it."
     fi
-    comment "$(printf '%s\n## Release QA failed\n\nThe sanity suite failed on %s, so this release is back in draft and can'"'"'t be merged. Failing tests in QA tickets moved back to In Progress, and regressions got a `BUG:` ticket.\n\n%s\n\n[Run](%s), with the report, traces and screenshots as its `playwright-report` artifact. Push a fix to `develop`; the next run checks it again.' "$marker" "${SHA:0:7}" "$failures" "$RUN_URL")"
+    # TRIAGE says whether the triage step updated the board ("updated").
+    if [[ ${TRIAGE:-} == updated ]]; then
+      board_note="Failing tests in QA tickets moved back to In Progress, and regressions got a \`BUG:\` ticket (see the run's summary)."
+    else
+      board_note="The board wasn't updated (${TRIAGE:-triage skipped}); move the failing tickets by hand."
+    fi
+    comment "$(printf '%s\n## Release QA failed\n\nThe sanity suite failed on %s, so this release is back in draft and can'"'"'t be merged. %s\n\n%s\n\n[Run](%s), with the report, traces and screenshots as its `playwright-report` artifact. Push a fix to `develop`; the next run checks it again.' "$marker" "${SHA:0:7}" "$board_note" "$failures" "$RUN_URL")"
     echo "::error::Release QA failed on ${SHA:0:7}; the release PR is back in draft."
     exit 1
     ;;
