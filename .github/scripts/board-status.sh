@@ -20,14 +20,15 @@
 #   in QA (a fix after QA fails, say) moves it back to In Review.
 # - After a merge into develop, a parent whose sub-issues are all in QA or Done
 #   (or closed) moves to QA too, then its parent is checked the same way.
-#   A parent moves to Done by hand (or a separate QA process), after its
-#   end-to-end QA.
-# - Release PR into main, merged: no status changes. A release only puts the
-#   work in production; it doesn't mean the ticket passed QA. Each open ticket
-#   the released PRs close (`Closes`, `Fixes` or `Resolves`) gets a comment
-#   saying which release shipped it. Tickets move from QA to Done by hand,
-#   or through a separate QA process (the board's "Auto-close issue" workflow
-#   then closes them).
+#   A parent moves to Done after a release (below), or by hand.
+# - Release PR into main, merged: each open ticket the released PRs close
+#   (`Closes`, `Fixes` or `Resolves`) gets a comment saying which release
+#   shipped it. If the Release QA check (release-qa.yml: the Playwright suite)
+#   passed on the merged commit, the tickets in QA move to Done, and so does
+#   a parent in QA whose open sub-issues are then all Done (the board's
+#   "Auto-close issue" workflow then closes them). Otherwise nothing moves,
+#   and the comment says the ticket still needs QA; move it to Done by hand
+#   once it's verified.
 # Done tickets never move.
 set -euo pipefail
 # A failed gh call inside $(...) stops the script too.
@@ -94,9 +95,21 @@ if [[ $target == Released ]]; then
   done
   issues=$(refs "$close_ref" <<<"$text")
 
+  # The Release QA check (release-qa.yml) on the merged commit: only a pass
+  # moves the released tickets from QA to Done. Its latest run counts.
+  head_sha=$(jq -r .head.sha <<<"$pr_json")
+  release_qa=$(gh api "repos/$REPO/commits/$head_sha/check-runs?check_name=Release%20QA&per_page=100" \
+    --jq '[.check_runs[] | select(.status == "completed")] | sort_by(.completed_at) | last | .conclusion // "missing"')
+  if [[ $release_qa == success ]]; then
+    note="Released to production in #$pr, and Release QA passed on ${head_sha:0:7}. A ticket in QA moves to Done; one in any other status stays where it is."
+  else
+    note="Released to production in #$pr, but Release QA didn't pass on ${head_sha:0:7} ($release_qa), so this ticket still needs QA. Move it to Done once it's verified."
+  fi
+  echo "Release QA on ${head_sha:0:7}: $release_qa."
+
   # Comment once per ticket and release (re-runs find the marker and skip).
   marker="<!-- released-in-$pr -->"
-  summary=()
+  release_notes=()
   for n in $issues; do
     issue=$(gh api "repos/$REPO/issues/$n")
     if [[ $(jq -r '.pull_request != null or .state != "open"' <<<"$issue") == true ]]; then
@@ -110,18 +123,22 @@ if [[ $target == Released ]]; then
     fi
     if [[ $dry_run == false ]]; then
       gh api "repos/$REPO/issues/$n/comments" -f body="$marker
-Released to production in #$pr. Move this ticket to Done once it's verified there." >/dev/null
+$note" >/dev/null
     fi
     echo "#$n: noted as released in #$pr."
-    summary+=("- #$n: released")
+    release_notes+=("- #$n: released")
   done
   if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
     {
       echo "### Board status for release PR #$pr"
-      if ((${#summary[@]})); then printf '%s\n' "${summary[@]}"; else echo "No tickets to note."; fi
+      echo "Release QA on ${head_sha:0:7}: $release_qa."
+      if ((${#release_notes[@]})); then printf '%s\n' "${release_notes[@]}"; else echo "No tickets to note."; fi
     } >>"$GITHUB_STEP_SUMMARY"
   fi
-  exit 0
+  # A passed Release QA is the QA process for these tickets: they move from QA
+  # to Done below, and so do parents whose sub-issues are then all Done.
+  [[ $release_qa == success ]] || exit 0
+  target=Done
 else
   text=$(pr_text "$pr")
   # Only the tickets the PR closes move; ones it only refs keep their status.
@@ -235,6 +252,12 @@ for n in $issues; do
     echo "#$n: $current; left as is."
     continue
   fi
+  # A release moves only tickets in QA: one sent back to In Progress (by a
+  # failing test, say) isn't done.
+  if [[ $want == Done && $current != QA ]]; then
+    echo "#$n: $current, not QA; left as is."
+    continue
+  fi
   if [[ $current == "$want" ]]; then
     echo "#$n: already $want."
     continue
@@ -245,14 +268,14 @@ done
 # After a merge, a parent whose open sub-issues are all in QA or Done (closed
 # ones count as done, so a parent whose sub-issues are all closed moves too)
 # moves to QA, and then its own parent is checked the same way. A parent still
-# In Review for another open PR stays. The parent's end-to-end QA pass and its
-# move to Done happen by hand, or through a separate QA process.
+# In Review for another open PR stays. After a release whose Release QA passed,
+# a parent in QA whose open sub-issues are all Done moves to Done the same way.
 #
 # A parent is only marked settled once it's in QA or Done (or can't move): one
 # with work left can be checked again later in the run, when a sub-issue at
 # another depth moves.
 declare -A settled=()
-[[ $target == QA ]] || parents=""
+[[ $target == QA || $target == Done ]] || parents=""
 while [[ -n ${parents// /} ]]; do
   next=""
   for p in $(tr ' ' '\n' <<<"$parents" | sort -un); do
@@ -311,12 +334,16 @@ while [[ -n ${parents// /} ]]; do
     while IFS=$'\t' read -r sub status; do
       [[ -n $sub ]] || continue
       status=${status_now[$sub]:-$status}
-      [[ $status == QA || $status == Done ]] || pending+=" #$sub ($status)"
+      if [[ $target == Done ]]; then
+        [[ $status == Done ]] || pending+=" #$sub ($status)"
+      else
+        [[ $status == QA || $status == Done ]] || pending+=" #$sub ($status)"
+      fi
     done < <(jq -r --arg p "$project_id" '.subIssues.nodes[] | select(.state == "OPEN") |
       "\(.number)\t\(.projectItems.nodes | map(select(.project.id == $p)) | first | .fieldValueByName.name // "No status")"' <<<"$raw")
 
     if [[ -n $pending ]]; then
-      echo "#$p (parent): sub-issues not in QA yet:$pending; left as is."
+      echo "#$p (parent): sub-issues not in $target yet:$pending; left as is."
       continue
     fi
     if [[ $current == "In Review" ]] && grep -qx "$p" <<<"$other_closes"; then
@@ -324,7 +351,16 @@ while [[ -n ${parents// /} ]]; do
       settled[$p]=1
       continue
     fi
-    if [[ $current == QA || $current == Done ]]; then
+    if [[ $target == Done ]]; then
+      # A parent reaches Done from QA, where its sub-issues' merges put it.
+      if [[ $current == Done ]]; then
+        echo "#$p (parent): already Done."
+      elif [[ $current == QA ]]; then
+        move "$(jq -r .id <<<"$item")" "$p" "$current" Done
+      else
+        echo "#$p (parent): $current, not QA; left as is."
+      fi
+    elif [[ $current == QA || $current == Done ]]; then
       echo "#$p (parent): already $current."
     else
       move "$(jq -r .id <<<"$item")" "$p" "$current" QA
