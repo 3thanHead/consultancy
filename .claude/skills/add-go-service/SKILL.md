@@ -26,6 +26,6 @@ Follow the existing services (`services/workflows` and `services/gateway`). For 
    - `docker-compose.yml`: add a service block (copy an existing one, change `SERVICE` arg and `PORT`).
    - Terraform: nothing until the service is actually deployed. Then follow the `infra` skill (free tier, cost approval, Cloud Run settings).
    - If the web app needs it: add an upstream to `services/gateway/internal/httpapi/router.go` (`Upstreams` struct + `routes` map), its env var in `services/gateway/cmd/gateway/main.go`, and compose/.env.example.
-5. **Verify**: `make test-<name> lint-<name> build-<name>` and then `make ci`.
+5. **Verify**: `make test-<name> lint-<name> build-<name>` and then `make ci`. When a web app starts using the service's routes through the gateway, add Playwright tests for that feature with the `playwright-tests` skill.
 
 Ports in use: gateway 8080, workflows 8081. Use the next free port (8082 and up).
