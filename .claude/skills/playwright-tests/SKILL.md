@@ -7,7 +7,7 @@ description: Write and update Playwright end-to-end tests for a feature while yo
 
 Every user-facing feature ships with Playwright tests in the same PR. They are how a feature passes QA: the nightly sanity run moves a failing ticket from QA back to In Progress, a failure in a Done feature opens a `BUG:` ticket, and the Release QA check holds a release until they pass (README, "End-to-end tests"). A feature without tests can't be checked by any of that.
 
-The harness is already set up: [playwright.config.ts](../../../playwright.config.ts) starts the local stack (every Go service and every app's dev server, no GCP), with one project per app. Tests live in `apps/<app>/e2e/*.spec.ts`.
+The harness is already set up: [playwright.config.ts](../../../playwright.config.ts) starts the local stack (every Go service and every app's dev server, no GCP), with one project per app that has an `e2e/` folder (found on its own, on the port in its `vite.config.ts`). Tests live in `apps/<app>/e2e/*.spec.ts`.
 
 ## 1. Start from the ticket
 

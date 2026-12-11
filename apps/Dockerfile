@@ -2,13 +2,27 @@
 # docker-compose. Build from the repo root, since the npm workspace and its
 # lockfile live there: docker build -f apps/Dockerfile --build-arg APP=site .
 # In the cloud, apps are static files on Cloud Storage, not this image.
+
+# Picks out what the build needs from the repo: every workspace manifest
+# (package.json), so the root lockfile matches the workspaces it lists, and
+# the shared packages/ (an empty folder until the first one exists).
+FROM node:24-alpine AS src
+WORKDIR /src
+COPY . .
+RUN mkdir -p /manifests packages \
+  && find . -name package.json -not -path "*/node_modules/*" \
+    -exec sh -c 'mkdir -p "/manifests/$(dirname "$1")" && cp "$1" "/manifests/$1"' _ {} \; \
+  && cp package-lock.json /manifests/
+
 FROM node:24-alpine AS build
 ARG APP
 WORKDIR /repo
-COPY package.json package-lock.json ./
-COPY apps/${APP}/package.json apps/${APP}/
+# Installing from the manifests alone keeps this layer cached until a
+# dependency changes.
+COPY --from=src /manifests ./
 RUN npm ci --workspace "apps/${APP}" --include-workspace-root=false
-COPY apps/${APP} apps/${APP}
+COPY --from=src /src/packages packages
+COPY --from=src /src/apps/${APP} apps/${APP}
 RUN npm run build --workspace "apps/${APP}"
 
 FROM nginx:1.29-alpine

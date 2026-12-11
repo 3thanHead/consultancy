@@ -46,6 +46,8 @@ New components go in the folder for their kind, created when its first component
 | Code that runs on the home lab | `homelab/<part>/` | tunnel, workers, models, iot |
 | Go shared by two or more services | `pkg/` | config, logging, server |
 
+Scaffold a service with the `add-go-service` skill and a page, staff dashboard or app with `add-web-page`. The Makefile, `make dev`, CI and the Cost check find every service and app on their own, so a new one needs no edits to shared files beyond `go.work`, `package-lock.json` and docker-compose.
+
 ## Prerequisites
 
 Go 1.27+, Node 24+, Terraform 1.9+, Docker (optional, for `make up`).
@@ -69,7 +71,7 @@ make ci             # lint + test + build + security (same as CI on every PR)
 
 ### End-to-end tests
 
-Playwright tests each web app in a real browser against the local stack: every Go service and every app's dev server, with no GCP. Each app keeps its tests in `apps/<name>/e2e/*.spec.ts`, and [playwright.config.ts](playwright.config.ts) has one project per app (add one, with the app's port, when you add an app).
+Playwright tests each web app in a real browser against the local stack: every Go service and every app's dev server, with no GCP. Each app keeps its tests in `apps/<name>/e2e/*.spec.ts`, and [playwright.config.ts](playwright.config.ts) gives every app with an `e2e/` folder its own project, on the port in its `vite.config.ts`, and waits for every service; a new app or service needs no change to it.
 
 ```sh
 make web-e2e-install                 # once per Playwright version: the Chromium it drives
