@@ -97,8 +97,8 @@ Work happens on feature branches off `develop`. Each branch maps to one environm
 |---|---|---|---|
 | Feature PR, open | `feature/*` → `develop` | Plans every root; review and cost check | In Review |
 | Feature PR, merged | `develop` | Applies `environments/dev` to the dev project | QA: verify in dev |
-| Release PR, merged | `develop` → `main` | Applies `projects`, then `environments/prod` | Stay in QA; each gets a release comment |
-| QA passed | | | Moved to Done, by hand or through a separate QA process |
+| Release PR, merged | `develop` → `main` | Applies `projects`, then `environments/prod` | QA → Done if Release QA passed on the merged commit; otherwise stay in QA. Each gets a release comment |
+| QA passed outside a release | | | Moved to Done by hand |
 
 - A release PR is `develop` → `main`. Its description lists the infrastructure changes it will apply. Merging it is the approval for production.
 - Every PR into `main` gets the **Release QA** check ([release-qa.yml](.github/workflows/release-qa.yml)): the whole Playwright suite against the local stack built from the PR. On failure the PR goes back to draft, which GitHub won't merge, with a comment listing the failing tests by ticket; failing tickets in QA go back to In Progress and regressions get a `BUG:` ticket, as in the nightly run. Fix on `develop`, and a passing run comments that the release can be marked ready. The workflow never merges. It's a soft gate because GitHub Free has no branch protection ([decisions](docs/decisions.md)).
@@ -153,7 +153,7 @@ The [Board status workflow](.github/workflows/board-status.yml) keeps the projec
 | Into `develop`, opened or marked ready | In Review |
 | Into `develop`, merged | QA |
 | Into `develop`, turned into a draft or closed without merging | Back to In Progress (from In Review only) |
-| Release into `main`, merged | No change. Each open ticket the released PRs close gets a comment naming the release; it moves to Done by hand (or through a separate QA process) once it passes QA, and the board then closes it |
+| Release into `main`, merged | Each open ticket the released PRs close gets a comment naming the release. If the Release QA check passed on the merged commit, tickets in QA move to Done, and so does a parent in QA whose open sub-issues are all Done; the board then closes them. Otherwise nothing moves, and the ticket goes to Done by hand once it passes QA |
 
 A ticket stays In Review while another open PR closes it. A PR that closes a ticket in QA (a fix after QA fails, say) moves it back to In Review. When every sub-issue of a parent reaches QA or Done, the parent moves to QA too. Done tickets never move.
 
