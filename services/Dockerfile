@@ -1,6 +1,6 @@
 # Shared multi-stage build for every Go service.
 # Build from the repo root:  docker build -f services/Dockerfile --build-arg SERVICE=workflows .
-ARG GO_VERSION=1.27
+ARG GO_VERSION=1.27.5
 
 FROM golang:${GO_VERSION}-alpine AS build
 ARG SERVICE
