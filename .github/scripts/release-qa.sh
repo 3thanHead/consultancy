@@ -36,10 +36,14 @@ case $mode in
     fi
     if $dry_run; then
       echo "would turn #$PR into a draft"
+    elif [[ $(gh api "repos/$REPO/pulls/$PR" --jq .draft) == true ]]; then
+      echo "#$PR is already a draft."
     else
+      # The comment and the failed check still hold the release if this fails.
       node=$(gh api "repos/$REPO/pulls/$PR" --jq .node_id)
       gh api graphql -f id="$node" -f query='
-        mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }' >/dev/null
+        mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }' >/dev/null ||
+        echo "::warning::Couldn't turn #$PR into a draft; the failed check and the comment still hold it."
     fi
     comment "$(printf '%s\n## Release QA failed\n\nThe sanity suite failed on %s, so this release is back in draft and can'"'"'t be merged. Failing tests in QA tickets moved back to In Progress, and regressions got a `BUG:` ticket.\n\n%s\n\n[Run](%s), with the report, traces and screenshots as its `playwright-report` artifact. Push a fix to `develop`; the next run checks it again.' "$marker" "${SHA:0:7}" "$failures" "$RUN_URL")"
     echo "::error::Release QA failed on ${SHA:0:7}; the release PR is back in draft."
