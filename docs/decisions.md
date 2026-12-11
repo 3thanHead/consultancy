@@ -2,6 +2,15 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-11: Gate releases on the Playwright sanity suite, with a free soft gate
+
+**Decision:** every PR into `main` runs the whole Playwright suite as the **Release QA** check ([release-qa.yml](../.github/workflows/release-qa.yml)). On failure the workflow turns the PR back into a draft, which GitHub won't merge, comments with the failing tests by ticket, and triages them on the board like the nightly run: tickets in QA go back to In Progress, and regressions in Done features get a `BUG:` ticket. A later passing run says the release can be marked ready; the workflow never marks it ready or merges.
+
+**Why a soft gate:** the repo is private on GitHub Free, which has no branch protection or rulesets, so GitHub can't make a check required. GitHub Pro (about $4 a month) would allow a hard gate. A draft is the strongest block available for free. The owner can still mark a held release ready by hand, so marking it ready is a deliberate override, not an accident.
+
+**What it means:** the Release QA check is the QA process for releases. Tests name the ticket they verify (`@ticket-N`), so a failure lands on the right ticket. `make web-e2e` runs the same suite locally. If the repo moves to GitHub Pro or goes public, make Release QA a required check on `main` (with the checks in #53) and keep the draft step as the visible signal.
+
+
 ## 2026-12-10: Lay the monorepo out by kind of component, with one staff app
 
 **Decision:** each kind of component has one top-level folder, built, tested and deployed the same way as the others in it. A folder is created when its first component arrives, not before.
