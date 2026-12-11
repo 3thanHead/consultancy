@@ -41,11 +41,18 @@ jobs:
       - run: make web-test
       - run: make web-build
 
-  # One job for every security scan, a step each, so a failure names the
-  # area. The same scans run locally with `make security`.
+  # One job for every security scan, a step each, so a finding names the
+  # area. The same scans run locally with `make security`. A finding doesn't
+  # fail the check: each scan step continues on error, and the last step
+  # reports what it found and, on a PR, requests changes in a review
+  # (.github/scripts/security-review.sh). Only a committed secret (BLOCKING)
+  # still fails it.
   security:
     name: Security scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # to request changes, and dismiss that review once fixed
     env:
       # Keep in step with GITLEAKS_VERSION in the Makefile (checked below).
       GITLEAKS_VERSION: 8.30.1
@@ -64,20 +71,42 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tarball"
           echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+      # Each scan tees its output for the report; the default shell's
+      # pipefail keeps the scan's exit status.
       - name: Secrets
-        run: make secrets-scan GITLEAKS="$RUNNER_TEMP/gitleaks"
+        id: secrets
+        continue-on-error: true
+        run: make secrets-scan GITLEAKS="$RUNNER_TEMP/gitleaks" 2>&1 | tee "$RUNNER_TEMP/secrets.log"
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.work
           cache-dependency-path: "**/go.mod"
       - name: Go dependencies
-        run: make go-vulncheck
+        id: go
+        continue-on-error: true
+        run: make go-vulncheck 2>&1 | tee "$RUNNER_TEMP/go.log"
       # npm audit reads package-lock.json; no install needed.
       - uses: actions/setup-node@v5
         with:
           node-version-file: web/.nvmrc
       - name: Web dependencies
-        run: make web-audit
+        id: web
+        continue-on-error: true
+        run: make web-audit 2>&1 | tee "$RUNNER_TEMP/web.log"
+      - name: Report findings
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LOG_DIR: ${{ runner.temp }}
+          SECRETS: ${{ steps.secrets.outcome }}
+          GO: ${{ steps.go.outcome }}
+          WEB: ${{ steps.web.outcome }}
+          BLOCKING: secrets
+        run: .github/scripts/security-review.sh
 
   terraform:
     name: Terraform

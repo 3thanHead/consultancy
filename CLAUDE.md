@@ -42,7 +42,7 @@ Use the Makefile for everything (`make help`). Key ones:
 ## Conventions
 
 - Go: service code lives in `internal/`; HTTP handlers in `internal/httpapi`, domain logic in `internal/<domain>`. Routes are versioned (`/v1/...`). Configuration comes only from env vars via `pkg/config`. Log with `log/slog`.
-- Secrets: never in git. Each one is an env var: in `.env` locally, and a Secret Manager reference on the Cloud Run service in the cloud. Load it with `config.SecretString`, which returns a `config.Secret` that never prints, logs or encodes its value; call `Reveal()` only where the value is used. Add it to `.env.example` with a local value, never a real one. CI's Security scan checks for committed secrets and vulnerable dependencies (`make security`); if a secret is found, follow "Leaked secrets" in the README.
+- Secrets: never in git. Each one is an env var: in `.env` locally, and a Secret Manager reference on the Cloud Run service in the cloud. Load it with `config.SecretString`, which returns a `config.Secret` that never prints, logs or encodes its value; call `Reveal()` only where the value is used. Add it to `.env.example` with a local value, never a real one. CI's Security scan checks for committed secrets and vulnerable dependencies (`make security`). Only a committed secret fails the check (follow "Leaked secrets" in the README); a vulnerable dependency gets a "## Security scan" review requesting changes on the PR. Fix it in that PR, or reply in the PR saying why not.
 - Shared Go code goes in `pkg/` only when two or more services need it.
 - Web: talk to the backend only through `web/src/api/client.ts`; use the `@/` alias for `src/` imports.
 - Terraform: pin provider versions; never commit state or `*.tfvars`.

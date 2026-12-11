@@ -7,7 +7,7 @@ description: Open pull requests linked to their tickets (Refs #N in every commit
 
 Run this after opening a PR, or when asked to review one. The owner reviews and merges. You never approve, merge or resolve threads.
 
-**CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and posts its summary as a comment-only PR review. The Cost check (`cost-check.yml`) writes a `## Cost check` section in the PR description. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
+**CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and posts its summary as a comment-only PR review. The Cost check (`cost-check.yml`) writes a `## Cost check` section in the PR description. The Security scan (in `ci.yml`) passes on a vulnerable dependency but posts a `## Security scan` review requesting changes; treat each scan it names as an important finding, and fix it in the PR or say in your hand-off why not. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
 
 **Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so the CI review skips them, and you don't post findings or review comments on them. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
 
@@ -49,6 +49,7 @@ gh pr checks N --repo 3thanHead/consultancy --watch      # wait for "Claude revi
 .claude/skills/github-review/scripts/review.sh list N     # its inline comments
 gh pr view N --repo 3thanHead/consultancy --json reviews --jq '.reviews[] | select(.body | startswith("## Claude review")) | .body'  # its summaries, latest last
 gh pr view N --repo 3thanHead/consultancy --json body --jq .body                  # the "## Cost check" section
+gh pr view N --repo 3thanHead/consultancy --json reviews --jq '.reviews[] | select(.state == "CHANGES_REQUESTED" and (.body | startswith("## Security scan"))) | .body'  # Security scan findings still standing
 ```
 
 - It reviews after CI finishes, so it can take as long as CI plus a few minutes. Each push starts a new review and cancels the one in progress.
