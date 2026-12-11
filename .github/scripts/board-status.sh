@@ -101,7 +101,7 @@ if [[ $target == Released ]]; then
   release_qa=$(gh api "repos/$REPO/commits/$head_sha/check-runs?check_name=Release%20QA&per_page=100" \
     --jq '[.check_runs[] | select(.status == "completed")] | sort_by(.completed_at) | last | .conclusion // "missing"')
   if [[ $release_qa == success ]]; then
-    note="Released to production in #$pr, and Release QA passed on ${head_sha:0:7}, so it moves from QA to Done."
+    note="Released to production in #$pr, and Release QA passed on ${head_sha:0:7}. A ticket in QA moves to Done; one in any other status stays where it is."
   else
     note="Released to production in #$pr, but Release QA didn't pass on ${head_sha:0:7} ($release_qa), so this ticket still needs QA. Move it to Done once it's verified."
   fi
