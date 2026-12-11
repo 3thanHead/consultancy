@@ -1,6 +1,6 @@
 ---
 name: github-project
-description: Manage the "Consultancy" GitHub project board and its issues. Covers writing tickets (titles, acceptance criteria and QA), breaking work into sub-issues, epic labels, converting drafts, board status and priority order. Use for any request about tickets, issues, epics, sub-issues, drafts, the backlog or the project board.
+description: Manage the "Consultancy" GitHub project board and its issues. Covers writing tickets (titles, acceptance criteria and QA), breaking work into sub-issues, epic labels, converting drafts, board status, priority order and status reports. Use for any request about tickets, issues, epics, sub-issues, drafts, the backlog or the project board, and for status questions such as "what's next?" or "where are we?".
 ---
 
 # GitHub project and tickets
@@ -19,6 +19,64 @@ description: Manage the "Consultancy" GitHub project board and its issues. Cover
    ```
 
 ## Conventions
+
+### Talking about tickets
+The owner can't keep track of tickets or PRs by number. Whenever you mention one, in a reply, a status summary, a PR description or a commit message body, write it so it makes sense without opening GitHub:
+
+- **Give the number, the title and what it means.** Write the number and the title (shortened if it's long), then a few words on the work: what it changes or what's left to do. For example: "#177 Add database migrations: nothing done yet; next is #178, which picks a migration tool for each service." Not: "next is #177, then #178."
+- **Describe the work, not just its status.** Say what was built, what still has to be done, or what's blocking it. For example: "PR #491 moves the web app into `apps/site`. CI passes, and it's waiting for your review." Not: "#491 is green."
+- **Lead with the work when listing several.** In a list, put a short description of the work first and the number after it, for example "Migration tooling for each service (#178)". A bare list of numbers is never enough.
+- **Name the parent** when a sub-issue only makes sense as part of it, for example "#293 Update the scaffolding skills, the last open part of #289, the monorepo reorganisation."
+- **Check before you describe.** Read the title and status from the board or `gh issue view`, not from memory. Titles change.
+
+A bare number is fine only where GitHub or a script needs one: `Closes #N` and `Refs #N` lines, and arguments to `scripts/`.
+
+### Status reports ("what's next?")
+When the owner asks "what's next?", "where are we?" or anything else about status, reply with this report and nothing else. Keep the same sections, in the same order, with the same bullets in each item every time, so the owner always knows where to look.
+
+**Gather first** (fresh, never from memory): the board snapshot above, `gh pr list --state open`, the checks and review state of each open PR, and `git status -sb` with the current branch.
+
+**The report:** each item is a bullet with the ticket or PR in bold, and each of its fields is a nested bullet underneath, in the order shown. The last nested bullet is the action or what it waits on. No tables.
+
+```markdown
+**Branch:** `feature/293-scaffold-skills`, clean, pushed
+
+### Needs you
+- **PR #491 Move the web app to apps/site**
+  - Public site moves into `apps/site`; one npm lockfile
+  - To do: review and merge (CI and Claude review pass)
+- **QA: #169 Bootstrap GCP projects**
+  - GCP projects, APIs and billing budget (3 sub-issues)
+  - To do: check it works, then move to Done
+
+### In progress
+- **#293 Update the scaffolding skills** (part of #289 Reorganize the monorepo)
+  - Skills create services and apps in the new folders
+  - Done: skills, Makefile and Dockerfile updated
+  - Left: test with `make ci`; open the PR
+
+### Up next
+1. **#177 Add database migrations**
+   - Migration tooling per service (#178), run on deploy (#180)
+   - Waits on: nothing
+2. **#185 Define multi-tenant data model**
+   - Keep each client's data separate
+   - Waits on: #177 Add database migrations
+3. **#10 Add sanity test pipeline**
+   - Smoke tests after deploy; required CI checks
+   - Waits on: nothing
+
+### Recommendation
+Finish #293 Update the scaffolding skills: test it, then open its PR. Should I start?
+```
+
+**Rules for each section:**
+- **Branch:** the current branch, then whether it's clean (or how many files are uncommitted) and whether it's pushed.
+- **Needs you:** everything waiting on the owner: open PRs to review or merge, tickets in QA, and approvals such as cost or `cost approved`. For QA, list only top-level parents, with the number of sub-issues in QA; never one item per sub-issue. If nothing is waiting on the owner, write "Nothing."
+- **In progress:** In Progress and In Review tickets, plus work that exists only on a branch or in an unmerged PR. Flag a ticket whose board status is wrong (say, Backlog while work is under way) in its "Left" bullet.
+- **Up next:** the top three Todo tickets in board order, numbered. A parent counts as one item, with its sub-issues summarised in its first nested bullet.
+- **Recommendation:** one sentence naming the next step, then one question asking to go ahead.
+- **Items:** first, what it is or the work, as a plain nested bullet; then, in "In progress", "Done:"; last, the action ("To do:", "Left:" or "Waits on:"). Bold the ticket line, which follows "Talking about tickets" (number plus title, shortened if long). Keep every nested bullet to a short phrase of about 12 words or fewer. Write "None" rather than leaving a bullet or section blank.
 
 ### Ticket types
 - **Board items are issues, not drafts.** When asked to clean up, convert drafts to issues. GitHub can turn a draft into an issue but not an issue back into a draft.
