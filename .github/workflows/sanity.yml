@@ -70,7 +70,7 @@ jobs:
           fi
           .github/scripts/sanity-triage.sh playwright-report/results.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload the Playwright report
-        if: steps.e2e.outcome == 'failure'
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
@@ -79,7 +79,7 @@ jobs:
             test-results/
           retention-days: 7
       - name: Fail the run when a test failed
-        if: steps.e2e.outcome == 'failure'
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
         run: |
           echo "::error::The sanity suite failed; see the triage in the job summary."
           exit 1
