@@ -84,7 +84,7 @@ They don't run on PRs into `develop` (they take minutes; run `make web-e2e` your
 The **Nightly sanity** workflow ([sanity.yml](.github/workflows/sanity.yml)) runs every test against `develop` at 07:00 UTC and turns each failure into board work ([sanity-triage.sh](.github/scripts/sanity-triage.sh)), by the failing test's ticket tag:
 
 - ticket in **QA**: moved back to **In Progress**, with a comment naming the failing tests and linking the run;
-- ticket **Done**: a regression, so a `BUG: <test title>` ticket opens in **Todo** with the feature's epic and a link to it (if it's already open, it gets a comment instead);
+- ticket **Done**: a regression, so a `BUG: <test title>` ticket opens in **Todo**, labelled `bug` and the feature's epic, with a link to it (if it's already open, it gets a comment instead);
 - any other status: work is under way, so it's left as is and listed in the summary.
 
 The run fails when a test fails, so GitHub also emails its failed-run notice. The schedule runs from `main` (GitHub's rule), so it starts after the next release; run it by hand from the Actions tab before then. It edits the board with the `PROJECT_TOKEN` secret. It costs about 3 Actions minutes a night, inside the private-repo free minutes.

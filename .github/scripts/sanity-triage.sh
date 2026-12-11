@@ -5,8 +5,8 @@
 # - In QA: the feature didn't pass QA. Move it back to In Progress, with a
 #   comment naming the failing tests and linking the run.
 # - Done (or closed): a regression in an existing feature. Open a ticket in
-#   Todo titled `BUG: <test title>`, with the feature ticket's epic label and
-#   a link to it; if that bug is already open, comment on it instead.
+#   Todo titled `BUG: <test title>`, labelled `bug` and the feature ticket's
+#   epic, with a link to it; if that bug is already open, comment on it instead.
 # - Any other status (work still under way): left as is, and listed.
 # An untagged test is treated as a regression with no feature ticket.
 # Prints a Markdown summary of what it did.
@@ -175,7 +175,7 @@ EOF
     return
   fi
   local url num node
-  url=$(gh issue create --repo "$REPO" --title "$title" --label "$epic" --body "$body")
+  url=$(gh issue create --repo "$REPO" --title "$title" --label "$epic" --label bug --body "$body")
   num=${url##*/}
   node=$(gh api "repos/$REPO/issues/$num" --jq .node_id)
   opened[$title]=$num
