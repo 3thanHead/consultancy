@@ -67,6 +67,17 @@ jobs:
       - name: Install Chromium and its system libraries
         run: npx playwright install --with-deps --only-shell chromium
       - run: make web-e2e
+      # Each failing test with its ticket and the ticket's board status.
+      # Reading the board needs PROJECT_TOKEN (the `project` scope); without
+      # it the status shows as unknown.
+      - name: Report failing tests by ticket
+        if: failure() && hashFiles('playwright-report/results.json') != ''
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          { echo "## End-to-end failures"; echo
+            ./scripts/e2e-failures.sh report playwright-report/results.json; } >>"$GITHUB_STEP_SUMMARY"
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
