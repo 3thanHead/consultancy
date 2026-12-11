@@ -35,11 +35,12 @@ declare -A fix=(
 )
 scans=(secrets go web)
 
-# The last lines of a scan's log, without ANSI colours or runner timestamps.
+# The last lines of a scan's log, without ANSI colours or runner timestamps,
+# or the Author and Email lines gitleaks prints: no personal data in the PR.
 log_tail() {
   local f="$LOG_DIR/$1.log"
   [[ -f $f ]] || { echo "(no log)"; return; }
-  sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9T:.-]+Z //' "$f" | tail -n 40
+  sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9T:.-]+Z //; /^[[:space:]]*(Author|Email):/d' "$f" | tail -n 40
 }
 
 failed=()
