@@ -64,7 +64,7 @@ make dev            # all services + web apps, Ctrl-C stops all
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
 make up             # optional: full stack + Postgres in Docker (site on :3000)
-make ci             # lint + test + build + end-to-end (same as CI)
+make ci             # lint + test + build + security (same as CI on every PR)
 ```
 
 ### End-to-end tests
@@ -77,9 +77,9 @@ make web-e2e                         # starts the stack (or reuses a running `ma
 make web-e2e E2E_ARGS="--project site --headed"   # one app, with the browser visible
 ```
 
-Every test names the ticket whose feature it checks, with a tag: `test("…", { tag: "@ticket-N" }, async ({ page }) => …)`. `make web-lint` (and CI's Web frontend job) fails on a test without one ([scripts/e2e-tags.sh](scripts/e2e-tags.sh)). When tests fail, the End-to-end job's summary lists each failing test with its ticket and the ticket's board status ([scripts/e2e-failures.sh](scripts/e2e-failures.sh)), so the nightly run and the release gate can reopen that ticket or file a bug against it.
+Every test names the ticket whose feature it checks, with a tag: `test("…", { tag: "@ticket-N" }, async ({ page }) => …)`. `make web-lint` (and CI's Web frontend job) fails on a test without one ([scripts/e2e-tags.sh](scripts/e2e-tags.sh)). When tests fail in the nightly run or the release gate, each failing test is listed with its ticket and the ticket's board status ([scripts/e2e-failures.sh](scripts/e2e-failures.sh)), so that ticket can be reopened or a bug filed against it.
 
-CI's **End-to-end** job runs them on every PR into `develop` and every push to `develop` and `main`; a PR into `main` runs them as the **Release QA** check instead (see Branching and environments). A failure fails the check and uploads the HTML report, traces and screenshots as the `playwright-report` artifact (kept 7 days); open a trace with `npx playwright show-trace`. In CI each test gets one retry, so a test that passes on retry is reported as flaky, not failed.
+They don't run on PRs into `develop` (they take minutes; run `make web-e2e` yourself while building a feature). CI runs them in two places only: the **Nightly sanity** run on `develop` (below) and the **Release QA** check on every PR into `main` (see Branching and environments). Both upload the HTML report, traces and screenshots as the `playwright-report` artifact on failure (kept 7 days); open a trace with `npx playwright show-trace`. In CI each test gets one retry, so a test that passes on retry is reported as flaky, not failed.
 
 The **Nightly sanity** workflow ([sanity.yml](.github/workflows/sanity.yml)) runs every test against `develop` at 07:00 UTC and turns each failure into board work ([sanity-triage.sh](.github/scripts/sanity-triage.sh)), by the failing test's ticket tag:
 

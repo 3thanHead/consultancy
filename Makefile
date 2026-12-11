@@ -94,7 +94,7 @@ build: go-build web-build ## Build everything
 test: go-test web-test ## Run all tests
 lint: go-lint web-lint tf-fmt-check ## Lint everything
 fmt: go-fmt web-fmt tf-fmt ## Format everything
-ci: lint test build tf-validate security web-e2e ## Run the same checks as CI
+ci: lint test build tf-validate security ## Run the same checks as CI (end-to-end tests run on release and nightly: make web-e2e)
 
 ##@ Go services (all)
 
