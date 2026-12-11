@@ -47,9 +47,9 @@ The harness is already set up: [playwright.config.ts](../../../playwright.config
 
 ```sh
 make web-lint                      # includes the ticket-tag check
-make web-e2e                       # every app's tests against the local stack
+make web-e2e                       # every app's tests against the local stack: CI won't run them on your PR
 ```
 
 - Break the feature on purpose once (or revert the fix, for a bug) and check that its test fails, then restore it.
 - In the PR description, list the tests added or changed and the acceptance criteria they cover. Criteria without a test (manual QA) stay in the ticket's QA checklist.
-- CI's End-to-end job runs every test on the PR; on failure its summary lists each failing test with its ticket and board status, and the `playwright-report` artifact has traces and screenshots (`npx playwright show-trace <trace.zip>`).
+- **CI doesn't run them on your PR.** PRs into `develop` run only the tag check (in `make web-lint`); the suite runs in the Nightly sanity run on `develop` and as the Release QA check on PRs into `main`. So run `make web-e2e` yourself before you push, and say in the PR description that it passed. When those runs fail, they list each failing test with its ticket and board status, move or file tickets, and upload the `playwright-report` artifact with traces and screenshots (`npx playwright show-trace <trace.zip>`).
