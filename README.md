@@ -64,8 +64,20 @@ make dev            # all services + web apps, Ctrl-C stops all
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
 make up             # optional: full stack + Postgres in Docker (site on :3000)
-make ci             # lint + test + build (same as CI)
+make ci             # lint + test + build + end-to-end (same as CI)
 ```
+
+### End-to-end tests
+
+Playwright tests each web app in a real browser against the local stack: every Go service and every app's dev server, with no GCP. Each app keeps its tests in `apps/<name>/e2e/*.spec.ts`, and [playwright.config.ts](playwright.config.ts) has one project per app (add one, with the app's port, when you add an app).
+
+```sh
+make web-e2e-install                 # once per Playwright version: the Chromium it drives
+make web-e2e                         # starts the stack (or reuses a running `make dev`) and runs every test
+make web-e2e E2E_ARGS="--project site --headed"   # one app, with the browser visible
+```
+
+CI's **End-to-end** job runs them on every PR and push to `develop` and `main`. A failure fails the check and uploads the HTML report, traces and screenshots as the `playwright-report` artifact (kept 7 days); open a trace with `npx playwright show-trace`. In CI each test gets one retry, so a test that passes on retry is reported as flaky, not failed.
 
 ## Branching and environments
 
