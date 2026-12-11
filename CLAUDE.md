@@ -19,7 +19,7 @@ This file holds the standards to follow. Where work stands lives on the project 
 - `docs/business-process.md`: how we find, agree, build and evolve client work around the client request pipeline. Update it when the business process changes.
 - `docs/decisions.md`: why the platform is built the way it is; one short entry per decision, newest first. Add one when a major choice is made.
 - `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
-- `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, run-checks)
+- `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, playwright-tests, run-checks)
 
 ## Tickets
 
@@ -48,6 +48,7 @@ Use the Makefile for everything (`make help`). Key ones:
 - Secrets: never in git. Each one is an env var: in `.env` locally, and a Secret Manager reference on the Cloud Run service in the cloud. Load it with `config.SecretString`, which returns a `config.Secret` that never prints, logs or encodes its value; call `Reveal()` only where the value is used. Add it to `.env.example` with a local value, never a real one. CI's Security scan checks for committed secrets and vulnerable dependencies (`make security`). Only a committed secret fails the check (follow "Leaked secrets" in the README); a vulnerable dependency gets a "## Security scan" review requesting changes on the PR. Fix it in that PR, or reply in the PR saying why not.
 - Shared Go code goes in `pkg/` only when two or more services need it.
 - Web: each app talks to the backend only through its `src/api/client.ts`; use the `@/` alias for `src/` imports.
+- End-to-end tests: every user-facing feature (a page, flow, form, dashboard section, or an API route an app calls) ships with Playwright tests in the same PR, tagged with its ticket. Write them while you build it, with the `playwright-tests` skill; never delete, skip or weaken one to get CI green.
 - Terraform: pin provider versions; never commit state or `*.tfvars`.
 - Branching: feature branches off `develop`; `main` is release.
 
