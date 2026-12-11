@@ -83,29 +83,37 @@ for s in "${failed[@]}"; do
   echo "::warning title=Security scan::${label[$s]} found issues; see the job summary."
 done
 
-if [[ -n ${PR:-} ]]; then
-  : "${REPO:?}"
+# Dismisses earlier change requests and posts the new one. It runs in an ||
+# list, where set -e is off, so each call checks its own status.
+review_pr() {
+  local stale id
   # Earlier Security scan reviews still requesting changes, from this workflow.
   stale=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" --jq \
-    ".[] | select(.user.login == \"github-actions[bot]\" and .state == \"CHANGES_REQUESTED\" and (.body | startswith(\"$marker\"))) | .id")
+    ".[] | select(.user.login == \"github-actions[bot]\" and .state == \"CHANGES_REQUESTED\" and (.body | startswith(\"$marker\"))) | .id") || return 1
   for id in $stale; do
     if $dry_run; then
       echo "would dismiss review $id"
     else
       gh api -X PUT "repos/$REPO/pulls/$PR/reviews/$id/dismissals" \
-        -f message="Superseded by the scan of ${SHA:0:7}." -f event=DISMISS >/dev/null
+        -f message="Superseded by the scan of ${SHA:0:7}." -f event=DISMISS >/dev/null || return 1
     fi
   done
-  if ((${#failed[@]})); then
-    if $dry_run; then
-      echo "would request changes on PR #$PR:"
-      cat "$report"
-    else
-      jq -n --rawfile body "$report" --arg sha "$SHA" \
-        '{commit_id: $sha, event: "REQUEST_CHANGES", body: $body}' |
-        gh api -X POST "repos/$REPO/pulls/$PR/reviews" --input - >/dev/null
-    fi
+  ((${#failed[@]})) || return 0
+  if $dry_run; then
+    echo "would request changes on PR #$PR:"
+    cat "$report"
+  else
+    jq -n --rawfile body "$report" --arg sha "$SHA" \
+      '{commit_id: $sha, event: "REQUEST_CHANGES", body: $body}' |
+      gh api -X POST "repos/$REPO/pulls/$PR/reviews" --input - >/dev/null || return 1
   fi
+}
+
+if [[ -n ${PR:-} ]]; then
+  : "${REPO:?}"
+  # A fork or Dependabot PR gets a read-only token: the summary and warnings
+  # above still stand, and the scan result decides the check, not the API.
+  review_pr || echo "::warning title=Security scan::Couldn't update the PR review (read-only token?); see the job summary."
 elif $dry_run; then
   cat "$report"
 fi

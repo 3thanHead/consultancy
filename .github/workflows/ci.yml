@@ -53,6 +53,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # to request changes, and dismiss that review once fixed
+    defaults:
+      run:
+        # Explicit, so steps run with -o pipefail: without it, GitHub runs
+        # `bash -e` and `| tee` hides each scan's exit status.
+        shell: bash
     env:
       # Keep in step with GITLEAKS_VERSION in the Makefile (checked below).
       GITLEAKS_VERSION: 8.30.1
@@ -71,8 +76,8 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tarball"
           echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
-      # Each scan tees its output for the report; the default shell's
-      # pipefail keeps the scan's exit status.
+      # Each scan tees its output for the report; pipefail (from the job's
+      # shell: bash) keeps the scan's exit status.
       - name: Secrets
         id: secrets
         continue-on-error: true
