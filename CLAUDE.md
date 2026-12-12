@@ -8,7 +8,9 @@ This file holds the standards to follow. Where work stands lives on the project 
 
 - `services/`: Go backend services, one Go module each, tied together by `go.work`
   - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
-  - `workflows` (:8081): also the "integrations service" on the architecture whiteboards; runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `services/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `services/workflows/README.md`. Other domain services (lead, customer portal, admin, home lab, IoT) are added with the add-go-service skill when their first real feature starts.
+  - `workflows` (:8081): also the "integrations service" on the architecture whiteboards; runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `services/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `services/workflows/README.md`.
+  - `lead` (:8082): the leads, their company and contact, in its own `lead` database; internal only, not on the gateway until requests carry a verified identity. See `services/lead/README.md`.
+  - Other domain services (customer portal, admin, home lab, IoT) are added with the add-go-service skill when their first real feature starts.
   - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
 - `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
 - `apps/`: static web apps, one npm workspace each, with one lockfile at the root (`package.json`, `.nvmrc`); `make web-*` runs on every app. Built with `apps/Dockerfile` (`--build-arg APP=<name>`) for docker-compose.

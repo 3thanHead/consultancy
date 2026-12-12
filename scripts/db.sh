@@ -32,6 +32,8 @@ case $target in
   prod) var=NEON_PROD_DATABASE_URL hint="check NEON_PROD_DATABASE_URL in .env" suffix=-prod ;;
   *) die "$usage" ;;
 esac
+# The docker-compose Postgres needs no .env.
+[[ $target != local ]] || : "${DATABASE_URL:=postgres://app:app@localhost:5432/consultancy?sslmode=disable}"
 url=${!var:-}
 url=${url%"${url##*[![:space:]]}"} # make keeps the space before a trailing comment
 [[ -n $url ]] || die "$var is not set (see .env.example)"

@@ -21,6 +21,7 @@ Follow the existing services (`services/workflows` and `services/gateway`). For 
 2. **Entrypoint**: `services/<name>/cmd/<name>/main.go`, which calls `config.Load("<name>", <port>)`, `logging.New` and `server.Run` (see `services/workflows/cmd/workflows/main.go`). The folder under `cmd/` must match the service name, because `make dev` and the Makefile look for it there. The port passed to `config.Load` is the service's only port setting: `make dev` and `make run-<name>` use it, and `PORT` overrides it. A secret the service needs is a `config.SecretString` env var (see "Secrets" in CLAUDE.md), with a local value in `.env.example`.
 3. **HTTP layer**: `services/<name>/internal/httpapi/router.go` exposing `NewRouter() http.Handler`, with routes under `/v1/<resource>`, plus `router_test.go`.
    Domain logic goes in `internal/<domain>/`, not in handlers.
+   A service with a database gets its own, named after it, with plain SQL migrations in `services/<name>/migrations/` that `make migrate` finds by itself (README, "Migrations"). Follow `services/lead`: a store interface with a memory default and a Postgres version, picked by `<NAME>_STORE`, and one set of tests run on both.
 4. **Wiring**:
    - `Makefile` and `make dev`: nothing. Both find every `services/<name>` with a `go.mod`.
    - `docker-compose.yml`: add a service block (copy an existing one, change `SERVICE` arg and `PORT`).
@@ -28,4 +29,4 @@ Follow the existing services (`services/workflows` and `services/gateway`). For 
    - If a web app needs it: add an upstream to `services/gateway/internal/httpapi/router.go` (`Upstreams` struct + `routes` map), its env var in `services/gateway/cmd/gateway/main.go`, and compose/.env.example.
 5. **Verify**: `make test-<name> lint-<name> build-<name>` and then `make ci`. When a web app starts using the service's routes through the gateway, add Playwright tests for that feature with the `playwright-tests` skill.
 
-Ports in use: `grep -h "config.Load(" services/*/cmd/*/main.go` (gateway 8080, workflows 8081). Use the next free port (8082 and up).
+Ports in use: `grep -h "config.Load(" services/*/cmd/*/main.go` (gateway 8080, workflows 8081, lead 8082). Use the next free port (8083 and up).

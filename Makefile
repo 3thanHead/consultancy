@@ -198,7 +198,7 @@ web-e2e: ## Playwright tests of every web app against the local stack (starts it
 ##@ Local stack (docker compose)
 
 .PHONY: up down logs
-up: ## Start postgres, all services and web
+up: db-up migrate ## Start and migrate Postgres, then all services and web
 	docker compose up --build -d
 
 down: ## Stop the local stack

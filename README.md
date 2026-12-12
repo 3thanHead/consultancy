@@ -18,6 +18,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 .
 ├── services/            # Go services (each its own module)
 │   ├── gateway/         # public API, proxies to internal services
+│   ├── lead/            # leads: source, stage, company and contact
 │   ├── workflows/       # business process state machine
 │   └── Dockerfile       # shared service image build
 ├── pkg/                 # shared Go library (config, logging, server)
@@ -65,7 +66,7 @@ make dev            # all services + web apps, Ctrl-C stops all
 
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
-make up             # optional: full stack + Postgres in Docker (site on :3000)
+make up             # optional: full stack + Postgres in Docker (site on :3000); needs psql
 make ci             # lint + test + build + security (same as CI on every PR)
 ```
 
