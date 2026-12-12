@@ -150,8 +150,26 @@ Reply only in inline threads. Don't post a PR comment that answers the review su
   - which were fixed;
   - which are waiting on them;
   - the PR link.
+- If the PR adds a migration, ask about running it (step 7).
 
 Then stop. Don't approve, merge or apply infrastructure. The owner reviews and merges, and infrastructure is applied only after the merge (see the `infra` skill).
+
+## 7. Ask about new migrations
+
+Migrations are applied by hand (README, "Migrations"), so a new `services/<name>/migrations/*.sql` file does nothing until someone runs it. When your work adds one, or a PR that adds one has just merged, end your message with a question naming the file, what it changes and the choices still open:
+
+| Choice | Runs | Offer it |
+|---|---|---|
+| **Local** | `make migrate` | Once the migration is tested, before or after the merge |
+| **Dev** (Neon) | `make migrate-dev` | Only once the PR has merged |
+
+For example: "`0002_track_stages.sql` adds the lead stage history. Do you want me to migrate **local**, **dev** or both?"
+
+- **Check first.** `make db-check` and `make db-check-dev` only read, and show what's pending. Don't ask about an environment that's up to date. If a check can't connect, say so and give the command to run instead.
+- **Run only what the owner picks**, then run that environment's check again and report the result. A yes covers the migrations you named, so ask again for later ones.
+- **Why dev waits for the merge:** an applied file never runs again, so a fix made in review wouldn't reach a database that already has it. Before the merge, offer local only, and say you'll ask about dev afterwards. If a file changes after it ran locally, tell the owner the local database needs it redone.
+- **Never offer prod here.** The owner asks for it, after dev has been checked.
+- **Connection strings hold passwords.** Make reads them from `.env`; never `source`, print or paste them. A git worktree has no `.env`, so run the target where the owner's `.env` is, or give them the command.
 
 ## Gotchas
 
