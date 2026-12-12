@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: Neon dev and prod are branches of one project
+
+**Decision:** dev and prod are two branches of one Neon project on the Free plan. This replaces "one Neon project each for dev and prod" in "Neon Postgres for the primary database" (2026-11-28); the rest of that entry stays. (#173)
+
+**Why:** this is how the owner set Neon up: one project and one API key to look after.
+
+**What it means:** the branches have separate data and connection strings, but share the project's Free plan limits (100 CU-hours, 1 GB, 5 GB of transfer a month). Heavy use in dev can suspend prod, so the Cost check shows the whole project's use next to each branch's. Before prod has clients, move it to its own project or a paid plan. A branch starts as a copy of its parent, roles and passwords included, so give dev and prod different passwords.
+
 ## 2026-12-12: Build the business flow before the complex GCP work
 
 **Decision:** MVP work still comes first on the board, but the rings change. After the foundations come the core services (workflows, object storage, the admin service) and the business flow (leads, email, intake, pricing, proposals, agreements, e-signature, payments, client operations, then login and the portal). Cloud runtime and operations (Cloud Run, edge routing, IAP, production deployment, observability, backups) follow them. This replaces the ring order in "Prioritize from the core of the platform outwards" (2026-12-10) and "Put MVP work first, core-outwards within it" (2026-12-11); putting `MVP` tickets first stays. The order is in the `github-project` skill.

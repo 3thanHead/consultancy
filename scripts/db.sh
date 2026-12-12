@@ -3,8 +3,8 @@
 # (make db-check, make migrate, and their -dev and -prod versions). Each
 # service has its own database, named after it, on the environment's server:
 #   local  DATABASE_URL           the docker-compose Postgres
-#   dev    NEON_DEV_DATABASE_URL  the Neon dev project
-#   prod   NEON_PROD_DATABASE_URL the Neon prod project
+#   dev    NEON_DEV_DATABASE_URL  the Neon dev branch
+#   prod   NEON_PROD_DATABASE_URL the Neon prod branch
 #
 # Usage: db.sh check|migrate local|dev|prod SERVICE...
 #

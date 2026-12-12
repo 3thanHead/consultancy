@@ -133,7 +133,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web apps or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project), with rows for the Neon dev and prod databases and for any other paid service the code uses, each by name. The GCP figures are estimates at realistic use, not actual spend, and free limits apply once across the billing account. Neon's start from its actual usage (below). It replaces the section on later pushes.
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web apps or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev and prod, plus the shared admin project if it ever costs anything), with a row for any other paid service the code uses, by name. These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. Neon has its own table of actual cost (below). It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
@@ -143,12 +143,14 @@ Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, 
 
 The label approves the estimate shown in the section. If a later push changes the estimate, the check removes the label and the owner approves again. The [gate script](.github/scripts/cost-check.sh), taken from the base branch so a PR can't change it, writes the section and passes or fails the check from its first line. The verdict comes from Claude reading code the PR's author wrote, so it backs up the owner's review rather than replacing it.
 
-**Neon's actual cost.** Below the estimate, the section shows what each Neon database has really used and cost this billing period, read from Neon's API by [neon-usage.sh](.github/scripts/neon-usage.sh) on every check. On the Free plan the cost is $0, and ⚠️ marks a limit that is 80% used, because Neon suspends a project that reaches one. On a paid plan the cost is worked out from usage and Neon's rates. To turn it on, for the dev and the prod project in the [Neon console](https://console.neon.tech):
+**Neon's actual cost.** Below the estimate, the section shows what the Neon dev and prod branches have really used and cost this billing period, read from Neon's API by [neon-usage.sh](.github/scripts/neon-usage.sh) on every check, and the whole project's use of the plan limits that the two share. On the Free plan the cost is $0, and ⚠️ marks a limit that is 80% used, because Neon suspends the project, dev and prod together, when it reaches one. On a paid plan the cost is worked out from usage and Neon's rates. To turn it on, from the [Neon console](https://console.neon.tech):
 
-1. Copy the project ID (the project's **Settings**) and save it: `gh variable set NEON_DEV_PROJECT_ID` (or `NEON_PROD_PROJECT_ID`).
-2. Create a key in the organization's **Settings** > **API keys** > **Create new** > **Project-scoped**, for that project only, and save it: `gh secret set NEON_DEV_API_KEY` (or `NEON_PROD_API_KEY`). Both commands prompt for the value. The key can change the project but not delete it; only the step that reads usage gets it.
+1. Create an API key and save it: `gh secret set NEON_API_KEY`. Only the step that reads usage gets it.
+2. Open the project's **Branches**, copy the ID of the dev and the prod branch (each starts with `br-`), and save them: `gh variable set NEON_DEV_BRANCH_ID` and `gh variable set NEON_PROD_BRANCH_ID`.
 
-Until then, the section says which project isn't tracked.
+Each command prompts for the value. The script finds the project from the branches. A **project-scoped** key (the organization's **Settings** > **API keys**) is the safest, because it can't delete the project; if the section then says it couldn't read the usage, also save the project ID with `gh variable set NEON_PROJECT_ID`.
+
+Until then, the section says what isn't tracked.
 
 Each report sits between `<!-- name:start -->` and `<!-- name:end -->` markers in the description ([pr-section.sh](.github/scripts/pr-section.sh)), and the rest of the description is left alone. When editing a PR description, keep those sections.
 
@@ -219,13 +221,13 @@ Each service with a database has its own, named after the service (`lead`), on t
 
 ### Database connection strings
 
-Locally, every service uses the docker-compose Postgres (`make up`, `postgres://app:app@localhost:5432/consultancy`), never a cloud database; only the `-dev` and `-prod` make targets above reach Neon from your machine. Dev and prod each use a Neon database (#173), and the connection string is kept in that project's `database-url` secret in Secret Manager:
+Locally, every service uses the docker-compose Postgres (`make up`, `postgres://app:app@localhost:5432/consultancy`), never a cloud database; only the `-dev` and `-prod` make targets above reach Neon from your machine. Dev and prod are two branches of one Neon project (#173), and each environment's connection string is kept in its GCP project's `database-url` secret in Secret Manager:
 
 - Terraform creates the secret, but not its value, so the string never lands in Terraform state or in git.
 - Services read its `latest` version, through the `database_url_secret` output of each environment root, so a new version takes effect the next time they start.
 - Admins can add, disable and destroy versions, but can't read them (`roles/secretmanager.secretVersionManager`, granted in the `projects` root).
 
-To get the string, open the Neon console, pick the dev or prod project, click **Connect**, and copy the connection string (pooled, starting `postgres://` and ending `?sslmode=require`). It includes the password, so copy it straight into the prompt below, not into a file.
+To get the string, open the Neon console, click **Connect**, pick the dev or prod branch, and copy the connection string (pooled, starting `postgres://` and ending `?sslmode=require`). It includes the password, so copy it straight into the prompt below, not into a file.
 
 To set or rotate a value, once the secret exists (after the environment's apply), sign in as yourself: `make auth` impersonates the read-only planner, which can't add versions. The string is read from your terminal, so it doesn't end up in your shell history:
 
@@ -278,7 +280,7 @@ Values you need, and where to find them:
 | `BILLING_ACCOUNT` | `gcloud billing accounts list` (the `ACCOUNT_ID` column, such as `XXXXXX-XXXXXX-XXXXXX`), or `billing_account` in `terraform.tfvars` |
 | Admins | `admins` in `terraform.tfvars`: each person's Google login, as `user:EMAIL` |
 | GitHub sign-in (step 7) | Created in step 5; `terraform -chdir=infra/terraform/projects output -raw github_workload_identity_provider` prints it |
-| Neon connection strings | Neon console → the dev or prod project → **Connect** → copy the connection string (see "Database connection strings") |
+| Neon connection strings | Neon console → **Connect** → the dev or prod branch → copy the connection string (see "Database connection strings") |
 
 If you have no `terraform.tfvars` yet, copy `terraform.tfvars.example` and fill it in from the commands above.
 
