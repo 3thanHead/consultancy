@@ -94,9 +94,7 @@ func (s *Store) Create(ctx context.Context, n lead.New) (lead.Lead, error) {
 			if err := tx.QueryRow(ctx, `
 				INSERT INTO contacts (company_id, name, email, phone)
 				VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''))
-				ON CONFLICT (email) DO UPDATE SET
-					phone = COALESCE(contacts.phone, EXCLUDED.phone),
-					company_id = COALESCE(contacts.company_id, EXCLUDED.company_id)
+				ON CONFLICT (email) DO UPDATE SET phone = COALESCE(contacts.phone, EXCLUDED.phone)
 				RETURNING id`, companyID, c.Name, c.Email, c.Phone).Scan(&contactID); err != nil {
 				return fmt.Errorf("save contact: %w", err)
 			}
