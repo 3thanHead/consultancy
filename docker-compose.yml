@@ -35,6 +35,7 @@ services:
       <<: *service-env
       PORT: "8080"
       WORKFLOWS_URL: http://workflows:8081
+      LEAD_URL: http://lead:8082
     ports: ["8080:8080"]
 
   workflows:
@@ -64,6 +65,11 @@ services:
   site:
     build: { context: ., dockerfile: apps/Dockerfile, args: { APP: site } }
     ports: ["3000:80"]
+    depends_on: [gateway]
+
+  staff:
+    build: { context: ., dockerfile: apps/Dockerfile, args: { APP: staff } }
+    ports: ["3001:80"]
     depends_on: [gateway]
 
 volumes:

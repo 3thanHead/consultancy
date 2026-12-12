@@ -1,7 +1,7 @@
 // Package httpapi exposes the lead service over HTTP.
 //
-// Leads hold people's contact details, and requests don't carry a verified
-// identity yet (#27, #28), so the public gateway must not route to it.
+// Leads hold people's contact details, so the public gateway only lets staff
+// through, and names them in staffHeader.
 package httpapi
 
 import (
@@ -21,9 +21,12 @@ const (
 	defaultLimit = 50
 	maxLimit     = 200
 
-	// localActor is recorded for every change until requests carry a verified
-	// identity (#27, #28).
-	localActor = "unauthenticated"
+	// staffHeader is the staff member making the request, set by the gateway,
+	// which drops any a client sends.
+	staffHeader = "X-Staff-Email"
+	// nobody is recorded for changes that don't come through the gateway, such
+	// as a workflow's, until those calls carry an identity too (#27).
+	nobody = "unauthenticated"
 )
 
 // NewRouter returns the service's HTTP routes.
@@ -32,9 +35,11 @@ func NewRouter(store lead.Store, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/leads", h.create)
 	mux.HandleFunc("GET /v1/leads", h.list)
+	mux.HandleFunc("GET /v1/leads/owners", h.owners)
 	mux.HandleFunc("GET /v1/leads/{id}", h.get)
 	mux.HandleFunc("POST /v1/leads/{id}/stage", h.move)
-	mux.HandleFunc("GET /v1/leads/{id}/stages", h.history)
+	mux.HandleFunc("POST /v1/leads/{id}/owner", h.assign)
+	mux.HandleFunc("GET /v1/leads/{id}/history", h.history)
 	return mux
 }
 
@@ -64,7 +69,7 @@ func (h *handlers) create(w http.ResponseWriter, r *http.Request) {
 	// Never log who the lead is.
 	h.log.Info("lead created", "lead", l.ID, "source", l.Source)
 	w.Header().Set("Location", "/v1/leads/"+l.ID)
-	server.WriteJSON(w, http.StatusCreated, l)
+	server.WriteJSON(w, http.StatusCreated, view(l))
 }
 
 func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
@@ -77,14 +82,51 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	leads, err := h.store.List(r.Context(), limit)
+	q := r.URL.Query()
+	f := lead.Filter{
+		Source: lead.Source(q.Get("source")), Stage: lead.Stage(q.Get("stage")), Search: q.Get("q"), Limit: limit,
+	}
+	if owner := q.Get("owner"); owner == "none" {
+		f.Unassigned = true
+	} else {
+		f.Owner = owner
+	}
+	f, err := f.Clean()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	leads, err := h.store.List(r.Context(), f)
 	if err != nil {
 		h.log.Error("list leads", "err", err)
 		writeError(w, http.StatusInternalServerError, "the leads couldn't be read")
 		return
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"leads": leads})
+	out := make([]leadView, len(leads))
+	for i, l := range leads {
+		out[i] = view(l)
+	}
+	server.WriteJSON(w, http.StatusOK, map[string]any{"leads": out})
 }
+
+func (h *handlers) owners(w http.ResponseWriter, r *http.Request) {
+	owners, err := h.store.Owners(r.Context())
+	if err != nil {
+		h.log.Error("list owners", "err", err)
+		writeError(w, http.StatusInternalServerError, "the owners couldn't be read")
+		return
+	}
+	server.WriteJSON(w, http.StatusOK, map[string]any{"owners": owners})
+}
+
+// leadView is a lead with the stages it can move to, so callers don't need
+// the rules.
+type leadView struct {
+	lead.Lead
+	NextStages []lead.Stage `json:"next_stages"`
+}
+
+func view(l lead.Lead) leadView { return leadView{l, lead.NextStages(l.Stage)} }
 
 func (h *handlers) get(w http.ResponseWriter, r *http.Request) {
 	l, err := h.store.Get(r.Context(), r.PathValue("id"))
@@ -95,7 +137,7 @@ func (h *handlers) get(w http.ResponseWriter, r *http.Request) {
 		h.log.Error("get lead", "err", err)
 		writeError(w, http.StatusInternalServerError, "the lead couldn't be read")
 	default:
-		server.WriteJSON(w, http.StatusOK, l)
+		server.WriteJSON(w, http.StatusOK, view(l))
 	}
 }
 
@@ -108,7 +150,7 @@ func (h *handlers) move(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "body must be one JSON object with stage and reason")
 		return
 	}
-	m, err := lead.Move{To: req.Stage, Reason: req.Reason, Actor: localActor}.Clean()
+	m, err := lead.Move{To: req.Stage, Reason: req.Reason, Actor: actor(r)}.Clean()
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -124,8 +166,41 @@ func (h *handlers) move(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "the lead couldn't be saved")
 	default:
 		h.log.Info("lead stage set", "lead", l.ID, "stage", l.Stage)
-		server.WriteJSON(w, http.StatusOK, l)
+		server.WriteJSON(w, http.StatusOK, view(l))
 	}
+}
+
+func (h *handlers) assign(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Owner *string `json:"owner"`
+	}
+	if !decode(w, r, &req) || req.Owner == nil {
+		writeError(w, http.StatusBadRequest, "body must be one JSON object with owner: an email, or empty for nobody")
+		return
+	}
+	a, err := lead.Assignment{Owner: *req.Owner, Actor: actor(r)}.Clean()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	l, err := h.store.Assign(r.Context(), r.PathValue("id"), a)
+	switch {
+	case errors.Is(err, lead.ErrNotFound):
+		writeError(w, http.StatusNotFound, "no such lead")
+	case err != nil:
+		h.log.Error("assign lead", "err", err)
+		writeError(w, http.StatusInternalServerError, "the lead couldn't be saved")
+	default:
+		h.log.Info("lead assigned", "lead", l.ID)
+		server.WriteJSON(w, http.StatusOK, view(l))
+	}
+}
+
+func actor(r *http.Request) string {
+	if email := r.Header.Get(staffHeader); email != "" {
+		return email
+	}
+	return nobody
 }
 
 func (h *handlers) history(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +212,7 @@ func (h *handlers) history(w http.ResponseWriter, r *http.Request) {
 		h.log.Error("get lead history", "err", err)
 		writeError(w, http.StatusInternalServerError, "the lead couldn't be read")
 	default:
-		server.WriteJSON(w, http.StatusOK, map[string]any{"stages": changes})
+		server.WriteJSON(w, http.StatusOK, map[string]any{"changes": changes})
 	}
 }
 
