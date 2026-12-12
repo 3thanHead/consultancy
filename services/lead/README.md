@@ -2,17 +2,19 @@
 
 Keeps the leads: possible clients, where each came from, and the company and person behind it. It runs on port 8082.
 
-It's internal. Leads hold people's contact details, and requests don't carry a verified identity yet, so the public gateway doesn't route to it.
+Leads hold people's contact details, so the gateway lets only staff reach it, at `/api/v1/leads`, and names them in the `X-Staff-Email` header. The service trusts that header, so nothing but the gateway and the workflows service may call it. Staff use it through the lead dashboard (`apps/staff`).
 
 ## API
 
 | Request | Returns |
 |---|---|
 | `POST /v1/leads` | 201 and the new lead; 400 says what's wrong |
-| `GET /v1/leads?limit=50` | `{"leads": [...]}`, newest first; `limit` is 1 to 200 |
+| `GET /v1/leads?limit=50` | `{"leads": [...]}`, newest first; `limit` is 1 to 200. Filters: `source`, `stage`, `owner` (an email, or `none`) and `q` (in the company's name or domain, or the contact's name or email) |
+| `GET /v1/leads/owners` | `{"owners": [...]}`: everyone who has a lead |
 | `GET /v1/leads/{id}` | The lead, or 404 |
 | `POST /v1/leads/{id}/stage` with `{"stage": "...", "reason": "..."}` | The lead at its new stage; 409 if it can't move there from where it is |
-| `GET /v1/leads/{id}/stages` | `{"stages": [...]}`: every move, oldest first, with its reason, actor and time |
+| `POST /v1/leads/{id}/owner` with `{"owner": "..."}` | The lead with its new owner: a staff member's email, or empty for nobody |
+| `GET /v1/leads/{id}/history` | `{"changes": [...]}`: every change to its stage or owner, oldest first, with the values before and after, reason, actor and time |
 
 ```sh
 curl -X POST localhost:8082/v1/leads -d '{
@@ -23,6 +25,7 @@ curl -X POST localhost:8082/v1/leads -d '{
 }'
 ```
 
+- Every lead comes with `next_stages`, the stages it can move to.
 - `source` is `research_agent`, `web_plugin`, `contact_us` or `manual`.
 - A lead needs a company, a contact or both, each with a name.
 - A company is recognised by its domain and a contact by their email. A new lead for a known one links to it and doesn't change its stored details, except to fill in a missing phone number.
@@ -47,7 +50,7 @@ curl -X POST localhost:8082/v1/leads -d '{
 - Moving a lead to the stage it's at already does nothing, so a caller can safely try again.
 - Workflows move leads with the `lead/set-stage` action ([workflows README](../workflows/README.md#actions)).
   No template uses it yet: the public gateway starts workflows without sign-in, so one that moves leads has to wait for verified identities (#27, #28).
-- The actor is `unauthenticated` until requests carry a verified identity.
+- The actor of a change is the staff member the gateway names, or `unauthenticated` for calls that don't come through it, such as a workflow's.
 
 ## Storage
 

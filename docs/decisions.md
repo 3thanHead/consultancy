@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: The gateway identifies staff and tells the services
+
+**Decision:** the gateway decides who is staff. Only they reach the staff routes (`/api/v1/leads` and `/api/v1/me`), and the service behind gets their email in `X-Staff-Email`, which the gateway sets itself and drops from every client request. `STAFF_AUTH` picks how staff are identified: `local` makes everyone one test staff member, and `off` refuses everyone. (#323)
+
+**Why:** the lead dashboard has to record who made each change, and staff sign-in through IAP (#27) comes later with the cloud work. With one check in one place, each service stays simple, and adding IAP changes only the gateway. The alternative was for every service to verify sign-ins itself, which repeats the check in each one.
+
+**What it means:** the gateway won't start with `STAFF_AUTH=local` on Cloud Run, so a missing setting can't open the leads to the public. Until #27 adds IAP, cloud environments set `off`. Services trust the header, so they must stay private: only the gateway and other services may call them.
+
 ## 2026-12-12: Neon dev and prod are branches of one project
 
 **Decision:** dev and prod are two branches of one Neon project on the Free plan. This replaces "one Neon project each for dev and prod" in "Neon Postgres for the primary database" (2026-11-28); the rest of that entry stays. (#173)

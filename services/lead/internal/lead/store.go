@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 )
@@ -22,15 +23,22 @@ type Store interface {
 	Create(ctx context.Context, n New) (Lead, error)
 	// Get returns a lead, or ErrNotFound.
 	Get(ctx context.Context, id string) (Lead, error)
-	// List returns up to limit leads, newest first.
-	List(ctx context.Context, limit int) ([]Lead, error)
+	// List returns up to f.Limit leads that match f, newest first. f must come
+	// from Filter.Clean.
+	List(ctx context.Context, f Filter) ([]Lead, error)
+	// Owners returns everyone who has a lead, in order.
+	Owners(ctx context.Context) ([]string, error)
 	// Move moves a lead to another stage, records the change and returns the
 	// lead. It returns ErrNotFound, or ErrStage if the lead can't move there.
 	// A lead that's there already stays as it is, with nothing recorded, so a
 	// caller can safely try again. m must come from Move.Clean.
 	Move(ctx context.Context, id string, m Move) (Lead, error)
-	// History returns the moves a lead made, oldest first, or ErrNotFound.
-	History(ctx context.Context, id string) ([]StageChange, error)
+	// Assign gives a lead to its new owner, records the change and returns the
+	// lead, or ErrNotFound. If they have it already, nothing is recorded. a must
+	// come from Assignment.Clean.
+	Assign(ctx context.Context, id string, a Assignment) (Lead, error)
+	// History returns every change to a lead, oldest first, or ErrNotFound.
+	History(ctx context.Context, id string) ([]Change, error)
 }
 
 // MemoryStore is a Store that loses its leads when the service stops.
@@ -46,7 +54,7 @@ type memoryLead struct {
 	lead    Lead // without Company and Contact
 	company *Company
 	contact *Contact
-	history []StageChange
+	history []Change
 }
 
 // NewMemoryStore returns an empty in-memory store.
@@ -121,33 +129,67 @@ func (m *MemoryStore) Move(_ context.Context, id string, mv Move) (Lead, error) 
 	if err := CheckMove(l.lead.Stage, mv.To); err != nil {
 		return Lead{}, err
 	}
-	now := time.Now().UTC()
-	l.history = append(l.history, StageChange{
-		From: l.lead.Stage, To: mv.To, Reason: mv.Reason, Actor: mv.Actor, ChangedAt: now,
-	})
-	l.lead.Stage, l.lead.UpdatedAt = mv.To, now
+	l.record(Change{Field: FieldStage, From: string(l.lead.Stage), To: string(mv.To), Reason: mv.Reason, Actor: mv.Actor})
+	l.lead.Stage = mv.To
 	return l.copy(), nil
 }
 
+// Assign implements Store.
+func (m *MemoryStore) Assign(_ context.Context, id string, a Assignment) (Lead, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l, err := m.find(id)
+	if err != nil {
+		return Lead{}, err
+	}
+	if l.lead.Owner != a.Owner {
+		l.record(Change{Field: FieldOwner, From: l.lead.Owner, To: a.Owner, Actor: a.Actor})
+		l.lead.Owner = a.Owner
+	}
+	return l.copy(), nil
+}
+
+func (l *memoryLead) record(c Change) {
+	c.ChangedAt = time.Now().UTC()
+	l.history = append(l.history, c)
+	l.lead.UpdatedAt = c.ChangedAt
+}
+
 // History implements Store.
-func (m *MemoryStore) History(_ context.Context, id string) ([]StageChange, error) {
+func (m *MemoryStore) History(_ context.Context, id string) ([]Change, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	l, err := m.find(id)
 	if err != nil {
 		return nil, err
 	}
-	return append([]StageChange{}, l.history...), nil
+	return append([]Change{}, l.history...), nil
 }
 
 // List implements Store.
-func (m *MemoryStore) List(_ context.Context, limit int) ([]Lead, error) {
+func (m *MemoryStore) List(_ context.Context, f Filter) ([]Lead, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	out := []Lead{}
-	for i := len(m.leads) - 1; i >= 0 && len(out) < limit; i-- {
-		out = append(out, m.leads[i].copy())
+	for i := len(m.leads) - 1; i >= 0 && len(out) < f.Limit; i-- {
+		if l := m.leads[i].copy(); f.matches(l) {
+			out = append(out, l)
+		}
 	}
+	return out, nil
+}
+
+// Owners implements Store.
+func (m *MemoryStore) Owners(context.Context) ([]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []string{}
+	for _, l := range m.leads {
+		if o := l.lead.Owner; o != "" && !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	slices.Sort(out)
 	return out, nil
 }
 

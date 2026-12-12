@@ -86,14 +86,59 @@ var errBroken = errors.New("password=hunter2")
 func (brokenStore) Create(context.Context, lead.New) (lead.Lead, error) {
 	return lead.Lead{}, errBroken
 }
-func (brokenStore) Get(context.Context, string) (lead.Lead, error) { return lead.Lead{}, errBroken }
-func (brokenStore) List(context.Context, int) ([]lead.Lead, error) { return nil, errBroken }
+func (brokenStore) Get(context.Context, string) (lead.Lead, error)         { return lead.Lead{}, errBroken }
+func (brokenStore) List(context.Context, lead.Filter) ([]lead.Lead, error) { return nil, errBroken }
 
 func (brokenStore) Move(context.Context, string, lead.Move) (lead.Lead, error) {
 	return lead.Lead{}, errBroken
 }
-func (brokenStore) History(context.Context, string) ([]lead.StageChange, error) {
+func (brokenStore) History(context.Context, string) ([]lead.Change, error) {
 	return nil, errBroken
+}
+
+func (brokenStore) Owners(context.Context) ([]string, error) { return nil, errBroken }
+func (brokenStore) Assign(context.Context, string, lead.Assignment) (lead.Lead, error) {
+	return lead.Lead{}, errBroken
+}
+
+func TestAssignAndFilter(t *testing.T) {
+	h := NewRouter(lead.NewMemoryStore(), slog.New(slog.DiscardHandler))
+	var l lead.Lead
+	if err := json.Unmarshal(do(h, "POST", "/v1/leads", `{"source":"manual","contact":{"name":"Ana"}}`).Body.Bytes(), &l); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/leads/" + l.ID
+	for _, body := range []string{"{}", `{"owner":"ana"}`, `{"owner":"a@example.com","actor":"me"}`} {
+		if rec := do(h, "POST", path+"/owner", body); rec.Code != 400 {
+			t.Errorf("assign %s = %d %s, want 400", body, rec.Code, rec.Body)
+		}
+	}
+	req := httptest.NewRequest("POST", path+"/owner", strings.NewReader(`{"owner":"Kim@example.com"}`))
+	req.Header.Set(staffHeader, "boss@example.com")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"owner":"kim@example.com"`) || !strings.Contains(rec.Body.String(), `"next_stages":["contacted"`) {
+		t.Errorf("assign = %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "GET", path+"/history", ""); !strings.Contains(rec.Body.String(), `"field":"owner","from":"","to":"kim@example.com","reason":"","actor":"boss@example.com"`) {
+		t.Errorf("history = %s", rec.Body)
+	}
+	if rec := do(h, "GET", "/v1/leads/owners", ""); strings.TrimSpace(rec.Body.String()) != `{"owners":["kim@example.com"]}` {
+		t.Errorf("owners = %s", rec.Body)
+	}
+	for query, want := range map[string]bool{
+		"owner=kim@example.com": true, "owner=none": false, "owner=boss@example.com": false,
+		"source=manual&stage=new&q=ANA": true, "source=contact_us": false, "stage=won": false, "q=bob": false,
+	} {
+		if rec := do(h, "GET", "/v1/leads?"+query, ""); rec.Code != 200 || strings.Contains(rec.Body.String(), l.ID) != want {
+			t.Errorf("%s = %d %s, want the lead: %v", query, rec.Code, rec.Body, want)
+		}
+	}
+	for _, query := range []string{"source=billboard", "stage=lunch", "q=" + strings.Repeat("a", 201), "q=%00"} {
+		if rec := do(h, "GET", "/v1/leads?"+query, ""); rec.Code != 400 {
+			t.Errorf("%.30s = %d, want 400", query, rec.Code)
+		}
+	}
 }
 
 func TestMoveAndHistory(t *testing.T) {
@@ -103,7 +148,7 @@ func TestMoveAndHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := "/v1/leads/" + l.ID
-	if rec := do(h, "GET", path+"/stages", ""); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"stages":[]}` {
+	if rec := do(h, "GET", path+"/history", ""); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"changes":[]}` {
 		t.Errorf("new lead's history = %d %s", rec.Code, rec.Body)
 	}
 	for _, tc := range []struct {
@@ -123,11 +168,11 @@ func TestMoveAndHistory(t *testing.T) {
 			t.Errorf("%s = %d %s, want %d %q", tc.body, rec.Code, rec.Body, tc.status, tc.want)
 		}
 	}
-	rec := do(h, "GET", path+"/stages", "")
-	if !strings.Contains(rec.Body.String(), `"from":"contacted","to":"declined","reason":"Too expensive","actor":"unauthenticated"`) {
+	rec := do(h, "GET", path+"/history", "")
+	if !strings.Contains(rec.Body.String(), `"field":"stage","from":"contacted","to":"declined","reason":"Too expensive","actor":"unauthenticated"`) {
 		t.Errorf("history = %s", rec.Body)
 	}
-	if rec := do(h, "GET", "/v1/leads/nope/stages", ""); rec.Code != 404 {
+	if rec := do(h, "GET", "/v1/leads/nope/history", ""); rec.Code != 404 {
 		t.Errorf("unknown lead's history = %d", rec.Code)
 	}
 }
@@ -139,7 +184,9 @@ func TestStoreErrorsAreNotShown(t *testing.T) {
 		do(h, "GET", "/v1/leads", ""),
 		do(h, "GET", "/v1/leads/x", ""),
 		do(h, "POST", "/v1/leads/x/stage", `{"stage":"won"}`),
-		do(h, "GET", "/v1/leads/x/stages", ""),
+		do(h, "GET", "/v1/leads/x/history", ""),
+		do(h, "POST", "/v1/leads/x/owner", `{"owner":""}`),
+		do(h, "GET", "/v1/leads/owners", ""),
 	} {
 		if rec.Code != 500 || strings.Contains(rec.Body.String(), "hunter2") {
 			t.Errorf("response = %d %s", rec.Code, rec.Body)

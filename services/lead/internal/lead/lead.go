@@ -5,7 +5,6 @@ package lead
 import (
 	"errors"
 	"fmt"
-	"net/mail"
 	"regexp"
 	"slices"
 	"strings"
@@ -47,6 +46,7 @@ type Lead struct {
 	ID        string    `json:"id"`
 	Source    Source    `json:"source"`
 	Stage     Stage     `json:"stage"`
+	Owner     string    `json:"owner"` // the email of who works it, or ""
 	Company   *Company  `json:"company,omitempty"`
 	Contact   *Contact  `json:"contact,omitempty"`
 	Notes     string    `json:"notes"`
@@ -75,7 +75,7 @@ type NewContact struct {
 	Phone string `json:"phone"`
 }
 
-// ErrInvalid means a New lead is missing something or has a bad value. The
+// ErrInvalid means a request is missing something or has a bad value. The
 // error's text says what, without repeating the value.
 var ErrInvalid = errors.New("invalid lead")
 
@@ -141,10 +141,8 @@ func (n New) Clean() (New, error) {
 		if c.Name == "" {
 			return invalid("contact.name is required")
 		}
-		if c.Email != "" {
-			if a, err := mail.ParseAddress(c.Email); err != nil || a.Address != c.Email {
-				return invalid("contact.email must be an email address")
-			}
+		if c.Email != "" && !validEmail(c.Email) {
+			return invalid("contact.email must be an email address")
 		}
 	}
 	return n, nil

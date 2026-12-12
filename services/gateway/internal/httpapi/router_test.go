@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+func nobody(*http.Request) (string, bool) { return "", false }
+
 type fakeTokens struct{ audiences []string }
 
 func (f *fakeTokens) Token(_ context.Context, audience string) (string, error) {
@@ -25,7 +27,7 @@ func TestProxiesToUpstream(t *testing.T) {
 	defer upstream.Close()
 
 	tokens := &fakeTokens{}
-	router, err := NewRouter(Upstreams{Workflows: upstream.URL}, tokens)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL}, tokens, nobody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +65,7 @@ func TestNoTokenSourceSendsNoServerlessAuth(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	router, err := NewRouter(Upstreams{Workflows: upstream.URL}, nil)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL}, nil, nobody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +76,7 @@ func TestNoTokenSourceSendsNoServerlessAuth(t *testing.T) {
 }
 
 func TestInvalidUpstream(t *testing.T) {
-	if _, err := NewRouter(Upstreams{Workflows: "not a url"}, nil); err == nil {
+	if _, err := NewRouter(Upstreams{Workflows: "not a url"}, nil, nobody); err == nil {
 		t.Fatal("expected error for invalid upstream URL")
 	}
 }

@@ -13,15 +13,22 @@ import (
 // Upstreams holds base URLs of the internal services.
 type Upstreams struct {
 	Workflows string
+	Lead      string
 }
 
 // NewRouter builds the gateway router. Requests to /api/v1/<resource>
 // are forwarded to the owning service with the /api prefix stripped.
 // When tokens is non-nil, each upstream request carries a Google ID token
 // for that upstream (required for private Cloud Run services).
-func NewRouter(u Upstreams, tokens TokenSource) (http.Handler, error) {
-	routes := map[string]string{
-		"workflows": u.Workflows,
+// Only those staff identifies reach the staff resources, and the service is
+// told who they are in StaffHeader.
+func NewRouter(u Upstreams, tokens TokenSource, staff StaffAuth) (http.Handler, error) {
+	routes := []struct {
+		resource, upstream string
+		staff              bool
+	}{
+		{"workflows", u.Workflows, false},
+		{"leads", u.Lead, true},
 	}
 
 	mux := http.NewServeMux()
@@ -29,14 +36,21 @@ func NewRouter(u Upstreams, tokens TokenSource) (http.Handler, error) {
 		server.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	for resource, raw := range routes {
-		target, err := url.Parse(raw)
+	mux.Handle("GET /api/v1/me", staffOnly(staff, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		server.WriteJSON(w, http.StatusOK, map[string]string{"email": staffEmail(r.Context())})
+	})))
+
+	for _, route := range routes {
+		target, err := url.Parse(route.upstream)
 		if err != nil || target.Scheme == "" || target.Host == "" {
-			return nil, fmt.Errorf("upstream for %q: invalid URL %q", resource, raw)
+			return nil, fmt.Errorf("upstream for %q: invalid URL %q", route.resource, route.upstream)
 		}
 		proxy := http.StripPrefix("/api", newProxy(target, tokens))
-		mux.Handle("/api/v1/"+resource, proxy)
-		mux.Handle("/api/v1/"+resource+"/", proxy)
+		if route.staff {
+			proxy = staffOnly(staff, proxy)
+		}
+		mux.Handle("/api/v1/"+route.resource, proxy)
+		mux.Handle("/api/v1/"+route.resource+"/", proxy)
 	}
 	return mux, nil
 }
@@ -48,6 +62,10 @@ func newProxy(target *url.URL, tokens TokenSource) *httputil.ReverseProxy {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.SetXForwarded()
+			pr.Out.Header.Del(StaffHeader)
+			if email := staffEmail(pr.In.Context()); email != "" {
+				pr.Out.Header.Set(StaffHeader, email)
+			}
 		},
 	}
 	if tokens != nil {

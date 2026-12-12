@@ -22,7 +22,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 │   ├── workflows/       # business process state machine
 │   └── Dockerfile       # shared service image build
 ├── pkg/                 # shared Go library (config, logging, server)
-├── apps/                # static web apps, npm workspaces (site: the public website)
+├── apps/                # static web apps, npm workspaces (site: the public website, staff: the staff dashboards)
 ├── package.json         # npm workspace root for apps/ and packages/
 ├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
 ├── docs/system-architecture.md # the whole system: diagrams, flows, node catalog
@@ -62,11 +62,12 @@ make setup          # install deps
 cp .env.example .env  # optional; make loads it
 make dev            # all services + web apps, Ctrl-C stops all
                     #   site     http://localhost:5173 (each app sets its own port)
+                    #   staff    http://localhost:5174
                     #   gateway  http://localhost:8080
 
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
-make up             # optional: full stack + Postgres in Docker (site on :3000); needs psql
+make up             # optional: full stack + Postgres in Docker (site on :3000, staff on :3001); needs psql
 make ci             # lint + test + build + security (same as CI on every PR)
 ```
 

@@ -57,7 +57,7 @@ func open(ctx context.Context, url config.Secret, database string) (*Store, erro
 	}
 	var migrated bool
 	// The table the newest migration adds.
-	err = db.QueryRow(ctx, `SELECT to_regclass('lead_stage_changes') IS NOT NULL`).Scan(&migrated)
+	err = db.QueryRow(ctx, `SELECT to_regclass('lead_changes') IS NOT NULL`).Scan(&migrated)
 	var pgErr *pgconn.PgError
 	const noSuchDatabase = "3D000"
 	if (err == nil && !migrated) || (errors.As(err, &pgErr) && pgErr.Code == noSuchDatabase) {
@@ -115,7 +115,7 @@ func (s *Store) Create(ctx context.Context, n lead.New) (lead.Lead, error) {
 }
 
 const selectLeads = `
-	SELECT l.id, l.source, l.stage, l.notes, l.created_at, l.updated_at,
+	SELECT l.id, l.source, l.stage, l.owner, l.notes, l.created_at, l.updated_at,
 		co.id, co.name, co.domain, ct.id, ct.name, ct.email, ct.phone
 	FROM leads l
 	LEFT JOIN companies co ON co.id = l.company_id
@@ -143,8 +143,13 @@ func (s *Store) Get(ctx context.Context, id string) (lead.Lead, error) {
 }
 
 // List implements lead.Store.
-func (s *Store) List(ctx context.Context, limit int) ([]lead.Lead, error) {
-	rows, err := s.db.Query(ctx, selectLeads+`ORDER BY l.created_at DESC, l.id LIMIT $1`, limit)
+func (s *Store) List(ctx context.Context, f lead.Filter) ([]lead.Lead, error) {
+	rows, err := s.db.Query(ctx, selectLeads+`
+		WHERE ($1 = '' OR l.source = $1) AND ($2 = '' OR l.stage = $2)
+			AND ($3 = '' OR l.owner = $3) AND (NOT $4 OR l.owner = '')
+			AND ($5 = '' OR strpos(lower(concat_ws(E'\n', co.name, co.domain, ct.name, ct.email)), $5) > 0)
+		ORDER BY l.created_at DESC, l.id LIMIT $6`,
+		string(f.Source), string(f.Stage), f.Owner, f.Unassigned, f.Search, f.Limit)
 	if err != nil {
 		return nil, fmt.Errorf("list leads: %w", err)
 	}
@@ -155,34 +160,74 @@ func (s *Store) List(ctx context.Context, limit int) ([]lead.Lead, error) {
 	return out, nil
 }
 
+// Owners implements lead.Store.
+func (s *Store) Owners(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT owner COLLATE "C" FROM leads WHERE owner <> '' ORDER BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("list owners: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("list owners: %w", err)
+	}
+	return out, nil
+}
+
 // Move implements lead.Store.
 func (s *Store) Move(ctx context.Context, id string, m lead.Move) (lead.Lead, error) {
+	return s.change(ctx, id, func(l current) (lead.Change, error) {
+		c := lead.Change{Field: lead.FieldStage, From: string(l.stage), To: string(m.To), Reason: m.Reason, Actor: m.Actor}
+		if l.stage == m.To {
+			return c, nil
+		}
+		return c, lead.CheckMove(l.stage, m.To)
+	})
+}
+
+// Assign implements lead.Store.
+func (s *Store) Assign(ctx context.Context, id string, a lead.Assignment) (lead.Lead, error) {
+	return s.change(ctx, id, func(l current) (lead.Change, error) {
+		return lead.Change{Field: lead.FieldOwner, From: l.owner, To: a.Owner, Actor: a.Actor}, nil
+	})
+}
+
+// current is what a change to a lead starts from.
+type current struct {
+	stage lead.Stage
+	owner string
+}
+
+// change makes and records the change that decide returns, unless its From and
+// To are the same. The lead is locked meanwhile, so two changes at once can't
+// both start from the same values.
+func (s *Store) change(ctx context.Context, id string, decide func(current) (lead.Change, error)) (lead.Lead, error) {
 	if !uuidPattern.MatchString(id) {
 		return lead.Lead{}, lead.ErrNotFound
 	}
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		// Locked, so two moves at once can't both start from the same stage.
-		var from lead.Stage
-		err := tx.QueryRow(ctx, `SELECT stage FROM leads WHERE id = $1 FOR UPDATE`, id).Scan(&from)
+		var l current
+		err := tx.QueryRow(ctx, `SELECT stage, owner FROM leads WHERE id = $1 FOR UPDATE`, id).Scan(&l.stage, &l.owner)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return lead.ErrNotFound
 		}
 		if err != nil {
-			return fmt.Errorf("read stage: %w", err)
+			return fmt.Errorf("read lead: %w", err)
 		}
-		if from == m.To {
-			return nil
-		}
-		if err := lead.CheckMove(from, m.To); err != nil {
+		c, err := decide(l)
+		if err != nil || c.From == c.To {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE leads SET stage = $2, updated_at = now() WHERE id = $1`, id, m.To); err != nil {
-			return fmt.Errorf("save stage: %w", err)
+		update := `UPDATE leads SET stage = $2, updated_at = now() WHERE id = $1`
+		if c.Field == lead.FieldOwner {
+			update = `UPDATE leads SET owner = $2, updated_at = now() WHERE id = $1`
+		}
+		if _, err := tx.Exec(ctx, update, id, c.To); err != nil {
+			return fmt.Errorf("save %s: %w", c.Field, err)
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO lead_stage_changes (lead_id, from_stage, to_stage, reason, actor)
-			VALUES ($1, $2, $3, $4, $5)`, id, from, m.To, m.Reason, m.Actor); err != nil {
-			return fmt.Errorf("save stage change: %w", err)
+			INSERT INTO lead_changes (lead_id, field, from_value, to_value, reason, actor)
+			VALUES ($1, $2, $3, $4, $5, $6)`, id, c.Field, c.From, c.To, c.Reason, c.Actor); err != nil {
+			return fmt.Errorf("record %s change: %w", c.Field, err)
 		}
 		return nil
 	})
@@ -193,24 +238,24 @@ func (s *Store) Move(ctx context.Context, id string, m lead.Move) (lead.Lead, er
 }
 
 // History implements lead.Store.
-func (s *Store) History(ctx context.Context, id string) ([]lead.StageChange, error) {
+func (s *Store) History(ctx context.Context, id string) ([]lead.Change, error) {
 	if _, err := s.Get(ctx, id); err != nil {
 		return nil, err
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT from_stage, to_stage, reason, actor, changed_at
-		FROM lead_stage_changes WHERE lead_id = $1 ORDER BY id`, id)
+		SELECT field, from_value, to_value, reason, actor, changed_at
+		FROM lead_changes WHERE lead_id = $1 ORDER BY id`, id)
 	if err != nil {
-		return nil, fmt.Errorf("get stage changes: %w", err)
+		return nil, fmt.Errorf("get lead changes: %w", err)
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (lead.StageChange, error) {
-		var c lead.StageChange
-		err := row.Scan(&c.From, &c.To, &c.Reason, &c.Actor, &c.ChangedAt)
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (lead.Change, error) {
+		var c lead.Change
+		err := row.Scan(&c.Field, &c.From, &c.To, &c.Reason, &c.Actor, &c.ChangedAt)
 		c.ChangedAt = c.ChangedAt.UTC()
 		return c, err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("get stage changes: %w", err)
+		return nil, fmt.Errorf("get lead changes: %w", err)
 	}
 	return out, nil
 }
@@ -218,7 +263,7 @@ func (s *Store) History(ctx context.Context, id string) ([]lead.StageChange, err
 func scanLead(row pgx.CollectableRow) (lead.Lead, error) {
 	var l lead.Lead
 	var coID, coName, coDomain, ctID, ctName, ctEmail, ctPhone *string
-	if err := row.Scan(&l.ID, &l.Source, &l.Stage, &l.Notes, &l.CreatedAt, &l.UpdatedAt,
+	if err := row.Scan(&l.ID, &l.Source, &l.Stage, &l.Owner, &l.Notes, &l.CreatedAt, &l.UpdatedAt,
 		&coID, &coName, &coDomain, &ctID, &ctName, &ctEmail, &ctPhone); err != nil {
 		return lead.Lead{}, err
 	}

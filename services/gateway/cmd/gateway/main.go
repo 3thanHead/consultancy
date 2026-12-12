@@ -17,6 +17,7 @@ func main() {
 
 	upstreams := httpapi.Upstreams{
 		Workflows: config.String("WORKFLOWS_URL", "http://localhost:8081"),
+		Lead:      config.String("LEAD_URL", "http://localhost:8082"),
 	}
 
 	// On Cloud Run the backends are private; UPSTREAM_AUTH=google makes the
@@ -26,7 +27,15 @@ func main() {
 		tokens = httpapi.NewMetadataTokenSource()
 	}
 
-	router, err := httpapi.NewRouter(upstreams, tokens)
+	// Cloud Run always sets K_SERVICE.
+	staff, err := httpapi.NewStaffAuth(config.String("STAFF_AUTH", "local"),
+		config.String("STAFF_EMAIL", "staff@example.com"), config.String("K_SERVICE", "") != "")
+	if err != nil {
+		log.Error("invalid staff sign-in config", "err", err)
+		os.Exit(1)
+	}
+
+	router, err := httpapi.NewRouter(upstreams, tokens, staff)
 	if err != nil {
 		log.Error("invalid upstream config", "err", err)
 		os.Exit(1)

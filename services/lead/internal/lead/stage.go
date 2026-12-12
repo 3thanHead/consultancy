@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -48,15 +47,6 @@ type Move struct {
 	Actor  string // who asked
 }
 
-// StageChange is one move a lead made.
-type StageChange struct {
-	From      Stage     `json:"from"`
-	To        Stage     `json:"to"`
-	Reason    string    `json:"reason"`
-	Actor     string    `json:"actor"`
-	ChangedAt time.Time `json:"changed_at"`
-}
-
 // ErrStage means a lead can't move to a stage from the one it's at.
 var ErrStage = errors.New("the lead can't move to that stage")
 
@@ -78,6 +68,9 @@ func (m Move) Clean() (Move, error) {
 	}
 	return m, nil
 }
+
+// NextStages returns the stages a lead can move to from one.
+func NextStages(from Stage) []Stage { return slices.Clone(moves[from]) }
 
 // CheckMove returns ErrStage unless a lead can move from one stage to another.
 func CheckMove(from, to Stage) error {

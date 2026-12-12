@@ -97,14 +97,14 @@ func TestStore(t *testing.T, newStore func(t *testing.T) lead.Store) {
 
 	t.Run("list is newest first, up to the limit", func(t *testing.T) {
 		s := newStore(t)
-		if got, err := s.List(ctx, 10); err != nil || got == nil || len(got) != 0 {
+		if got, err := s.List(ctx, lead.Filter{Limit: 10}); err != nil || got == nil || len(got) != 0 {
 			t.Errorf("empty list = %#v, %v; want an empty slice", got, err)
 		}
 		var ids []string
 		for range 3 {
 			ids = append(ids, create(t, s, lead.New{Source: lead.SourceManual, Contact: &lead.NewContact{Name: "Ana"}}).ID)
 		}
-		got, err := s.List(ctx, 2)
+		got, err := s.List(ctx, lead.Filter{Limit: 2})
 		if err != nil || len(got) != 2 || got[0].ID != ids[2] || got[1].ID != ids[1] {
 			t.Errorf("List(2) = %+v, %v; want the last two, newest first", got, err)
 		}
@@ -127,9 +127,9 @@ func TestStore(t *testing.T, newStore func(t *testing.T) lead.Store) {
 		if err != nil || len(history) != len(path) {
 			t.Fatalf("History = %+v, %v; want %d moves", history, err, len(path))
 		}
-		from := lead.StageNew
+		from := "new"
 		for i, c := range history {
-			if c.From != from || c.To != path[i] || c.Reason != "because" || c.Actor != "ops" || c.ChangedAt.IsZero() {
+			if c.Field != lead.FieldStage || c.From != from || c.To != string(path[i]) || c.Reason != "because" || c.Actor != "ops" || c.ChangedAt.IsZero() {
 				t.Errorf("move %d = %+v", i, c)
 			}
 			from = c.To
@@ -146,6 +146,79 @@ func TestStore(t *testing.T, newStore func(t *testing.T) lead.Store) {
 		history, err := s.History(ctx, l.ID)
 		if !reflect.DeepEqual(got, l) || err != nil || history == nil || len(history) != 0 {
 			t.Errorf("after a refused move: %+v, history %#v, %v", got, history, err)
+		}
+	})
+
+	t.Run("assigning", func(t *testing.T) {
+		s := newStore(t)
+		l := create(t, s, lead.New{Source: lead.SourceManual, Contact: &lead.NewContact{Name: "Ana"}})
+		if owners, err := s.Owners(ctx); l.Owner != "" || err != nil || owners == nil || len(owners) != 0 {
+			t.Errorf("new lead's owner = %q; owners = %#v, %v", l.Owner, owners, err)
+		}
+		other := create(t, s, lead.New{Source: lead.SourceManual, Contact: &lead.NewContact{Name: "Bo"}})
+		if _, err := s.Assign(ctx, other.ID, lead.Assignment{Owner: "al@example.com", Actor: "boss"}); err != nil {
+			t.Fatal(err)
+		}
+		for _, owner := range []string{"kim@example.com", "kim@example.com", "", "kim@example.com"} {
+			if got, err := s.Assign(ctx, l.ID, lead.Assignment{Owner: owner, Actor: "boss"}); err != nil || got.Owner != owner || got.Stage != lead.StageNew {
+				t.Fatalf("Assign(%q) = %+v, %v", owner, got, err)
+			}
+		}
+		if owners, err := s.Owners(ctx); err != nil || !reflect.DeepEqual(owners, []string{"al@example.com", "kim@example.com"}) {
+			t.Errorf("owners = %v, %v", owners, err)
+		}
+		history, err := s.History(ctx, l.ID)
+		if err != nil || len(history) != 3 {
+			t.Fatalf("History = %+v, %v; want 3 changes", history, err)
+		}
+		if c := history[1]; c.Field != lead.FieldOwner || c.From != "kim@example.com" || c.To != "" || c.Actor != "boss" || c.ChangedAt.IsZero() {
+			t.Errorf("unassigning recorded %+v", c)
+		}
+	})
+
+	t.Run("filters", func(t *testing.T) {
+		s := newStore(t)
+		a := create(t, s, lead.New{Source: lead.SourceContactUs,
+			Company: &lead.NewCompany{Name: "100% Acme", Domain: "acme.example"}, Contact: &lead.NewContact{Name: "Ana", Email: "ana@mail.example"}})
+		b := create(t, s, lead.New{Source: lead.SourceManual, Contact: &lead.NewContact{Name: "Bo"}})
+		c := create(t, s, lead.New{Source: lead.SourceManual, Company: &lead.NewCompany{Name: "Cobalt"}})
+		if _, err := s.Assign(ctx, a.ID, lead.Assignment{Owner: "kim@example.com", Actor: "boss"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Move(ctx, b.ID, lead.Move{To: lead.StageContacted, Actor: "boss"}); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			f    lead.Filter
+			want []string
+		}{
+			{lead.Filter{}, []string{c.ID, b.ID, a.ID}},
+			{lead.Filter{Source: lead.SourceManual}, []string{c.ID, b.ID}},
+			{lead.Filter{Stage: lead.StageContacted}, []string{b.ID}},
+			{lead.Filter{Owner: "KIM@example.com"}, []string{a.ID}},
+			{lead.Filter{Unassigned: true}, []string{c.ID, b.ID}},
+			{lead.Filter{Unassigned: true, Stage: lead.StageNew}, []string{c.ID}},
+			{lead.Filter{Search: " ACME "}, []string{a.ID}},
+			{lead.Filter{Search: "mail.ex"}, []string{a.ID}},
+			{lead.Filter{Search: "bo"}, []string{b.ID}},
+			{lead.Filter{Search: "cob"}, []string{c.ID}},
+			{lead.Filter{Search: "0%"}, []string{a.ID}},
+			{lead.Filter{Search: "%"}, []string{a.ID}},
+			{lead.Filter{Search: "_"}, nil},
+		} {
+			tc.f.Limit = 10
+			f, err := tc.f.Clean()
+			if err != nil {
+				t.Fatal(err)
+			}
+			leads, err := s.List(ctx, f)
+			var got []string
+			for _, l := range leads {
+				got = append(got, l.ID)
+			}
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("List(%+v) = %v, %v; want %v", f, got, err, tc.want)
+			}
 		}
 	})
 
@@ -176,6 +249,9 @@ func TestStore(t *testing.T, newStore func(t *testing.T) lead.Store) {
 			}
 			if _, err := s.Move(ctx, id, lead.Move{To: lead.StageContacted, Actor: "ops"}); !errors.Is(err, lead.ErrNotFound) {
 				t.Errorf("Move(%q) = %v, want ErrNotFound", id, err)
+			}
+			if _, err := s.Assign(ctx, id, lead.Assignment{Actor: "ops"}); !errors.Is(err, lead.ErrNotFound) {
+				t.Errorf("Assign(%q) = %v, want ErrNotFound", id, err)
 			}
 			if _, err := s.History(ctx, id); !errors.Is(err, lead.ErrNotFound) {
 				t.Errorf("History(%q) = %v, want ErrNotFound", id, err)
