@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Move parent issues (each followed by its sub-issues) to the top of the board, in the order given.
+# Move parent issues and their sub-issues (nested ones included) to the top of the board, depth first:
+# every MVP issue first, then the rest, each group in the order given.
 #
 # Usage: reorder.sh ISSUE_NUMBER [ISSUE_NUMBER ...] [--after ISSUE_NUMBER] [--dry-run]
 #
@@ -11,7 +12,7 @@ REPO=3thanHead/consultancy
 OWNER=3thanHead
 PROJECT=9
 
-usage() { sed -n '4p' "$0" | sed 's/^# //' >&2; exit 2; }
+usage() { sed -n '5p' "$0" | sed 's/^# //' >&2; exit 2; }
 
 order=() after="" dry=0
 while (($#)); do
@@ -24,12 +25,25 @@ while (($#)); do
 done
 ((${#order[@]})) || usage
 
-seq=()
+# Prints "NUMBER IS_MVP" for an issue, then for its sub-issues and theirs, depth first.
+walk() {
+  local flag subs s
+  flag=$(gh issue view "$1" --repo "$REPO" --json labels --jq '[.labels[].name] | index("MVP") != null') # exits on a bad number
+  echo "$1 $flag"
+  subs=$(gh api "repos/$REPO/issues/$1/sub_issues" --paginate --jq '.[].number')
+  for s in $subs; do walk "$s"; done
+}
+
+# Every MVP issue first, then the rest, each keeping the order given. The board's
+# columns mix parents and sub-issues, so a non-MVP sub-issue of an MVP parent must
+# not sit above MVP work in its column.
+first=() last=()
 for n in "${order[@]}"; do
-  seq+=("$n")
-  subs=$(gh api "repos/$REPO/issues/$n/sub_issues" --paginate --jq '.[].number') # exits on a bad number
-  [[ -n $subs ]] && mapfile -t sub_list <<<"$subs" && seq+=("${sub_list[@]}")
+  while read -r s flag; do
+    if [[ $flag == true ]]; then first+=("$s"); else last+=("$s"); fi
+  done < <(walk "$n")
 done
+seq=(${first[@]+"${first[@]}"} ${last[@]+"${last[@]}"})
 
 if [[ $dry == 1 ]]; then
   echo "order${after:+ (after #$after)}: ${seq[*]/#/#}"

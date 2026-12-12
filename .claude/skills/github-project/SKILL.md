@@ -112,22 +112,23 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 - When moving an issue to another epic, remove its old epic label.
 
 ### Priority
-- Priority is the order on the board; there is no Priority field. Order from the core of the platform outwards: what everything else depends on comes first, then each ring that builds on it, and the periphery (AI agents and plugins, the home lab, growth tooling) last. The `epic: system` node tickets go last: they're done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-10).
-- Within a ring, order by dependency. Each parent is followed by its sub-issues, and sub-issues of sub-issues follow theirs.
-- Re-run the order with `scripts/reorder.sh` (below) after adding parents, passing every open top-level parent in this order. It moves only direct sub-issues, so re-place a nested block afterwards with `reorder.sh N --after M` (for example `reorder.sh 269 --after 60`), and move new sub-issues, which land at the bottom of the board, under their parent.
+- Priority is the order on the board; there is no Priority field. **MVP work comes first:** every `MVP` ticket, parent or sub-issue, sits above every other ticket, so each board column starts with MVP work. Each group is ordered in rings: foundations, core services and the business flow first, then the complex GCP work, then delivery, and the periphery (growth tooling, the home lab, AI agents and plugins) last. The `epic: system` node tickets go last: they're done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-12, which changes the rings; 2026-12-11 for MVP first).
+- Within a ring, order by dependency. Within each group, a parent is followed by its sub-issues, and sub-issues of sub-issues follow theirs; the board's hierarchy view nests them under their parent.
+- Re-run the order with `scripts/reorder.sh` (below) after adding parents or changing the `MVP` label, passing every open top-level parent in the ring order below. The script does the rest: it walks each parent's sub-issues, nested ones included, and moves every `MVP` ticket above the others. Pass the system nodes in a second run with `--after` the last item, so they stay at the bottom.
 
-The current order (2026-12-10), from the core outwards:
+The rings (2026-12-12), with parents in the order to pass them:
 
-1. **Foundations:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #289 monorepo layout, #177 migrations, #185 tenancy, #198 ADRs, #189 API contracts, #10 sanity, end-to-end and Playwright tests, #194 images in CI.
-2. **Runtime and access:** #29 Cloud Run, #294 edge routing decision (load balancer cost, gateway), #27 IAP and IAM, #28 login, #206 gateway hardening, #21 production deployment.
-3. **Core platform services:** #4 workflows service, #266, #213 object storage, #201 observability, #220 backups, #210 audit logging, #340 admin service, #18 client operations team, #11 lifecycle.
-4. **Core business domain:** #435 business model, #20 pricing, #321 lead service, #31 customer portal, #438 client request pipeline, #104 proposals and the written plan, #30 agreements, #230 Documenso, #7 e-signature, #13 payments, #9 email, #19 intake and scheduling.
-5. **Delivery:** #12 onboarding, #136 kickoff, #26 access, #8 infra split and client projects, #2 multi-cloud access, #38 agentic delivery, #33 backlog, #25 QA, #35 demos, #154 acceptance, #36 release, #162 handoff and export, #32 documents and IP, #39 managed support, #34 change requests, #37 renewals.
-6. **Client-facing surface:** #3 website, #23 progress timeline, #24 demo showcase, #14 video calls.
-7. **Growth and tooling:** #325 outreach, #330 social content, #217 dependency updates and releases, #17 feature flags.
-8. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #313 agents, #317 IoT.
-9. **AI agents and plugins:** #15 lead research agent, #100 AI assessment, #223 LLM options.
-10. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
+1. **Foundations:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #289 monorepo layout, #177 migrations, #185 tenancy, #198 ADRs, #189 API contracts.
+2. **Core services:** #4 workflows service, #266, #11 lifecycle, #213 object storage, #340 admin service.
+3. **Business flow:** #321 lead service, #9 email, #19 intake and scheduling, #20 pricing, #435 business model, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #18 client operations team, #28 login, #31 customer portal, #438 client request pipeline, #3 website, #14 video calls.
+4. **Cloud runtime and operations:** #10 sanity, end-to-end and Playwright tests, #194 images in CI, #29 Cloud Run, #294 edge routing decision (load balancer cost, gateway), #27 IAP and IAM, #206 gateway hardening, #21 production deployment, #201 observability, #220 backups, #210 audit logging.
+5. **Delivery:** #12 onboarding and kickoff, #26 access, #8 infra split and client projects, #2 multi-cloud access, #38 agentic delivery, #36 release, #162 handoff and export, #32 documents and IP, #39 managed support.
+6. **Growth and tooling:** #325 outreach, #330 social content, #217 dependency updates and releases, #17 feature flags.
+7. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #313 agents, #317 IoT.
+8. **AI agents and plugins:** #15 lead research agent, #100 AI assessment, #223 LLM options.
+9. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
+
+Todo holds the business flow work that runs locally. A cloud-only sub-issue (a Terraform, deploy or bucket ticket) stays in Backlog even when its parent is in Todo.
 
 ### Bug label
 `bug` marks a defect in a feature that already works, or did: a regression, or something that never met its acceptance criteria. It tells bugs apart from new work on the board and in `gh issue list --label bug`.
@@ -136,7 +137,7 @@ The current order (2026-12-10), from the core outwards:
 - A bug's acceptance criteria say what works again, and that a test (`playwright-tests` skill) covers it.
 
 ### MVP label
-`MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a proposal, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP.
+`MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a written plan with a price, tier and exit terms, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Staff work leads and proposals on the lead dashboard behind IAP. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP, and so are the prospect workspace and the client request pipeline: the first written plan is drafted by hand from discovery. See [decisions.md](../../../docs/decisions.md) (2026-12-11).
 - Label sub-issues individually. A parent gets `MVP` if any of its sub-issues has it.
 - The label sits alongside the epic label; it is not an epic. Add or remove it only when the user asks or agrees.
 
@@ -159,7 +160,7 @@ The current order (2026-12-10), from the core outwards:
   - **Free tier:** anything that could cost money says "$0 or approved" or "confirm cost with the owner".
   - **Security:** least privilege and access logging, where they apply.
   - The rules themselves are in `CLAUDE.md` and the `infra` skill.
-- The QA checklist depends on the kind of work (`app`, `infra`, `ci`, `docs` or `research`). Use `research` for investigation tickets: the deliverable is a written recommendation, and any spend to run it needs approval. It is defined in `scripts/apply_plan.sh`, and #10 and #25 implement the QA flow it relies on.
+- The QA checklist depends on the kind of work (`app`, `infra`, `ci`, `docs` or `research`). Use `research` for investigation tickets: the deliverable is a written recommendation, and any spend to run it needs approval. It is defined in `scripts/apply_plan.sh`, and #10 and #345 implement the QA flow it relies on.
 
 ## Bulk ticket creation (the process)
 

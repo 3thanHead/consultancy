@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: Build the business flow before the complex GCP work
+
+**Decision:** MVP work still comes first on the board, but the rings change. After the foundations come the core services (workflows, object storage, the admin service) and the business flow (leads, email, intake, pricing, proposals, agreements, e-signature, payments, client operations, then login and the portal). Cloud runtime and operations (Cloud Run, edge routing, IAP, production deployment, observability, backups) follow them. This replaces the ring order in "Prioritize from the core of the platform outwards" (2026-12-10) and "Put MVP work first, core-outwards within it" (2026-12-11); putting `MVP` tickets first stays. The order is in the `github-project` skill.
+
+**Why:** the owner wants the business services and workflows built first. The local-first rule makes that possible: they run with `make dev` or `make up`, using local implementations and fakes, so they don't need the cloud work.
+
+**What it means:** Todo holds the locally buildable business flow tickets, and cloud-only tickets wait in Backlog, including cloud-only sub-issues of a parent in Todo. Nothing new is deployed until the cloud ring starts, so problems that only show up on GCP will surface later.
+
 ## 2026-12-12: Migrate each service's schema with goose, from the service's own binary
 
 **Decision:** each service with a database owns one Postgres schema, named after it, and its SQL migrations in `services/<name>/migrations`. They run with [goose](https://github.com/pressly/goose), built into the service's binary as a `migrate` command (`make migrate`, `make migrate-<service>`). A service checks its schema version at startup and refuses to run on an old one; it never migrates by itself. (#178)
@@ -9,6 +17,14 @@ Why the platform is built the way it is. Each entry records one decision: what w
 **Why:** the workflows service created its tables at startup with `IF NOT EXISTS`, which can't change a table that already exists. goose is free, uses plain SQL files, and runs as a Go library, so there's no separate tool to install or image to build. golang-migrate does the same job, but leaves the database marked dirty after a failed migration, to be fixed by hand. Migrating at startup was rejected because several Cloud Run instances can start at once, and a failed migration should stop the deploy, not the running service.
 
 **What it means:** services never share tables. Code names tables with their schema, because a connection pooler such as Neon's doesn't keep `search_path`. The deploy has to run `migrate` before the new revision starts (#180), over a direct connection.
+
+## 2026-12-11: Put MVP work first, core-outwards within it
+
+**Decision:** the board puts every `MVP` ticket, parent or sub-issue, above every other ticket, so each status column starts with MVP work. Each group keeps the core-outwards ring order (foundations first, AI agents and plugins last), with each parent followed by its sub-issues. The `epic: system` node tickets stay last. This replaces the order in "Prioritize from the core of the platform outwards" (2026-12-10); the rings themselves stay. The MVP scope was re-checked against the system architecture at the same time: the lead service and lead dashboard, the admin service's client accounts, the workflow engine core with Postgres-backed runs, staff access through IAP and the edge routing decision, and the pricing, written plan and exit terms (with their legal review) joined it; embedded video calls and the consultant task queue left it. The prospect workspace and the client request pipeline stay out: the first written plan is drafted by hand from discovery.
+
+**Why:** with every ticket on the board, core-outwards put hundreds of non-MVP tickets (API contracts, audit logging, delivery tooling) ahead of what a first client needs. Ordering the rings inside the MVP still builds each piece on finished work beneath it, without delaying the first signed client.
+
+**What it means:** pick work from the top of the board. A new parent goes in its ring, in the MVP group if it carries the `MVP` label. Adding or removing the label moves it between the groups, so re-run the order after any label change.
 
 ## 2026-12-11: Gate releases on the Playwright sanity suite, with a free soft gate
 
