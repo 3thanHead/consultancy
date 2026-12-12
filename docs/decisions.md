@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: One database per service, migrated by hand per environment
+
+**Decision:** each service with a database has its own, named after it (`lead`), on the environment's Postgres server. Its migrations are plain SQL files in `services/<name>/migrations`, applied by hand with `make migrate` (local), `make migrate-dev` and `make migrate-prod`, which cover every service. Local is the docker-compose Postgres; dev and prod are Neon, from connection strings in `.env`. (#322)
+
+**Why:** one script over `psql` is enough while there are few tables, and the owner wants to choose when each environment changes. The alternative was goose built into each service's binary, with a check at startup (PR #516, closed): more code and wiring than the platform needs yet.
+
+**What it means:** migrate dev, check it, then migrate prod, before deploying code that needs the change. There is no automatic rollback: write a new migration that undoes the change. Running migrations in the deploy stays open in #180. This changes "Local runs never use Neon" in one way: the `-dev` and `-prod` make targets reach Neon from your machine, but services run locally still don't.
+
 ## 2026-12-11: Gate releases on the Playwright sanity suite, with a free soft gate
 
 **Decision:** every PR into `main` runs the whole Playwright suite as the **Release QA** check ([release-qa.yml](../.github/workflows/release-qa.yml)). On failure the workflow turns the PR back into a draft, which GitHub won't merge, comments with the failing tests by ticket, and triages them on the board like the nightly run: tickets in QA go back to In Progress, and regressions in Done features get a `BUG:` ticket. A later passing run says the release can be marked ready; the workflow never marks it ready or merges.

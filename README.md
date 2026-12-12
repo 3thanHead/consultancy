@@ -194,9 +194,24 @@ make tf-init tf-plan TF_DIR=infra/terraform/projects
 make tf-init tf-plan
 ```
 
+### Migrations
+
+Each service with a database has its own, named after the service (`lead`), on the same Postgres server. Its migrations are plain SQL files, `services/<name>/migrations/NNNN_<what>.sql`, and you apply them by hand ([scripts/db.sh](scripts/db.sh), which needs `psql`):
+
+| Environment | Migrate | Check the connection and migrations | Connection string in `.env` |
+|---|---|---|---|
+| Local (Docker; `make db-up` starts it) | `make migrate` | `make db-check` | `DATABASE_URL` |
+| Neon dev | `make migrate-dev` | `make db-check-dev` | `NEON_DEV_DATABASE_URL` |
+| Neon prod | `make migrate-prod` | `make db-check-prod` | `NEON_PROD_DATABASE_URL` |
+
+- Each target covers every service's database, and migrating creates any that are missing. Migrate dev and check it before prod; `make migrate-prod` asks you to type `prod` first.
+- The local targets refuse a server that isn't on this machine. End a Neon string at `?sslmode=require`.
+- Each file runs in one transaction and is recorded in the database's `schema_migrations` table, so running it again is safe.
+- Add a new file to change a schema; never edit one that has merged. There's no automatic rollback: write a new migration that undoes the change.
+
 ### Database connection strings
 
-Locally, every service uses the docker-compose Postgres (`make up`, `postgres://app:app@localhost:5432/consultancy`), never a cloud database. Dev and prod each use a Neon database (#173), and the connection string is kept in that project's `database-url` secret in Secret Manager:
+Locally, every service uses the docker-compose Postgres (`make up`, `postgres://app:app@localhost:5432/consultancy`), never a cloud database; only the `-dev` and `-prod` make targets above reach Neon from your machine. Dev and prod each use a Neon database (#173), and the connection string is kept in that project's `database-url` secret in Secret Manager:
 
 - Terraform creates the secret, but not its value, so the string never lands in Terraform state or in git.
 - Services read its `latest` version, through the `database_url_secret` output of each environment root, so a new version takes effect the next time they start.
