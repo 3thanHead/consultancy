@@ -132,7 +132,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web apps or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project), plus an External row for paid services outside GCP (such as Neon, Upstash or third-party APIs, each with its own free tier). These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. It replaces the section on later pushes.
+Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web apps or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev, prod, and the shared admin project), with rows for the Neon dev and prod databases and for any other paid service the code uses, each by name. The GCP figures are estimates at realistic use, not actual spend, and free limits apply once across the billing account. Neon's start from its actual usage (below). It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
@@ -141,6 +141,13 @@ Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, 
 | May cost money, or it can't tell | Fails until the owner adds the `cost approved` label |
 
 The label approves the estimate shown in the section. If a later push changes the estimate, the check removes the label and the owner approves again. The [gate script](.github/scripts/cost-check.sh), taken from the base branch so a PR can't change it, writes the section and passes or fails the check from its first line. The verdict comes from Claude reading code the PR's author wrote, so it backs up the owner's review rather than replacing it.
+
+**Neon's actual cost.** Below the estimate, the section shows what each Neon database has really used and cost this billing period, read from Neon's API by [neon-usage.sh](.github/scripts/neon-usage.sh) on every check. On the Free plan the cost is $0, and ⚠️ marks a limit that is 80% used, because Neon suspends a project that reaches one. On a paid plan the cost is worked out from usage and Neon's rates. To turn it on, for the dev and the prod project in the [Neon console](https://console.neon.tech):
+
+1. Copy the project ID (the project's **Settings**) and save it: `gh variable set NEON_DEV_PROJECT_ID` (or `NEON_PROD_PROJECT_ID`).
+2. Create a key in the organization's **Settings** > **API keys** > **Create new** > **Project-scoped**, for that project only, and save it: `gh secret set NEON_DEV_API_KEY` (or `NEON_PROD_API_KEY`). Both commands prompt for the value. The key can change the project but not delete it; only the step that reads usage gets it.
+
+Until then, the section says which project isn't tracked.
 
 Each report sits between `<!-- name:start -->` and `<!-- name:end -->` markers in the description ([pr-section.sh](.github/scripts/pr-section.sh)), and the rest of the description is left alone. When editing a PR description, keep those sections.
 
