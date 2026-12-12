@@ -7,6 +7,7 @@
 # With --after, the block is placed after that issue instead of at the top.
 # --dry-run prints the order without moving anything. Needs gh (with the project scope) and jq.
 set -euo pipefail
+shopt -s inherit_errexit # so a failed gh call inside $(walk) stops the script
 
 REPO=3thanHead/consultancy
 OWNER=3thanHead
@@ -39,9 +40,10 @@ walk() {
 # not sit above MVP work in its column.
 first=() last=()
 for n in "${order[@]}"; do
+  tree=$(walk "$n") # not < <(walk): that would hide a failure and drop the issues
   while read -r s flag; do
     if [[ $flag == true ]]; then first+=("$s"); else last+=("$s"); fi
-  done < <(walk "$n")
+  done <<<"$tree"
 done
 seq=(${first[@]+"${first[@]}"} ${last[@]+"${last[@]}"})
 
