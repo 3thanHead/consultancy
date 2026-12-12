@@ -15,17 +15,17 @@ The business flow from the owner's whiteboards (2026-12-05), drawn in [docs/init
 | Cold calls, LinkedIn, cold emails, AI outbound sales agent | #325 outreach, #9 email service |
 | Client operations team | #18 client operations team tooling, #340 admin service |
 | Pricing: tiers, hosting, add-ons, service catalog | #20 |
-| Proposal, sales closer | #104 proposals |
-| E-sign provider, contracting | #7 e-signature, #230 Documenso, #30 agreements |
+| Proposal, sales closer | #104 proposals and the written plan (#449) |
+| E-sign provider, contracting | #230 Documenso, #30 agreements |
 | Billing | #13 payments and invoicing |
-| Engagement, onboarding | #12 onboarding, #100 assessment, #136 kickoff |
-| Tech consult and demo | #35 demo and review, #24 demo builds, #14 video calls |
+| Engagement, onboarding | #12 onboarding and kickoff, #100 assessment |
+| Tech consult and demo | #438 request pipeline (previews and acceptance, #444), #14 video calls |
 | Access management | #26 client deployment access, #2 multi-cloud access, #8 client GCP projects |
-| Tech implementation, rapid agentic workflow, Claude skills and subagents | #38 agentic delivery workflow, #33 backlog, #25 QA, #34 change requests |
-| Customer portal, progress monitor | #31 portal, #23 timeline, #28 login |
-| Deployment (self-hosted or client-hosted) | #36 release and deploy, #154 acceptance testing |
+| Tech implementation, rapid agentic workflow, Claude skills and subagents | #38 agentic delivery workflow (client boards, #140; shared CI and QA, #345), #438 request pipeline (changes are requests) |
+| Customer portal, progress monitor | #31 portal, #445 request status and history, #346 progress, #28 login |
+| Deployment (self-hosted or client-hosted) | #36 release and deploy, #444 client acceptance |
 | Client offboarding, IP transfer, handoff | #162 handoff, #32 documents and IP |
-| Managed service | #39 managed support, #37 renewals |
+| Managed service | #39 managed support, #467 quarterly review |
 
 The platform behind it: #4 workflows (the whiteboards' integrations service), #201 system monitor, and the home lab (#301 tunnel, #305 home lab service, #317 IoT).
 
@@ -116,21 +116,21 @@ flowchart TD
 | J–K | #100 AI-assisted preliminary assessment |
 | L–O | #20 discovery, scoping and pricing |
 | P–S | #104 proposal creation and review |
-| T–V | #7 e-signature (provider: #230 self-hosted Documenso) |
+| T–V | #230 self-hosted Documenso (workflow and reminders: #236) |
 | W | #31 client portal |
 | X, AX | #13 payments and invoicing |
 | Y, AF | #12 onboarding |
 | Z | #32 documents and IP |
 | AA–AE | #26 client deployment access (uses #2 multi-cloud access) |
-| AG | #136 kickoff and requirements approval |
-| AH | #33 backlog and milestones |
+| AG | #137 kickoff (under #12); requirements are approved requests (#442) |
+| AH | #443 approved requests become tickets on the client board (#140) |
 | AI | #38 development workflow and architecture |
-| AJ–AK | #25 QA and security checks |
-| AL–AM | #35 demo and review (#24 demo builds) |
-| AN–AP | #34 change requests |
-| AQ–AT | #154 client acceptance testing |
+| AJ–AK | #345 tests, Security scan and review in client repos |
+| AL–AM | #444 preview and accept (#76 preview environments) |
+| AN–AP | #441 quoted requests, #442 client approval |
+| AQ–AT | #444 client acceptance per request |
 | AU–AV, AX | #36 release approval, deploy, final invoice |
 | AW | #162 handoff |
 | AY–BA | #39 managed support |
-| BB–BD | #37 closure and renewals |
+| BB–BD | #467 quarterly review, #469 follow-ups, #347 offboarding |
 | whole flow | #11 lifecycle definition, #4 workflows service, #18 client operations team tooling |
