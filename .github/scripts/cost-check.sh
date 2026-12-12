@@ -3,8 +3,10 @@
 # fails the check from its verdict, for the Cost check workflow.
 #
 # Usage:
-#   cost-check.sh post REPORT   write REPORT to the description's Cost check
-#                               section (pr-section.sh), then gate on it
+#   cost-check.sh post REPORT [USAGE]
+#                               write REPORT, then the USAGE section if there
+#                               is one (neon-usage.sh), to the description's
+#                               Cost check section (pr-section.sh), then gate
 #   cost-check.sh gate          gate on the section already written, after a
 #                               `cost approved` label is added or removed
 # Env: GH_TOKEN, REPO (owner/name), PR, SHA (the PR's head commit).
@@ -38,7 +40,9 @@ estimate() {
 old=$("$section" get cost-check)
 case $mode in
   post)
-    report=${2:?usage: cost-check.sh post REPORT}
+    report=${2:?usage: cost-check.sh post REPORT [USAGE]}
+    usage=""
+    [[ ! -s ${3:-} ]] || usage=$(<"$3")$'\n\n'
     if [[ ! -s $report ]]; then
       echo "::error::The cost check wrote no report."
       exit 1
@@ -61,8 +65,8 @@ case $mode in
     fi
     text=$(mktemp)
     trap 'rm -f "$text"' EXIT
-    printf '## Cost check\n%s\n\n%s\n\n<sub>Commit %s. The owner approves a cost by adding the `%s` label.</sub>\n' \
-      "$marker" "$(cat "$report")" "${SHA:0:7}" "$label" >"$text"
+    printf '## Cost check\n%s\n\n%s\n\n%s<sub>Commit %s. The owner approves a cost by adding the `%s` label.</sub>\n' \
+      "$marker" "$(cat "$report")" "$usage" "${SHA:0:7}" "$label" >"$text"
     "$section" put cost-check "$text"
     body=$(<"$text")
     ;;
