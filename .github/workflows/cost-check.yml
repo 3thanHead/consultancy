@@ -174,15 +174,13 @@ jobs:
             first. These are estimates from the code at realistic use, not actual spend.
 
             Neon hosts the Postgres databases, in one Neon project with a branch each for dev and
-            prod, so it always has its own two rows. neon-usage.md in the working directory, if it's there,
-            has what each has actually used and cost this billing period, from Neon's API. Start
-            from those numbers: "Before this PR" is the actual cost, carried on to a full month
-            at the same rate, and "After this PR" adds what this PR changes (new tables and
-            rows, polling that keeps the compute awake, more connections). Say so in the
-            assumptions line when a branch's usage isn't tracked and its row is an estimate.
-            The Free plan costs $0 and suspends the project, dev and prod together, at the limits
-            they share (100 CU-hours, 1 GB and 5 GB of transfer a month) instead of charging: if the PR could reach one, say so in
-            a bullet.
+            prod. neon-usage.md in the working directory, if it's there, has what they have
+            actually used and cost this billing period, from Neon's API. A script adds that table
+            below your report, so leave Neon out of your table and its total. The Free plan costs
+            $0 and suspends the project, dev and prod together, at the limits they share (100
+            CU-hours, 1 GB and 5 GB of transfer a month) instead of charging. Add a bullet only
+            if this PR could reach one of those limits, or raise the cost on a paid plan (polling
+            that keeps the compute awake, large tables), starting from the actual usage.
 
             Give every other paid service outside GCP that the code uses or configures its own
             row, named after the provider: hosted Redis (Upstash), LLM and other third-party APIs
@@ -190,7 +188,8 @@ jobs:
             domains, and GitHub Actions if it goes beyond the free 2,000 minutes a month. Apply
             each provider's own free tier. Add no row for a provider that isn't used, and never a
             catch-all row such as "External". The Claude runs in this repo's CI use the owner's
-            subscription, not a billed API, so they don't count. Total is every row.
+            subscription, not a billed API, so they don't count. Leave the shared project out of the
+            table too, unless its cost isn't $0: then give it a Shared row. Total is every row.
 
             Then use the Write tool to write your report to cost-check-report.md in the working
             directory, in exactly this Markdown format (a script puts it in the PR description and
@@ -208,9 +207,6 @@ jobs:
             |---|---|---|
             | Dev | $… | $… |
             | Prod | $… | $… |
-            | Shared | $… | $… |
-            | Neon DB (dev) | $… | $… |
-            | Neon DB (prod) | $… | $… |
             | **Total** | $… | $… |
 
             Then one line on the main assumptions behind the totals (for example "all usage
