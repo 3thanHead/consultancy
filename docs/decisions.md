@@ -2,6 +2,30 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: Build the business flow before the complex GCP work
+
+**Decision:** MVP work still comes first on the board, but the rings change. After the foundations come the core services (workflows, object storage, the admin service) and the business flow (leads, email, intake, pricing, proposals, agreements, e-signature, payments, client operations, then login and the portal). Cloud runtime and operations (Cloud Run, edge routing, IAP, production deployment, observability, backups) follow them. This replaces the ring order in "Prioritize from the core of the platform outwards" (2026-12-10) and "Put MVP work first, core-outwards within it" (2026-12-11); putting `MVP` tickets first stays. The order is in the `github-project` skill.
+
+**Why:** the owner wants the business services and workflows built first. The local-first rule makes that possible: they run with `make dev` or `make up`, using local implementations and fakes, so they don't need the cloud work.
+
+**What it means:** Todo holds the locally buildable business flow tickets, and cloud-only tickets wait in Backlog, including cloud-only sub-issues of a parent in Todo. Nothing new is deployed until the cloud ring starts, so problems that only show up on GCP will surface later.
+
+## 2026-12-12: One database per service, migrated by hand per environment
+
+**Decision:** each service with a database has its own, named after it (`lead`), on the environment's Postgres server. Its migrations are plain SQL files in `services/<name>/migrations`, applied by hand with `make migrate` (local), `make migrate-dev` and `make migrate-prod`, which cover every service. Local is the docker-compose Postgres; dev and prod are Neon, from connection strings in `.env`. (#322)
+
+**Why:** one script over `psql` is enough while there are few tables, and the owner wants to choose when each environment changes. The alternative was goose built into each service's binary, with a check at startup (PR #516): more code and wiring than the platform needs yet.
+
+**What it means:** migrate dev, check it, then migrate prod, before deploying code that needs the change. There is no automatic rollback: write a new migration that undoes the change. Running migrations in the deploy stays open in #180. This changes "Local runs never use Neon" in one way: the `-dev` and `-prod` make targets reach Neon from your machine, but services run locally still don't.
+
+## 2026-12-11: Put MVP work first, core-outwards within it
+
+**Decision:** the board puts every `MVP` ticket, parent or sub-issue, above every other ticket, so each status column starts with MVP work. Each group keeps the core-outwards ring order (foundations first, AI agents and plugins last), with each parent followed by its sub-issues. The `epic: system` node tickets stay last. This replaces the order in "Prioritize from the core of the platform outwards" (2026-12-10); the rings themselves stay. The MVP scope was re-checked against the system architecture at the same time: the lead service and lead dashboard, the admin service's client accounts, the workflow engine core with Postgres-backed runs, staff access through IAP and the edge routing decision, and the pricing, written plan and exit terms (with their legal review) joined it; embedded video calls and the consultant task queue left it. The prospect workspace and the client request pipeline stay out: the first written plan is drafted by hand from discovery.
+
+**Why:** with every ticket on the board, core-outwards put hundreds of non-MVP tickets (API contracts, audit logging, delivery tooling) ahead of what a first client needs. Ordering the rings inside the MVP still builds each piece on finished work beneath it, without delaying the first signed client.
+
+**What it means:** pick work from the top of the board. A new parent goes in its ring, in the MVP group if it carries the `MVP` label. Adding or removing the label moves it between the groups, so re-run the order after any label change.
+
 ## 2026-12-11: Gate releases on the Playwright sanity suite, with a free soft gate
 
 **Decision:** every PR into `main` runs the whole Playwright suite as the **Release QA** check ([release-qa.yml](../.github/workflows/release-qa.yml)). On failure the workflow turns the PR back into a draft, which GitHub won't merge, comments with the failing tests by ticket, and triages them on the board like the nightly run: tickets in QA go back to In Progress, and regressions in Done features get a `BUG:` ticket. A later passing run says the release can be marked ready; the workflow never marks it ready or merges.

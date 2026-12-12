@@ -85,6 +85,34 @@ endif
 dev: ## Run all services + web locally with prefixed logs (Ctrl-C stops all)
 	./scripts/dev.sh
 
+##@ Databases (every service's: local Docker Postgres, Neon dev or Neon prod)
+
+# Services with a database: each has its own, named after it, with plain SQL
+# migrations in services/<name>/migrations, applied by hand (scripts/db.sh).
+DB_SERVICES := $(patsubst services/%/migrations/,%,$(wildcard services/*/migrations/))
+
+.PHONY: db-up db-check db-check-dev db-check-prod migrate migrate-dev migrate-prod
+db-up: ## Start only the local Postgres, in Docker
+	docker compose up -d --wait postgres
+
+db-check: ## Check the local databases: connection and migrations
+	@./scripts/db.sh check local $(DB_SERVICES)
+
+db-check-dev: ## Check the Neon dev databases
+	@./scripts/db.sh check dev $(DB_SERVICES)
+
+db-check-prod: ## Check the Neon prod databases
+	@./scripts/db.sh check prod $(DB_SERVICES)
+
+migrate: ## Migrate the local databases, creating any that are missing
+	@./scripts/db.sh migrate local $(DB_SERVICES)
+
+migrate-dev: ## Migrate the Neon dev databases
+	@./scripts/db.sh migrate dev $(DB_SERVICES)
+
+migrate-prod: ## Migrate the Neon prod databases (asks you to confirm)
+	@./scripts/db.sh migrate prod $(DB_SERVICES)
+
 ##@ Aggregate
 
 .PHONY: build test lint fmt ci
