@@ -16,6 +16,22 @@ jobs:
   go:
     name: Go services
     runs-on: ubuntu-latest
+    # The same Postgres as docker-compose.yml, empty on every run.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: consultancy
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app -d consultancy"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      # Runs the Postgres tests. A throwaway local database, not a secret.
+      TEST_DATABASE_URL: postgres://app:app@localhost:5432/consultancy?sslmode=disable
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -24,6 +40,8 @@ jobs:
           cache-dependency-path: "**/go.mod"
       - run: make go-lint
       - run: make go-test
+      - name: Migrate a fresh database
+        run: make migrate db-check
       - run: make go-build
 
   web:

@@ -49,6 +49,18 @@ services:
     environment: { <<: *service-env, PORT: "8081", WORKFLOW_STORE: postgres }
     ports: ["8081:8081"]
 
+  # `make up` migrates the lead database first (make migrate).
+  lead:
+    <<: *service
+    build:
+      {
+        context: .,
+        dockerfile: services/Dockerfile,
+        args: { SERVICE: lead },
+      }
+    environment: { <<: *service-env, PORT: "8082", LEAD_STORE: postgres }
+    ports: ["8082:8082"]
+
   site:
     build: { context: ., dockerfile: apps/Dockerfile, args: { APP: site } }
     ports: ["3000:80"]

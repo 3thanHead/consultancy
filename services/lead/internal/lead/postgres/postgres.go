@@ -1,0 +1,180 @@
+// Package postgres keeps leads in the lead database, which `make migrate`
+// creates (services/lead/migrations).
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/3thanHead/consultancy/pkg/config"
+	"github.com/3thanHead/consultancy/services/lead/internal/lead"
+)
+
+// Database is the service's database on the server in DATABASE_URL, whatever
+// database that URL names: each service has its own.
+const Database = "lead"
+
+// connectTimeout bounds the first connection: Neon takes a few seconds to
+// wake a database that has scaled to zero.
+const connectTimeout = 30 * time.Second
+
+// Store is a lead.Store in Postgres.
+type Store struct {
+	db *pgxpool.Pool
+}
+
+var _ lead.Store = (*Store)(nil)
+
+// Open connects to the lead database on the server at url. It fails if the
+// database hasn't been migrated. Errors never include the URL, which holds
+// the password.
+func Open(ctx context.Context, url config.Secret) (*Store, error) {
+	return open(ctx, url, Database)
+}
+
+func open(ctx context.Context, url config.Secret, database string) (*Store, error) {
+	if !url.IsSet() {
+		return nil, errors.New("DATABASE_URL is not set")
+	}
+	cfg, err := pgxpool.ParseConfig(url.Reveal())
+	if err != nil {
+		return nil, errors.New("DATABASE_URL is not a valid Postgres connection string")
+	}
+	cfg.ConnConfig.Database = database
+
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("connect to Postgres: %w", err)
+	}
+	var migrated bool
+	err = db.QueryRow(ctx, `SELECT to_regclass('leads') IS NOT NULL`).Scan(&migrated)
+	var pgErr *pgconn.PgError
+	const noSuchDatabase = "3D000"
+	if (err == nil && !migrated) || (errors.As(err, &pgErr) && pgErr.Code == noSuchDatabase) {
+		db.Close()
+		return nil, fmt.Errorf("the %s database isn't set up: run `make migrate`", database)
+	}
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("connect to Postgres: %w", err)
+	}
+	return &Store{db: db}, nil
+}
+
+// Close closes every connection.
+func (s *Store) Close() { s.db.Close() }
+
+// Ping checks that the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.db.Ping(ctx) }
+
+// Create implements lead.Store.
+func (s *Store) Create(ctx context.Context, n lead.New) (lead.Lead, error) {
+	var id string
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var companyID, contactID *string
+		// The no-op updates make RETURNING give the existing row's id.
+		if c := n.Company; c != nil {
+			if err := tx.QueryRow(ctx, `
+				INSERT INTO companies (name, domain) VALUES ($1, NULLIF($2, ''))
+				ON CONFLICT (domain) DO UPDATE SET domain = EXCLUDED.domain
+				RETURNING id`, c.Name, c.Domain).Scan(&companyID); err != nil {
+				return fmt.Errorf("save company: %w", err)
+			}
+		}
+		if c := n.Contact; c != nil {
+			if err := tx.QueryRow(ctx, `
+				INSERT INTO contacts (company_id, name, email, phone)
+				VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''))
+				ON CONFLICT (email) DO UPDATE SET phone = COALESCE(contacts.phone, EXCLUDED.phone)
+				RETURNING id`, companyID, c.Name, c.Email, c.Phone).Scan(&contactID); err != nil {
+				return fmt.Errorf("save contact: %w", err)
+			}
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO leads (company_id, contact_id, source, stage, notes)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+			companyID, contactID, n.Source, lead.StageNew, n.Notes).Scan(&id); err != nil {
+			return fmt.Errorf("save lead: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return lead.Lead{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+const selectLeads = `
+	SELECT l.id, l.source, l.stage, l.notes, l.created_at, l.updated_at,
+		co.id, co.name, co.domain, ct.id, ct.name, ct.email, ct.phone
+	FROM leads l
+	LEFT JOIN companies co ON co.id = l.company_id
+	LEFT JOIN contacts ct ON ct.id = l.contact_id `
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// Get implements lead.Store.
+func (s *Store) Get(ctx context.Context, id string) (lead.Lead, error) {
+	if !uuidPattern.MatchString(id) { // Postgres would reject it
+		return lead.Lead{}, lead.ErrNotFound
+	}
+	rows, err := s.db.Query(ctx, selectLeads+`WHERE l.id = $1`, id)
+	if err != nil {
+		return lead.Lead{}, fmt.Errorf("get lead: %w", err)
+	}
+	l, err := pgx.CollectExactlyOneRow(rows, scanLead)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return lead.Lead{}, lead.ErrNotFound
+	}
+	if err != nil {
+		return lead.Lead{}, fmt.Errorf("get lead: %w", err)
+	}
+	return l, nil
+}
+
+// List implements lead.Store.
+func (s *Store) List(ctx context.Context, limit int) ([]lead.Lead, error) {
+	rows, err := s.db.Query(ctx, selectLeads+`ORDER BY l.created_at DESC, l.id LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list leads: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, scanLead)
+	if err != nil {
+		return nil, fmt.Errorf("list leads: %w", err)
+	}
+	return out, nil
+}
+
+func scanLead(row pgx.CollectableRow) (lead.Lead, error) {
+	var l lead.Lead
+	var coID, coName, coDomain, ctID, ctName, ctEmail, ctPhone *string
+	if err := row.Scan(&l.ID, &l.Source, &l.Stage, &l.Notes, &l.CreatedAt, &l.UpdatedAt,
+		&coID, &coName, &coDomain, &ctID, &ctName, &ctEmail, &ctPhone); err != nil {
+		return lead.Lead{}, err
+	}
+	l.CreatedAt, l.UpdatedAt = l.CreatedAt.UTC(), l.UpdatedAt.UTC()
+	if coID != nil {
+		l.Company = &lead.Company{ID: *coID, Name: text(coName), Domain: text(coDomain)}
+	}
+	if ctID != nil {
+		l.Contact = &lead.Contact{ID: *ctID, Name: text(ctName), Email: text(ctEmail), Phone: text(ctPhone)}
+	}
+	return l, nil
+}
+
+// text returns a nullable column's value, or "".
+func text(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
