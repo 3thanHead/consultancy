@@ -46,7 +46,7 @@ services:
         args: { SERVICE: workflows },
         target: scripts,
       }
-    environment: { <<: *service-env, PORT: "8081", WORKFLOW_STORE: postgres }
+    environment: { <<: *service-env, PORT: "8081", WORKFLOW_STORE: postgres, LEAD_URL: "http://lead:8082" }
     ports: ["8081:8081"]
 
   # `make up` migrates the lead database first (make migrate).

@@ -20,6 +20,10 @@ const (
 	maxBody      = 64 << 10
 	defaultLimit = 50
 	maxLimit     = 200
+
+	// localActor is recorded for every change until requests carry a verified
+	// identity (#27, #28).
+	localActor = "unauthenticated"
 )
 
 // NewRouter returns the service's HTTP routes.
@@ -29,6 +33,8 @@ func NewRouter(store lead.Store, log *slog.Logger) http.Handler {
 	mux.HandleFunc("POST /v1/leads", h.create)
 	mux.HandleFunc("GET /v1/leads", h.list)
 	mux.HandleFunc("GET /v1/leads/{id}", h.get)
+	mux.HandleFunc("POST /v1/leads/{id}/stage", h.move)
+	mux.HandleFunc("GET /v1/leads/{id}/stages", h.history)
 	return mux
 }
 
@@ -39,20 +45,12 @@ type handlers struct {
 
 func (h *handlers) create(w http.ResponseWriter, r *http.Request) {
 	var n lead.New
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(&n)
-	if err == nil {
-		if _, next := dec.Token(); next != io.EOF {
-			err = errors.New("more than one JSON value")
-		}
-	}
-	if err != nil {
+	if !decode(w, r, &n) {
 		writeError(w, http.StatusBadRequest,
 			"body must be one JSON object with source, company (name, domain), contact (name, email, phone) and notes")
 		return
 	}
-	n, err = n.Clean()
+	n, err := n.Clean()
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -99,6 +97,60 @@ func (h *handlers) get(w http.ResponseWriter, r *http.Request) {
 	default:
 		server.WriteJSON(w, http.StatusOK, l)
 	}
+}
+
+func (h *handlers) move(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Stage  lead.Stage `json:"stage"`
+		Reason string     `json:"reason"`
+	}
+	if !decode(w, r, &req) {
+		writeError(w, http.StatusBadRequest, "body must be one JSON object with stage and reason")
+		return
+	}
+	m, err := lead.Move{To: req.Stage, Reason: req.Reason, Actor: localActor}.Clean()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	l, err := h.store.Move(r.Context(), r.PathValue("id"), m)
+	switch {
+	case errors.Is(err, lead.ErrNotFound):
+		writeError(w, http.StatusNotFound, "no such lead")
+	case errors.Is(err, lead.ErrStage):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		h.log.Error("move lead", "err", err)
+		writeError(w, http.StatusInternalServerError, "the lead couldn't be saved")
+	default:
+		h.log.Info("lead stage set", "lead", l.ID, "stage", l.Stage)
+		server.WriteJSON(w, http.StatusOK, l)
+	}
+}
+
+func (h *handlers) history(w http.ResponseWriter, r *http.Request) {
+	changes, err := h.store.History(r.Context(), r.PathValue("id"))
+	switch {
+	case errors.Is(err, lead.ErrNotFound):
+		writeError(w, http.StatusNotFound, "no such lead")
+	case err != nil:
+		h.log.Error("get lead history", "err", err)
+		writeError(w, http.StatusInternalServerError, "the lead couldn't be read")
+	default:
+		server.WriteJSON(w, http.StatusOK, map[string]any{"stages": changes})
+	}
+}
+
+// decode reads the body into v. It reports whether the body was exactly one
+// JSON value with only fields v has.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return false
+	}
+	_, err := dec.Token()
+	return err == io.EOF
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {

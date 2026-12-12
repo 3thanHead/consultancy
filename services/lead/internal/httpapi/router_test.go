@@ -89,12 +89,57 @@ func (brokenStore) Create(context.Context, lead.New) (lead.Lead, error) {
 func (brokenStore) Get(context.Context, string) (lead.Lead, error) { return lead.Lead{}, errBroken }
 func (brokenStore) List(context.Context, int) ([]lead.Lead, error) { return nil, errBroken }
 
+func (brokenStore) Move(context.Context, string, lead.Move) (lead.Lead, error) {
+	return lead.Lead{}, errBroken
+}
+func (brokenStore) History(context.Context, string) ([]lead.StageChange, error) {
+	return nil, errBroken
+}
+
+func TestMoveAndHistory(t *testing.T) {
+	h := NewRouter(lead.NewMemoryStore(), slog.New(slog.DiscardHandler))
+	var l lead.Lead
+	if err := json.Unmarshal(do(h, "POST", "/v1/leads", `{"source":"manual","contact":{"name":"Ana"}}`).Body.Bytes(), &l); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/leads/" + l.ID
+	if rec := do(h, "GET", path+"/stages", ""); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"stages":[]}` {
+		t.Errorf("new lead's history = %d %s", rec.Code, rec.Body)
+	}
+	for _, tc := range []struct {
+		path, body string
+		status     int
+		want       string
+	}{
+		{path, `{"stage":"contacted"}`, 200, `"stage":"contacted"`},
+		{path, `{"stage":"won"}`, 409, "from contacted it can move to"},
+		{path, `{"stage":"lunch"}`, 400, "isn't one a lead can have"},
+		{path, `{"stage":"declined","reason":" "}`, 400, "a reason is required"},
+		{path, `{"stage":"declined","actor":"me"}`, 400, "body must be"},
+		{path, `{"stage":"declined","reason":"Too expensive"}`, 200, `"stage":"declined"`},
+		{"/v1/leads/nope", `{"stage":"contacted"}`, 404, "no such lead"},
+	} {
+		if rec := do(h, "POST", tc.path+"/stage", tc.body); rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("%s = %d %s, want %d %q", tc.body, rec.Code, rec.Body, tc.status, tc.want)
+		}
+	}
+	rec := do(h, "GET", path+"/stages", "")
+	if !strings.Contains(rec.Body.String(), `"from":"contacted","to":"declined","reason":"Too expensive","actor":"unauthenticated"`) {
+		t.Errorf("history = %s", rec.Body)
+	}
+	if rec := do(h, "GET", "/v1/leads/nope/stages", ""); rec.Code != 404 {
+		t.Errorf("unknown lead's history = %d", rec.Code)
+	}
+}
+
 func TestStoreErrorsAreNotShown(t *testing.T) {
 	h := NewRouter(brokenStore{}, slog.New(slog.DiscardHandler))
 	for _, rec := range []*httptest.ResponseRecorder{
 		do(h, "POST", "/v1/leads", `{"source":"manual","contact":{"name":"Ana"}}`),
 		do(h, "GET", "/v1/leads", ""),
 		do(h, "GET", "/v1/leads/x", ""),
+		do(h, "POST", "/v1/leads/x/stage", `{"stage":"won"}`),
+		do(h, "GET", "/v1/leads/x/stages", ""),
 	} {
 		if rec.Code != 500 || strings.Contains(rec.Body.String(), "hunter2") {
 			t.Errorf("response = %d %s", rec.Code, rec.Body)

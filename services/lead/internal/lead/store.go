@@ -24,12 +24,19 @@ type Store interface {
 	Get(ctx context.Context, id string) (Lead, error)
 	// List returns up to limit leads, newest first.
 	List(ctx context.Context, limit int) ([]Lead, error)
+	// Move moves a lead to another stage, records the change and returns the
+	// lead. It returns ErrNotFound, or ErrStage if the lead can't move there.
+	// A lead that's there already stays as it is, with nothing recorded, so a
+	// caller can safely try again. m must come from Move.Clean.
+	Move(ctx context.Context, id string, m Move) (Lead, error)
+	// History returns the moves a lead made, oldest first, or ErrNotFound.
+	History(ctx context.Context, id string) ([]StageChange, error)
 }
 
 // MemoryStore is a Store that loses its leads when the service stops.
 type MemoryStore struct {
 	mu        sync.RWMutex
-	leads     []memoryLead // oldest first
+	leads     []*memoryLead // oldest first
 	companies map[string]*Company
 	contacts  map[string]*Contact
 }
@@ -39,6 +46,7 @@ type memoryLead struct {
 	lead    Lead // without Company and Contact
 	company *Company
 	contact *Contact
+	history []StageChange
 }
 
 // NewMemoryStore returns an empty in-memory store.
@@ -51,7 +59,7 @@ func (m *MemoryStore) Create(_ context.Context, n New) (Lead, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := time.Now().UTC()
-	l := memoryLead{lead: Lead{
+	l := &memoryLead{lead: Lead{
 		ID: newID(), Source: n.Source, Stage: StageNew, Notes: n.Notes, CreatedAt: now, UpdatedAt: now,
 	}}
 	if c := n.Company; c != nil {
@@ -82,12 +90,54 @@ func (m *MemoryStore) Create(_ context.Context, n New) (Lead, error) {
 func (m *MemoryStore) Get(_ context.Context, id string) (Lead, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	l, err := m.find(id)
+	if err != nil {
+		return Lead{}, err
+	}
+	return l.copy(), nil
+}
+
+// find returns the stored lead. The caller holds the lock.
+func (m *MemoryStore) find(id string) (*memoryLead, error) {
 	for _, l := range m.leads {
 		if l.lead.ID == id {
-			return l.copy(), nil
+			return l, nil
 		}
 	}
-	return Lead{}, ErrNotFound
+	return nil, ErrNotFound
+}
+
+// Move implements Store.
+func (m *MemoryStore) Move(_ context.Context, id string, mv Move) (Lead, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l, err := m.find(id)
+	if err != nil {
+		return Lead{}, err
+	}
+	if l.lead.Stage == mv.To {
+		return l.copy(), nil
+	}
+	if err := CheckMove(l.lead.Stage, mv.To); err != nil {
+		return Lead{}, err
+	}
+	now := time.Now().UTC()
+	l.history = append(l.history, StageChange{
+		From: l.lead.Stage, To: mv.To, Reason: mv.Reason, Actor: mv.Actor, ChangedAt: now,
+	})
+	l.lead.Stage, l.lead.UpdatedAt = mv.To, now
+	return l.copy(), nil
+}
+
+// History implements Store.
+func (m *MemoryStore) History(_ context.Context, id string) ([]StageChange, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	l, err := m.find(id)
+	if err != nil {
+		return nil, err
+	}
+	return append([]StageChange{}, l.history...), nil
 }
 
 // List implements Store.
@@ -101,7 +151,7 @@ func (m *MemoryStore) List(_ context.Context, limit int) ([]Lead, error) {
 	return out, nil
 }
 
-func (l memoryLead) copy() Lead {
+func (l *memoryLead) copy() Lead {
 	out := l.lead
 	if l.company != nil {
 		c := *l.company

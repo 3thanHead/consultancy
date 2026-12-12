@@ -27,9 +27,6 @@ const (
 // Sources lists every source.
 var Sources = []Source{SourceResearchAgent, SourceWebPlugin, SourceContactUs, SourceManual}
 
-// StageNew is the stage every lead starts at. The other stages come with #92.
-const StageNew = "new"
-
 // Company is the organization behind a lead. Its domain identifies it.
 type Company struct {
 	ID     string `json:"id"`
@@ -49,7 +46,7 @@ type Contact struct {
 type Lead struct {
 	ID        string    `json:"id"`
 	Source    Source    `json:"source"`
-	Stage     string    `json:"stage"`
+	Stage     Stage     `json:"stage"`
 	Company   *Company  `json:"company,omitempty"`
 	Contact   *Contact  `json:"contact,omitempty"`
 	Notes     string    `json:"notes"`
