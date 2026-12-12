@@ -35,7 +35,7 @@ func TestNewStore(t *testing.T) {
 
 func TestStartScheduler(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	engine, err := newEngine(log, workflow.NewMemoryStore(), config.Secret{})
+	engine, err := newEngine(log, workflow.NewMemoryStore(), config.Secret{}, "http://localhost:8082")
 	if err != nil {
 		t.Fatal(err)
 	}

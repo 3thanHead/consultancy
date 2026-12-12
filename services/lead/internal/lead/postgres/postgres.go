@@ -56,12 +56,13 @@ func open(ctx context.Context, url config.Secret, database string) (*Store, erro
 		return nil, fmt.Errorf("connect to Postgres: %w", err)
 	}
 	var migrated bool
-	err = db.QueryRow(ctx, `SELECT to_regclass('leads') IS NOT NULL`).Scan(&migrated)
+	// The table the newest migration adds.
+	err = db.QueryRow(ctx, `SELECT to_regclass('lead_stage_changes') IS NOT NULL`).Scan(&migrated)
 	var pgErr *pgconn.PgError
 	const noSuchDatabase = "3D000"
 	if (err == nil && !migrated) || (errors.As(err, &pgErr) && pgErr.Code == noSuchDatabase) {
 		db.Close()
-		return nil, fmt.Errorf("the %s database isn't set up: run `make migrate`", database)
+		return nil, fmt.Errorf("the %s database is missing migrations: run `make migrate`", database)
 	}
 	if err != nil {
 		db.Close()
@@ -150,6 +151,66 @@ func (s *Store) List(ctx context.Context, limit int) ([]lead.Lead, error) {
 	out, err := pgx.CollectRows(rows, scanLead)
 	if err != nil {
 		return nil, fmt.Errorf("list leads: %w", err)
+	}
+	return out, nil
+}
+
+// Move implements lead.Store.
+func (s *Store) Move(ctx context.Context, id string, m lead.Move) (lead.Lead, error) {
+	if !uuidPattern.MatchString(id) {
+		return lead.Lead{}, lead.ErrNotFound
+	}
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// Locked, so two moves at once can't both start from the same stage.
+		var from lead.Stage
+		err := tx.QueryRow(ctx, `SELECT stage FROM leads WHERE id = $1 FOR UPDATE`, id).Scan(&from)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return lead.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read stage: %w", err)
+		}
+		if from == m.To {
+			return nil
+		}
+		if err := lead.CheckMove(from, m.To); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE leads SET stage = $2, updated_at = now() WHERE id = $1`, id, m.To); err != nil {
+			return fmt.Errorf("save stage: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO lead_stage_changes (lead_id, from_stage, to_stage, reason, actor)
+			VALUES ($1, $2, $3, $4, $5)`, id, from, m.To, m.Reason, m.Actor); err != nil {
+			return fmt.Errorf("save stage change: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return lead.Lead{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+// History implements lead.Store.
+func (s *Store) History(ctx context.Context, id string) ([]lead.StageChange, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT from_stage, to_stage, reason, actor, changed_at
+		FROM lead_stage_changes WHERE lead_id = $1 ORDER BY id`, id)
+	if err != nil {
+		return nil, fmt.Errorf("get stage changes: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (lead.StageChange, error) {
+		var c lead.StageChange
+		err := row.Scan(&c.From, &c.To, &c.Reason, &c.Actor, &c.ChangedAt)
+		c.ChangedAt = c.ChangedAt.UTC()
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get stage changes: %w", err)
 	}
 	return out, nil
 }

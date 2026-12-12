@@ -110,11 +110,75 @@ func TestStore(t *testing.T, newStore func(t *testing.T) lead.Store) {
 		}
 	})
 
+	t.Run("moving through the stages", func(t *testing.T) {
+		s := newStore(t)
+		l := create(t, s, lead.New{Source: lead.SourceManual, Contact: &lead.NewContact{Name: "Ana"}})
+		path := []lead.Stage{lead.StageContacted, lead.StageQualified, lead.StageDiscovery, lead.StageProposal, lead.StageAgreement, lead.StageWon}
+		for _, to := range path {
+			got, err := s.Move(ctx, l.ID, lead.Move{To: to, Reason: "because", Actor: "ops"})
+			if err != nil || got.Stage != to || got.UpdatedAt.Before(l.UpdatedAt) {
+				t.Fatalf("Move(%s) = %+v, %v", to, got, err)
+			}
+			if again, err := s.Move(ctx, l.ID, lead.Move{To: to, Actor: "ops"}); err != nil || !reflect.DeepEqual(again, got) {
+				t.Errorf("Move(%s) again = %+v, %v; want no change", to, again, err)
+			}
+		}
+		history, err := s.History(ctx, l.ID)
+		if err != nil || len(history) != len(path) {
+			t.Fatalf("History = %+v, %v; want %d moves", history, err, len(path))
+		}
+		from := lead.StageNew
+		for i, c := range history {
+			if c.From != from || c.To != path[i] || c.Reason != "because" || c.Actor != "ops" || c.ChangedAt.IsZero() {
+				t.Errorf("move %d = %+v", i, c)
+			}
+			from = c.To
+		}
+	})
+
+	t.Run("a move that isn't allowed changes nothing", func(t *testing.T) {
+		s := newStore(t)
+		l := create(t, s, lead.New{Source: lead.SourceManual, Contact: &lead.NewContact{Name: "Ana"}})
+		if _, err := s.Move(ctx, l.ID, lead.Move{To: lead.StageProposal, Actor: "ops"}); !errors.Is(err, lead.ErrStage) {
+			t.Errorf("new to proposal = %v, want ErrStage", err)
+		}
+		got, _ := s.Get(ctx, l.ID)
+		history, err := s.History(ctx, l.ID)
+		if !reflect.DeepEqual(got, l) || err != nil || history == nil || len(history) != 0 {
+			t.Errorf("after a refused move: %+v, history %#v, %v", got, history, err)
+		}
+	})
+
+	t.Run("two moves at once: one wins", func(t *testing.T) {
+		s := newStore(t)
+		l := create(t, s, lead.New{Source: lead.SourceManual, Contact: &lead.NewContact{Name: "Ana"}})
+		errs := make(chan error, 2)
+		for _, to := range []lead.Stage{lead.StageDeclined, lead.StageClosed} {
+			go func() {
+				_, err := s.Move(ctx, l.ID, lead.Move{To: to, Reason: "because", Actor: "ops"})
+				errs <- err
+			}()
+		}
+		a, b := <-errs, <-errs
+		if (a == nil) == (b == nil) || !errors.Is(errors.Join(a, b), lead.ErrStage) {
+			t.Errorf("errors = %v, %v; want one ErrStage", a, b)
+		}
+		if history, _ := s.History(ctx, l.ID); len(history) != 1 {
+			t.Errorf("history = %+v, want one move", history)
+		}
+	})
+
 	t.Run("unknown leads", func(t *testing.T) {
 		s := newStore(t)
 		for _, id := range []string{"00000000-0000-4000-8000-000000000000", "nope", ""} {
 			if _, err := s.Get(ctx, id); !errors.Is(err, lead.ErrNotFound) {
 				t.Errorf("Get(%q) = %v, want ErrNotFound", id, err)
+			}
+			if _, err := s.Move(ctx, id, lead.Move{To: lead.StageContacted, Actor: "ops"}); !errors.Is(err, lead.ErrNotFound) {
+				t.Errorf("Move(%q) = %v, want ErrNotFound", id, err)
+			}
+			if _, err := s.History(ctx, id); !errors.Is(err, lead.ErrNotFound) {
+				t.Errorf("History(%q) = %v, want ErrNotFound", id, err)
 			}
 		}
 	})

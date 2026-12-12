@@ -131,6 +131,7 @@ curl -X POST localhost:8081/v1/workflows/service-check/runs -d '{"inputs": {"url
 | `kv/put` | `key`, `value` | `key` | Stores a value (in memory locally) |
 | `kv/get` | `key` | `value`, `found` | Reads a value; `found` is `true` or `false` |
 | `database/ping` | | `database`, `user`, `server_version`, `latency_ms` | Connects to `DATABASE_URL` and reports which database answered |
+| `lead/set-stage` | `lead`, `stage`, `reason` | `lead`, `stage` | Moves a lead to a stage through the lead service at `LEAD_URL`; `declined` and `closed` need a reason |
 | `go/time-limit` | `seconds`, `limit` | `seconds` | Fails unless `seconds` is at most `limit` (a Go script) |
 
 To add an action, add it to an adapter in [`internal/adapter/`](internal/adapter/), declaring its inputs and outputs. An integration adapter picks its backend with an env var, and defaults to a local one (memory, a directory, or a container in `docker-compose.yml`), so `make dev` needs no cloud account. An action's error is stored on the run, so it must not include input values.
