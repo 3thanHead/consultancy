@@ -45,7 +45,7 @@ func TestSetStage(t *testing.T) {
 func TestSetStageErrors(t *testing.T) {
 	in := map[string]string{"lead": id, "stage": "hunter2", "reason": "hunter2"}
 	for status, want := range map[int]string{
-		400: "need a reason", 404: "no such lead", 409: "can't move", 500: "answered 500", 200: "isn't a lead",
+		400: "refused the stage or reason", 404: "no such lead", 409: "can't move", 500: "answered 500", 200: "isn't a lead",
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(status)

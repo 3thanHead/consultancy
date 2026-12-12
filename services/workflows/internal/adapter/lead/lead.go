@@ -79,7 +79,7 @@ func (c *client) setStage(ctx context.Context, in map[string]string) (map[string
 	switch res.StatusCode {
 	case http.StatusOK:
 	case http.StatusBadRequest:
-		return nil, errors.New("the lead service refused the stage or reason: declined and closed need a reason")
+		return nil, errors.New("the lead service refused the stage or reason: check that the stage exists, and that declined or closed has a reason")
 	case http.StatusNotFound:
 		return nil, errors.New("no such lead")
 	case http.StatusConflict:
