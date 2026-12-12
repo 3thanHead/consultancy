@@ -37,15 +37,26 @@ services:
       WORKFLOWS_URL: http://workflows:8081
     ports: ["8080:8080"]
 
-  workflows:
+  # Migrates the workflows schema, then exits; the service starts after it.
+  workflows-migrate:
     <<: *service
-    build:
+    build: &workflows-build
       {
         context: .,
         dockerfile: services/Dockerfile,
         args: { SERVICE: workflows },
         target: scripts,
       }
+    command: ["migrate", "up"]
+    environment: *service-env
+
+  workflows:
+    build: *workflows-build
+    depends_on:
+      postgres:
+        condition: service_healthy
+      workflows-migrate:
+        condition: service_completed_successfully
     environment: { <<: *service-env, PORT: "8081", WORKFLOW_STORE: postgres }
     ports: ["8081:8081"]
 

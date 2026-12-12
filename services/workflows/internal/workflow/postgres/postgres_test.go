@@ -5,12 +5,16 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"os"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/3thanHead/consultancy/pkg/config"
+	"github.com/3thanHead/consultancy/services/workflows/internal/migrate"
+	"github.com/3thanHead/consultancy/services/workflows/internal/pgtest"
 	"github.com/3thanHead/consultancy/services/workflows/internal/workflow"
 )
 
@@ -35,29 +39,70 @@ func TestOpenDoesNotLeakTheURL(t *testing.T) {
 	}
 }
 
-// testStore connects to TEST_DATABASE_URL, such as the docker-compose
-// Postgres (`make up`). It skips the test when that's unset, as in CI, which
-// doesn't run the Postgres tests yet.
-func testStore(t *testing.T) *Store {
+// testDB connects to a new, empty database (see pgtest). It skips the test
+// when TEST_DATABASE_URL is unset.
+func testDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	db, err := Open(ctx, config.NewSecret(url))
+	db, err := Open(context.Background(), pgtest.NewDatabase(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
+	return db
+}
+
+// testStore returns a store on a new, migrated database.
+func testStore(t *testing.T) *Store {
+	t.Helper()
+	ctx := context.Background()
+	db := testDB(t)
+	if err := Migrate(ctx, db, []string{"up"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 	s, err := New(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(ctx, db); err != nil {
-		t.Fatalf("creating the tables twice: %v", err)
-	}
 	return s
+}
+
+func TestNewRefusesAnUnmigratedDatabase(t *testing.T) {
+	_, err := New(context.Background(), testDB(t))
+	if !errors.Is(err, migrate.ErrPending) || !strings.Contains(err.Error(), "make migrate-workflows") {
+		t.Fatalf("New on an empty database = %v, want ErrPending telling you to migrate", err)
+	}
+}
+
+// Every migration rolls back cleanly, and applies again after.
+func TestMigrationsRollBack(t *testing.T) {
+	ctx := context.Background()
+	db := testDB(t)
+	if err := Migrate(ctx, db, []string{"up"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		var out strings.Builder
+		if err := Migrate(ctx, db, []string{"down"}, &out); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "no migrations to roll back") {
+			break
+		}
+	}
+	var tables int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM pg_tables
+		WHERE schemaname = $1 AND tablename <> 'goose_db_version'`, Schema).Scan(&tables); err != nil {
+		t.Fatal(err)
+	}
+	if tables != 0 {
+		t.Errorf("%d tables left in %s after rolling every migration back", tables, Schema)
+	}
+	if err := Migrate(ctx, db, []string{"up"}, io.Discard); err != nil {
+		t.Fatalf("migrating up again after rolling back: %v", err)
+	}
+	if _, err := New(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func newID(t *testing.T) string {

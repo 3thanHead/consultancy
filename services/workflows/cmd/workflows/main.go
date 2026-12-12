@@ -28,10 +28,29 @@ import (
 func main() {
 	cfg := config.Load("workflows", 8081)
 	log := logging.New(cfg)
+	// `workflows migrate [up|down|status]` migrates DATABASE_URL and exits
+	// (make migrate-workflows); the deploy runs it before a new revision.
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := runMigrate(cfg, os.Args[2:]); err != nil {
+			log.Error("migrate failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(cfg, log); err != nil {
 		log.Error("workflows stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+func runMigrate(cfg config.Config, args []string) error {
+	ctx := context.Background()
+	db, err := postgres.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return postgres.Migrate(ctx, db, args, os.Stdout)
 }
 
 func run(cfg config.Config, log *slog.Logger) error {

@@ -194,6 +194,21 @@ make tf-init tf-plan TF_DIR=infra/terraform/projects
 make tf-init tf-plan
 ```
 
+### Database migrations
+
+Each service with a database owns one Postgres schema, named after it, and the migrations that build it: SQL files in `services/<name>/migrations/`, run with [goose](https://github.com/pressly/goose). The service's binary holds its migrations, so `<name> migrate` works anywhere the service does.
+
+```sh
+make migrate                           # apply every service's pending migrations to DATABASE_URL
+make migrate-workflows                 # one service
+make migrate-workflows MIGRATE=status  # list its migrations; MIGRATE=down rolls back the latest
+```
+
+- `DATABASE_URL` comes from `.env`: the docker-compose Postgres. `make up` migrates before it starts the services.
+- To change a schema, add the next `NNNNN_<what>.sql` with `-- +goose Up` and `-- +goose Down` sections, and name every table with its schema (`workflows.workflow_runs`). Never edit a migration that has merged.
+- A service refuses to start on a database that is behind its migrations. A failed migration rolls back as a whole.
+- CI runs the migrations on an empty database on every PR. Running them during a deploy is #180. They take a Postgres session lock, so in the cloud they need Neon's direct connection string, not the pooled one.
+
 ### Database connection strings
 
 Locally, every service uses the docker-compose Postgres (`make up`, `postgres://app:app@localhost:5432/consultancy`), never a cloud database. Dev and prod each use a Neon database (#173), and the connection string is kept in that project's `database-url` secret in Secret Manager:

@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: Migrate each service's schema with goose, from the service's own binary
+
+**Decision:** each service with a database owns one Postgres schema, named after it, and its SQL migrations in `services/<name>/migrations`. They run with [goose](https://github.com/pressly/goose), built into the service's binary as a `migrate` command (`make migrate`, `make migrate-<service>`). A service checks its schema version at startup and refuses to run on an old one; it never migrates by itself. (#178)
+
+**Why:** the workflows service created its tables at startup with `IF NOT EXISTS`, which can't change a table that already exists. goose is free, uses plain SQL files, and runs as a Go library, so there's no separate tool to install or image to build. golang-migrate does the same job, but leaves the database marked dirty after a failed migration, to be fixed by hand. Migrating at startup was rejected because several Cloud Run instances can start at once, and a failed migration should stop the deploy, not the running service.
+
+**What it means:** services never share tables. Code names tables with their schema, because a connection pooler such as Neon's doesn't keep `search_path`. The deploy has to run `migrate` before the new revision starts (#180), over a direct connection.
+
 ## 2026-12-11: Gate releases on the Playwright sanity suite, with a free soft gate
 
 **Decision:** every PR into `main` runs the whole Playwright suite as the **Release QA** check ([release-qa.yml](../.github/workflows/release-qa.yml)). On failure the workflow turns the PR back into a draft, which GitHub won't merge, comments with the failing tests by ticket, and triages them on the board like the nightly run: tickets in QA go back to In Progress, and regressions in Done features get a `BUG:` ticket. A later passing run says the release can be marked ready; the workflow never marks it ready or merges.

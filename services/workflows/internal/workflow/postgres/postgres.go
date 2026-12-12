@@ -5,21 +5,25 @@ package postgres
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/3thanHead/consultancy/pkg/config"
+	"github.com/3thanHead/consultancy/services/workflows/internal/migrate"
 	"github.com/3thanHead/consultancy/services/workflows/internal/workflow"
+	"github.com/3thanHead/consultancy/services/workflows/migrations"
 )
 
-//go:embed schema.sql
-var schema string
+// Schema is the service's Postgres schema: it holds every table the service
+// uses (services/workflows/migrations).
+const Schema = "workflows"
 
 // ConnectTimeout bounds the first connection. Neon scales an idle database
 // to zero, and waking it takes a few seconds at most.
@@ -55,12 +59,24 @@ type Store struct {
 
 var _ workflow.Store = (*Store)(nil)
 
-// New returns a store on db, creating its tables if they don't exist.
+// New returns a store on db. It fails if the database is behind the
+// service's migrations (make migrate-workflows), so the service never runs
+// on an old schema.
 func New(ctx context.Context, db *pgxpool.Pool) (*Store, error) {
-	if _, err := db.Exec(ctx, schema); err != nil {
-		return nil, fmt.Errorf("create workflow tables: %w", err)
+	sqlDB := stdlib.OpenDBFromPool(db)
+	defer sqlDB.Close()
+	if err := migrate.Check(ctx, sqlDB, Schema, migrations.FS); err != nil {
+		return nil, err
 	}
 	return &Store{db: db}, nil
+}
+
+// Migrate runs the migrate command args (see migrate.Usage) on the service's
+// schema, and writes what it did to out.
+func Migrate(ctx context.Context, db *pgxpool.Pool, args []string, out io.Writer) error {
+	sqlDB := stdlib.OpenDBFromPool(db)
+	defer sqlDB.Close()
+	return migrate.Run(ctx, sqlDB, Schema, migrations.FS, args, out)
 }
 
 // Save implements workflow.Store. It replaces the run's row, and adds the
@@ -83,7 +99,7 @@ func (s *Store) Save(ctx context.Context, r *workflow.Run) error {
 
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
-			INSERT INTO workflow_runs (id, workflow, status, actor, inputs, outputs, steps, created_at, updated_at)
+			INSERT INTO workflows.workflow_runs (id, workflow, status, actor, inputs, outputs, steps, created_at, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (id) DO UPDATE SET
 				status = EXCLUDED.status, outputs = EXCLUDED.outputs,
@@ -95,7 +111,7 @@ func (s *Store) Save(ctx context.Context, r *workflow.Run) error {
 
 		var stored int
 		if err := tx.QueryRow(ctx,
-			`SELECT count(*) FROM workflow_transitions WHERE run_id = $1`, r.ID).Scan(&stored); err != nil {
+			`SELECT count(*) FROM workflows.workflow_transitions WHERE run_id = $1`, r.ID).Scan(&stored); err != nil {
 			return fmt.Errorf("count transitions: %w", err)
 		}
 		if stored > len(r.History) {
@@ -104,7 +120,7 @@ func (s *Store) Save(ctx context.Context, r *workflow.Run) error {
 		batch := &pgx.Batch{}
 		for i, t := range r.History[stored:] {
 			batch.Queue(`
-				INSERT INTO workflow_transitions (run_id, seq, step, from_status, to_status, actor, reason, at)
+				INSERT INTO workflows.workflow_transitions (run_id, seq, step, from_status, to_status, actor, reason, at)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 				r.ID, stored+i, t.Step, t.From, t.To, t.Actor, t.Reason, t.At)
 		}
@@ -121,7 +137,7 @@ func (s *Store) Get(ctx context.Context, id string) (*workflow.Run, error) {
 	var inputs, outputs, steps []byte
 	err := s.db.QueryRow(ctx, `
 		SELECT workflow, status, actor, inputs, outputs, steps, created_at, updated_at
-		FROM workflow_runs WHERE id = $1`, id).
+		FROM workflows.workflow_runs WHERE id = $1`, id).
 		Scan(&r.Workflow, &r.Status, &r.Actor, &inputs, &outputs, &steps, &r.CreatedAt, &r.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, workflow.ErrNotFound
@@ -143,7 +159,7 @@ func (s *Store) Get(ctx context.Context, id string) (*workflow.Run, error) {
 
 	rows, err := s.db.Query(ctx, `
 		SELECT step, from_status, to_status, actor, reason, at
-		FROM workflow_transitions WHERE run_id = $1 ORDER BY seq`, id)
+		FROM workflows.workflow_transitions WHERE run_id = $1 ORDER BY seq`, id)
 	if err != nil {
 		return nil, fmt.Errorf("get transitions: %w", err)
 	}

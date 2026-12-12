@@ -147,9 +147,13 @@ Each run, and each of its steps, moves through a state machine, and every move i
 `WORKFLOW_STORE` picks where runs are kept:
 
 - `memory`, the default: runs are lost when the service stops.
-- `postgres`: runs go to `DATABASE_URL`, in the `workflow_runs` and `workflow_transitions` tables. That's the docker-compose Postgres locally (`make up` uses it), and the environment's Neon database in the cloud (#278), whose connection string comes from the `database-url` secret (#183). Local runs never use Neon. While runs are stored in Postgres, `/readyz` fails (503) whenever the database doesn't answer a ping, so a health check sees it isn't ready; `/healthz` still answers while the process is up. The service creates the tables at startup if they're missing; migrations replace that in #177. The first connection waits up to 30 seconds, because Neon takes a moment to wake a database that has scaled to zero. Connection errors never include the URL.
+- `postgres`: runs go to `DATABASE_URL`, in the `workflow_runs` and `workflow_transitions` tables of the `workflows` schema. That's the docker-compose Postgres locally (`make up` uses it), and the environment's Neon database in the cloud (#278), whose connection string comes from the `database-url` secret (#183). Local runs never use Neon. While runs are stored in Postgres, `/readyz` fails (503) whenever the database doesn't answer a ping, so a health check sees it isn't ready; `/healthz` still answers while the process is up. The service doesn't create its tables: run `make migrate-workflows` first (`make up` does it for you). It refuses to start on a database that is behind its migrations, and says which version it found. The first connection waits up to 30 seconds, because Neon takes a moment to wake a database that has scaled to zero. Connection errors never include the URL.
 
-  Its integration tests run only when `TEST_DATABASE_URL` is set, and CI doesn't set it yet, so they skip there. To run them, start Postgres with `make up`, then run `TEST_DATABASE_URL=postgres://app:app@localhost:5432/consultancy?sslmode=disable make test-workflows`.
+  Its integration tests run only when `TEST_DATABASE_URL` is set, as in CI. Each test gets its own new database, dropped when it ends. To run them, start Postgres with `make up`, then run `TEST_DATABASE_URL=postgres://app:app@localhost:5432/consultancy?sslmode=disable make test-workflows`.
+
+### Migrations
+
+The service owns the `workflows` Postgres schema. Its migrations are the SQL files in [`migrations/`](migrations/), run with goose; see "Database migrations" in the [main README](../../README.md#database-migrations).
 
 Runs are synchronous (waiting steps and timers come in #59). Input and output values are never logged. Each finished run is logged as `workflow run finished` with its id, which is how to find a scheduled run until runs can be listed. Until requests carry a verified identity (#275, #276), the actor is `unauthenticated`.
 

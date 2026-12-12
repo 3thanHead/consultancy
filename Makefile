@@ -8,6 +8,10 @@ SHELL := /bin/bash
 # without editing this file.
 SERVICES    := $(patsubst services/%/go.mod,%,$(wildcard services/*/go.mod))
 GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
+# Services with a database: each owns a Postgres schema, migrated from
+# services/<name>/migrations (make migrate).
+DB_SERVICES := $(patsubst services/%/migrations/,%,$(wildcard services/*/migrations/))
+MIGRATE     ?= up
 # Static web apps, one npm workspace each (apps/<name>). APP picks the one
 # web-dev runs; the other web-* targets run on every app.
 APP         ?= site
@@ -96,7 +100,7 @@ ci: lint test build tf-validate security ## Run the same checks as CI (end-to-en
 
 ##@ Go services (all)
 
-.PHONY: go-build go-test go-lint go-fmt go-tidy
+.PHONY: go-build go-test go-lint go-fmt go-tidy migrate
 go-build: $(addprefix build-,$(SERVICES)) ## Build all service binaries into ./bin
 
 go-test: ## Test all Go modules
@@ -109,6 +113,9 @@ go-lint: ## gofmt-check, vet (and golangci-lint if installed) all Go modules
 	@if command -v golangci-lint >/dev/null; then \
 	  for m in $(GO_MODULES); do (cd $$m && golangci-lint run ./...) || exit 1; done; \
 	else echo "(golangci-lint not installed, skipping)"; fi
+
+migrate: ## Migrate every service's schema in DATABASE_URL (MIGRATE=up, down or status)
+	@for s in $(DB_SERVICES); do echo "==> migrate $$s"; $(MAKE) --no-print-directory migrate-$$s || exit 1; done
 
 go-fmt: ## Format all Go code
 	gofmt -w $(GO_MODULES)
@@ -130,6 +137,9 @@ build-%: ## Build one service binary into ./bin
 
 test-%: ## Test one service
 	cd services/$* && go test -race ./...
+
+migrate-%: ## Migrate one service's schema in DATABASE_URL (MIGRATE=up, down or status)
+	cd services/$* && go run ./cmd/$* migrate $(MIGRATE)
 
 lint-%: ## Vet one service
 	cd services/$* && go vet ./...
