@@ -17,6 +17,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ```
 .
 ├── apps/                # everything that runs: one folder per project
+│   ├── agents/          # Go: every AI agent, built with ADK
 │   ├── gateway/         # Go: public API, proxies to internal services
 │   ├── lead/            # Go: leads: source, stage, company and contact
 │   ├── workflows/       # Go: business process state machine
@@ -44,7 +45,7 @@ Everything that runs is a project in `apps/`, and everything shared is in `packa
 |---|---|---|
 | Go service on Cloud Run | `apps/<name>/` | gateway, workflows, lead, website, portal, admin, homelab |
 | Web app on Cloud Storage | `apps/<name>/`, or `apps/<service>-web/` when a service has that name | site (the public website), staff (one app for every staff dashboard), portal-web |
-| AI agent | `apps/<name>-agent/` | leads-agent, research-agent |
+| AI agent (ADK for Go) | `apps/agents/internal/agents/<name>/`, all in one agents app | hello, leads |
 | Code that runs on the home lab | `apps/homelab-<part>/` | homelab-tunnel, homelab-workers |
 | Go shared by two or more services | `packages/go/` | config, logging, server |
 | TypeScript shared by two or more web apps | `packages/<name>/` | API client, UI components |

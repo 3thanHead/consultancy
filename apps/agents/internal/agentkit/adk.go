@@ -1,0 +1,60 @@
+package agentkit
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"strings"
+
+	"google.golang.org/adk/agent"
+	"google.golang.org/adk/runner"
+	"google.golang.org/adk/session"
+	"google.golang.org/genai"
+)
+
+const appName = "agents"
+
+// NewRunner returns an ADK runner for a, keeping sessions in memory.
+func NewRunner(a agent.Agent) (*runner.Runner, error) {
+	r, err := runner.New(runner.Config{
+		AppName:           appName,
+		Agent:             a,
+		SessionService:    session.InMemoryService(),
+		AutoCreateSession: true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("agent %s: %w", a.Name(), err)
+	}
+	return r, nil
+}
+
+// RunText sends message to r's agent in a new session, so each run starts
+// with no history, and returns the text of its final reply.
+func RunText(ctx context.Context, r *runner.Runner, message string) (string, error) {
+	var reply strings.Builder
+	msg := genai.NewContentFromText(message, genai.RoleUser)
+	for event, err := range r.Run(ctx, "api", "run-"+newID(), msg, agent.RunConfig{}) {
+		if err != nil {
+			return "", err
+		}
+		if event.ErrorCode != "" {
+			return "", fmt.Errorf("model error %s: %s", event.ErrorCode, event.ErrorMessage)
+		}
+		if !event.IsFinalResponse() || event.Content == nil {
+			continue
+		}
+		for _, p := range event.Content.Parts {
+			if p != nil && p.Text != "" && !p.Thought {
+				reply.WriteString(p.Text)
+			}
+		}
+	}
+	return reply.String(), nil
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b) // never returns an error
+	return hex.EncodeToString(b)
+}

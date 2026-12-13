@@ -1,0 +1,95 @@
+---
+name: add-agent
+description: Build, change or review an AI agent in apps/agents (Google ADK for Go): where its code goes, what it shares with other agents, how to write its prompts, tools and guardrails, and how to test it. Use when asked to add, create, change or debug an agent, a tool an agent calls, an agent's prompt, or anything in apps/agents.
+---
+
+# Add or change an agent
+
+Every AI agent is a package in the one agents service, `apps/agents` (:8083), built with Google's Agent Development Kit (ADK) for Go. Read [apps/agents/README.md](../../../apps/agents/README.md) for the run API and the leads agent, and follow `hello` (one model call) and `leads` (a model with tools) as the examples.
+
+## Layout: repository, service, model
+
+Shared code sits at the root of `apps/agents/internal/`, one package per job. An agent's own package holds only what is specific to it.
+
+| Layer | Package | Holds |
+|---|---|---|
+| Transport | `httpapi` | Routes (`GET /v1/agents`, `POST /v1/agents/{name}/runs`). Talks only to `registry`. |
+| Service | `registry` | Lists the agents and runs one by name. What applies to every run (logging now; run history and limits later) goes here once. |
+| Agent | `agents/<name>` | The agent: its input and output types (its model), its harness (tools and their rules), and `prompts/`. |
+| Kit | `agentkit` | The `Agent` contract, `DecodeInput` and `Invalid`, prompt loading, the ADK runner (`NewRunner`, `RunText`), and harness pieces: `ModelBudget` and `LogToolErrors`. |
+| Repository | `lead` | Leads, through the lead service's API (`Store`, `Client`, `MemoryStore`). Agents never reach another service's database. |
+| Integrations | `llm`, `search`, `web`, `knowledge` | The model (fake or Gemini, with request caps), web search, reading web pages safely, and the consultancy's docs (`docs/services.md` and others). |
+
+Dependency rules:
+
+- Imports point down the table: `httpapi` → `registry` → `agents/<name>` → the shared packages. A shared package never imports an agent, and agents never import each other.
+- Anything outside the service (another service, an API, the web, a file) is reached through an interface in a shared package, with a local or fake implementation, picked in `cmd/agents/main.go` (the local-first rule in `CLAUDE.md`). Name a repository interface `Store`, as `apps/lead` does.
+- Code starts in the agent's package. Move it to a shared package when a second agent needs it, not before.
+- `cmd/agents/main.go` is the only place that builds things: shared dependencies first, then each agent from them, then the registry.
+
+## Design rules
+
+These follow ADK's safety guidance, Anthropic's "Building effective agents" and the 12-factor agents principles (sources below).
+
+1. **Use the simplest shape that works.**
+   - If the steps are known, write them in Go and call the model only for the judgment, as one call with an `OutputSchema` (a workflow).
+   - Give the model tools and let it choose the steps only when they can't be known ahead, such as where to search (an agent).
+   - Don't add an agent where plain code or one prompt will do.
+2. **One job per agent.**
+   - Keep each agent small and focused, with a few tools: about five at most.
+   - When an agent grows a second job, split it into two agents.
+3. **Rules go in code, not the prompt.**
+   - Check every rule inside the tool that the rule is about. For example, `save_lead` refuses a company whose site wasn't read in the run.
+   - Cap each run's model calls with `agentkit.ModelBudget`.
+   - Cap each tool's uses in the run's state.
+   - The prompt explains the rules, but the code enforces them: a model can ignore its instruction, and a web page can try to give it new ones.
+4. **Treat outside text as data.**
+   - Web pages, search results, emails and user input are untrusted.
+   - Pass them to the model as tool results, never inside the instruction, and remove personal data first (`web.Redact`).
+   - Tools that write must not trust anything the model passes them: validate it as you would an HTTP request.
+5. **Writes are narrow and reviewed.**
+   - An agent's repository allows only what it needs. `lead.Store` can look up and add leads, and nothing else.
+   - What an agent creates is marked AI-drafted, and a person approves it before it's used.
+   - Make writes safe to repeat: check for duplicates before adding.
+   - Every write-capable agent supports `dry_run`, which does everything except the writes.
+6. **Prompts are files.**
+   - Every prompt the model reads goes in `prompts/` as a Markdown Go template: the instruction, the first message and each tool's description.
+   - Load prompts with `agentkit.MustLoadPrompts` from an embedded FS, and render them with `Render` (missing fields are errors) or `Text`.
+   - Only tool argument descriptions stay in code, as `jsonschema` tags next to their fields.
+   - Use `InstructionProvider`, not `Instruction`, when the instruction holds text with braces (docs, data): ADK fills `{name}` placeholders in a plain `Instruction` from session state.
+7. **Own the context.**
+   - Send the model only what the task needs: trim pages (`maxPageForTool`), cap list sizes, and leave out fields the model won't use.
+   - Docs sent on every call (`knowledge`) have a size limit.
+8. **Design tools for the model.**
+   - Use clear, distinct `snake_case` names and a description that says when to use the tool.
+   - Return small JSON results.
+   - Return errors the model can act on ("read_website first", "no searches left: finish now"); ADK hands a tool's error to the model as `{"error": ...}`.
+   - Say what is left in the budget (`pages_left`, `leads_left`), so the model can plan.
+9. **Runs are stateless and bounded.**
+   - Each run gets a new ADK session and its own state struct, built in `Run`, locked because tools can run in parallel.
+   - A run that stops early (budget, daily cap, model error) still returns what it did, with the reason in `stopped`.
+10. **Free tier.**
+    - All model calls go through `llm.Limit`, the shared per-minute and per-day caps.
+    - Know each run's worst case (model calls plus tool calls that use the model), and write it down in the README.
+    - Anything that can cost money (a paid API, search grounding on a billed key) needs the owner's approval first.
+
+## Add an agent
+
+1. Make `apps/agents/internal/agents/<name>/` with:
+   - `<name>.go`: `Info()` and `Run(ctx, input)` (the `agentkit.Agent` interface), the input and output types, and `parseInput`, which validates every field and returns `agentkit.Invalid` for bad input.
+   - `prompts/` and a `prompts.go` that embeds it, copied from `hello`.
+   - `harness.go` if it has tools: a per-run state struct, `functiontool.New` for each tool, `ModelBudget.BeforeModel` and `LogToolErrors` as callbacks, and the rules inside the tools.
+2. Take what it needs from the shared packages, through a `Config` struct with interfaces (`lead.Store`, `search.Searcher`, `model.LLM`). Add a shared package or a new repository only when nothing fits, and give it a fake.
+3. Wire it in `cmd/agents/main.go` and add it to `registry.New`. Add any new env vars to `.env.example` with local values, and to `docker-compose.yml`.
+4. Test it without a network or a key. Copy the patterns from the `leads` tests:
+   - a **scripted model** that plays a fixed sequence of tool calls and texts, and records each request;
+   - `search.Static`, `lead.MemoryStore`, and `httptest` servers for web pages, with `web.FetcherConfig{AllowPrivate: true}`;
+   - test the **rules**, not the model: each guard refuses what it should, budgets stop the run, a dry run writes nothing, and personal data never reaches the model.
+5. Document it: a row in the README's agent table, its input, output and run cost, and, when the design changes, the agents part of `docs/system-architecture.md`.
+6. Run `make ci`. A live check with `AGENTS_MODEL=gemini` is manual: use `dry_run`, and never call Gemini or the web from a test.
+
+## Sources
+
+- ADK: [Safety and security](https://adk.dev/safety/) (in-tool guardrails and callbacks), [Callback patterns](https://adk.dev/callbacks/design-patterns-and-best-practices/)
+- Anthropic: [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) (workflows before agents; start simple)
+- HumanLayer: [12-factor agents](https://github.com/humanlayer/12-factor-agents) (own your prompts and context window; small, focused agents)
