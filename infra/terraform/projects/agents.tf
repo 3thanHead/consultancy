@@ -19,7 +19,7 @@ locals {
 
 resource "google_project" "agents" {
   project_id = local.agents_project
-  name       = "Consultancy Agents"
+  name       = "Agents"
   org_id     = var.org_id
   # No billing_account, on purpose: see the top of this file.
   deletion_policy = "PREVENT"

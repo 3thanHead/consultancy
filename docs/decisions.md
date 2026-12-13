@@ -4,7 +4,7 @@ Why the platform is built the way it is. Each entry records one decision: what w
 
 ## 2026-12-13: Keep the agents' AI API keys in their own project, with no billing
 
-**Decision:** the Gemini API key comes from `consultancy-agents-960073`, a Terraform-managed project, Consultancy Agents, that never has a billing account. It holds only the agents' AI API keys; the agents service runs in dev and prod, and billing stays on for the admin, dev and prod projects. (#531)
+**Decision:** the Gemini API key comes from `consultancy-agents-960073`, a Terraform-managed project named Agents that never has a billing account. It holds only the agents' AI API keys; the agents service runs in dev and prod, and billing stays on for the admin, dev and prod projects. (#531)
 
 **Why:** before MVP, the owner unlinked billing from every project so nothing could be charged, but that also locked Terraform out of its state bucket. Gemini bills only the project a key comes from: a key from a project with no billing can use only the free tier, and gets rate-limit errors (429) instead of charges, whatever the other projects do. Running an open model on the home lab (Gemma in Ollama) was considered too. It's free and unlimited, but needs an Ollama model adapter and hardware, and it stays in the home lab plan (#310) instead of blocking the agents now.
 
