@@ -32,7 +32,7 @@ import {
 
 resource "google_project" "admin" {
   project_id      = local.admin_project
-  name            = "Consultancy Admin"
+  name            = "Admin"
   org_id          = var.org_id
   billing_account = var.billing_account
   deletion_policy = "PREVENT"

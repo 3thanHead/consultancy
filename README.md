@@ -289,7 +289,7 @@ dig +short NS linkandsignal.com
 
 To move the domain to another registrar later: unlock it, get its authorization code (`gcloud domains registrations get-authorization-code`), and start the transfer there. That's allowed 60 days after it's bought.
 
-
+### Security scan
 
 CI's **Security scan** job runs on every PR and push to `develop` and `main`, with one step per area. A finding doesn't fail the check, except a committed secret: on a PR, the job requests changes in a "## Security scan" review that names the scans, the commit and the end of each log, and it dismisses that review once a later push scans clean. On a push to `develop` or `main` it leaves a warning and a job summary instead ([security-review.sh](.github/scripts/security-review.sh)). `make security` runs the same scans locally (it's part of `make ci`) and needs only Go and npm, with network access for the vulnerability databases.
 
@@ -338,7 +338,7 @@ If you have no `terraform.tfvars` yet, copy `terraform.tfvars.example` and fill 
    ```
 2. Create the admin project, enable the APIs Terraform calls there, and create the state bucket. Terraform imports the project and the bucket and manages them afterwards. Then set the admin project as your quota project:
    ```sh
-   gcloud projects create consultancy-admin-960073 --organization=ORG_ID --name="Consultancy Admin"
+   gcloud projects create consultancy-admin-960073 --organization=ORG_ID --name="Admin"
    gcloud billing projects link consultancy-admin-960073 --billing-account=BILLING_ACCOUNT
    gcloud services enable --project=consultancy-admin-960073 billingbudgets.googleapis.com cloudbilling.googleapis.com \
      cloudresourcemanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com serviceusage.googleapis.com \
