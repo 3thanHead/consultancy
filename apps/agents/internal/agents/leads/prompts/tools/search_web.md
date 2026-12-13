@@ -1,0 +1,1 @@
+Search the web for businesses. Returns an answer listing businesses with their websites, and the pages it came from. Searches are limited, so make each one specific: a kind of business, a place, a sign of need.

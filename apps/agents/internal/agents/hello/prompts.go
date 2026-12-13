@@ -1,0 +1,14 @@
+package hello
+
+import (
+	"embed"
+
+	"github.com/3thanHead/consultancy/apps/agents/internal/agents"
+)
+
+// The agent's prompts are in prompts/, not code.
+//
+//go:embed prompts
+var promptFiles embed.FS
+
+var prompts = agents.MustLoadPrompts(promptFiles)

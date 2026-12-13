@@ -1,0 +1,1 @@
+Read one page of a company's own website as text (contact details removed). Start with the homepage; an about, services or careers page can tell more. Says whether the company is already a lead. Page reads are limited.

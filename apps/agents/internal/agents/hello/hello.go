@@ -1,0 +1,74 @@
+// Package hello is the hello-world agent: it greets whoever writes to it. It
+// shows the shape of an agent that just talks to the model.
+package hello
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"google.golang.org/adk/agent/llmagent"
+	"google.golang.org/adk/model"
+	"google.golang.org/adk/runner"
+
+	"github.com/3thanHead/consultancy/apps/agents/internal/agents"
+)
+
+const maxMessage = 10_000
+
+// Agent is the hello agent.
+type Agent struct{ runner *runner.Runner }
+
+// Input is a run's input.
+type Input struct {
+	Message string `json:"message"`
+}
+
+// Output is a run's output.
+type Output struct {
+	Reply string `json:"reply"`
+}
+
+// New builds the hello agent on m.
+func New(m model.LLM) (*Agent, error) {
+	instruction, err := prompts.Text("instruction.md")
+	if err != nil {
+		return nil, err
+	}
+	a, err := llmagent.New(llmagent.Config{
+		Name:        "hello",
+		Description: "Says hello. The hello-world agent.",
+		Model:       m,
+		Instruction: instruction,
+	})
+	if err != nil {
+		return nil, err
+	}
+	r, err := agents.NewRunner(a)
+	if err != nil {
+		return nil, err
+	}
+	return &Agent{runner: r}, nil
+}
+
+// Info implements agents.Agent.
+func (a *Agent) Info() agents.Info {
+	return agents.Info{Name: "hello", Description: "Says hello. The hello-world agent."}
+}
+
+// Run implements agents.Agent.
+func (a *Agent) Run(ctx context.Context, input json.RawMessage) (any, error) {
+	var in Input
+	if err := agents.DecodeInput(input, &in, `{"message": "..."}`); err != nil {
+		return nil, err
+	}
+	in.Message = strings.TrimSpace(in.Message)
+	if in.Message == "" || len(in.Message) > maxMessage {
+		return nil, agents.Invalid("message must be 1 to %d characters", maxMessage)
+	}
+	reply, err := agents.RunText(ctx, a.runner, in.Message)
+	if err != nil {
+		return nil, err
+	}
+	return Output{Reply: reply}, nil
+}

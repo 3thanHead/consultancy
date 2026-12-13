@@ -1,0 +1,52 @@
+package models
+
+import (
+	"context"
+	"fmt"
+	"iter"
+
+	"google.golang.org/adk/model"
+	"google.golang.org/genai"
+)
+
+// Fake is a model that answers without calling anything. It's the local
+// default. It repeats the last thing the user said, and never calls a tool:
+// offered tools (as the leads agent does), it says so, and the run ends
+// with nothing found.
+type Fake struct{}
+
+// FakeNoTools is the fake model's answer when it's offered tools.
+const FakeNoTools = "The fake model doesn't use tools, so it found nothing. Set AGENTS_MODEL=gemini to run this agent for real."
+
+// Name implements model.LLM.
+func (Fake) Name() string { return "fake" }
+
+// GenerateContent implements model.LLM.
+func (Fake) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
+	reply := fmt.Sprintf("Hello from the fake model. You said: %q", lastUserText(req))
+	if req.Config != nil && len(req.Config.Tools) > 0 {
+		reply = FakeNoTools
+	}
+	return func(yield func(*model.LLMResponse, error) bool) {
+		yield(&model.LLMResponse{
+			Content:      genai.NewContentFromText(reply, genai.RoleModel),
+			TurnComplete: true,
+			FinishReason: genai.FinishReasonStop,
+		}, nil)
+	}
+}
+
+func lastUserText(req *model.LLMRequest) string {
+	for i := len(req.Contents) - 1; i >= 0; i-- {
+		c := req.Contents[i]
+		if c == nil || c.Role != genai.RoleUser {
+			continue
+		}
+		for _, p := range c.Parts {
+			if p != nil && p.Text != "" {
+				return p.Text
+			}
+		}
+	}
+	return ""
+}
