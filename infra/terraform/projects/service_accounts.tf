@@ -21,6 +21,7 @@ locals {
   all_projects = merge(
     { admin = google_project.admin.project_id },
     { for env, p in google_project.env : env => p.project_id },
+    { agents = google_project.agents.project_id },
   )
 
   # Project roles per account, keyed "account/project/role".

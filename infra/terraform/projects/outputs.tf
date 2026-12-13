@@ -1,6 +1,6 @@
 output "project_ids" {
-  description = "Project ID per environment, and the admin project."
-  value       = merge({ admin = google_project.admin.project_id }, { for env, p in google_project.env : env => p.project_id })
+  description = "Project ID per environment, the admin project and the agents project."
+  value       = merge({ admin = google_project.admin.project_id, agents = google_project.agents.project_id }, { for env, p in google_project.env : env => p.project_id })
 }
 
 output "terraform_service_accounts" {

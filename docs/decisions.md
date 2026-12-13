@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-13: Keep the agents' AI API keys in their own project, with no billing
+
+**Decision:** the Gemini API key comes from `consultancy-agents-960073`, a Terraform-managed project, Consultancy Agents, that never has a billing account. It holds only the agents' AI API keys; the agents service runs in dev and prod, and billing stays on for the admin, dev and prod projects. (#531)
+
+**Why:** before MVP, the owner unlinked billing from every project so nothing could be charged, but that also locked Terraform out of its state bucket. Gemini bills only the project a key comes from: a key from a project with no billing can use only the free tier, and gets rate-limit errors (429) instead of charges, whatever the other projects do. Running an open model on the home lab (Gemma in Ollama) was considered too. It's free and unlimited, but needs an Ollama model adapter and hardware, and it stays in the home lab plan (#310) instead of blocking the agents now.
+
+**What it means:** the projects root's plan fails if a billing account is ever linked to the agents project. The key is created by hand, so it's never in Terraform state (README, "Gemini API key"). Admins can manage keys there, and nothing else. Paid Gemini, including search grounding, would mean linking billing on purpose, which needs the owner's approval like any other cost.
+
 ## 2026-12-13: Build every AI agent with ADK for Go, in one agents service on Cloud Run
 
 **Decision:** AI agents are built with Google's Agent Development Kit (ADK) for Go on Gemini Flash-Lite, and all of them live in one service, `apps/agents`, each as a package in `internal/agents/<name>`. The service runs on Cloud Run in consultancy-dev and consultancy-prod, like the other services, not on the home lab. Staff start runs, or scheduled workflows in the integrations service do. This replaces the `<name>-agent` folders in "Keep every project in apps/ and all shared code in packages/" (2026-12-12), the LangGraph and TypeScript agents app tried in #526, and the agents run as home lab jobs in "Re-plan around the B2B flow, one service per domain and a home lab" (2026-12-05). The home lab keeps the open-source models, their workers and the IoT network. (#87)

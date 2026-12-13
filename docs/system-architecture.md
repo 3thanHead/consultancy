@@ -80,6 +80,7 @@ flowchart LR
 
     subgraph GCP["GCP organization (free tier by default, with budgets and org policies)"]
         ADMINP["consultancy-admin: Terraform state and CI identities"]
+        AGP["consultancy-agents: AI API keys (Gemini), no billing"]
         subgraph INT["Internal projects"]
             CDEV[consultancy-dev]
             CPROD[consultancy-prod]
@@ -93,6 +94,7 @@ flowchart LR
     end
 
     TF -->|state| ADMINP
+    TF -.->|main| AGP
     TF -.->|develop| CDEV
     TF -.->|main, approved| CPROD
     TF -.-> EDEV
@@ -394,7 +396,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 
 | Ticket | Node | Built by |
 |---|---|---|
-| #370 | Keep the GCP organization, billing and budget alerts in Terraform | #169, #171, #172 |
+| #370 | Keep the GCP organization, billing and budget alerts in Terraform, with the agents' AI API keys in consultancy-agents, a project with no billing | #169, #171, #172, #531 |
 | #371 | Keep Terraform state and CI identities in the consultancy-admin project | #169 (`infra/terraform/projects/admin.tf`, `state.tf`) |
 | #372 | Run the internal apps in the consultancy-dev project | #22, #44 |
 | #373 | Run production in the consultancy-prod project | #22, #21, #65 |

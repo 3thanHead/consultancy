@@ -180,7 +180,7 @@ Setup (once, by the owner): the workflow's own token can't edit a user-owned pro
 
 Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. Each root applies from one branch only: a merge to `develop` applies `environments/dev`, and a merge to `main` applies the shared `projects` root and `environments/prod`. Every other run plans. Each root is a separate job, with its own check and its own PR comment showing its plan. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost. Each apply runs the exact plan it prints, and refuses a plan that deletes or replaces anything unless the workflow is run by hand with **allow_destroy** ticked. A weekly scheduled run fails if any root has drifted from its code (`main` for `projects` and prod, `develop` for dev).
 
-- `infra/terraform/projects/` is the shared root. It holds the admin project (`consultancy-admin-960073`), one GCP project per environment (`consultancy-dev-960073` and `consultancy-prod-960073`), a $1/month budget alert, Terraform's service accounts, GitHub's keyless sign-in, and the state bucket. The admin project holds only what Terraform runs on, with no app resources.
+- `infra/terraform/projects/` is the shared root. It holds the admin project (`consultancy-admin-960073`), one GCP project per environment (`consultancy-dev-960073` and `consultancy-prod-960073`), the agents' project for AI APIs, with no billing (`consultancy-agents-960073`, see "Gemini API key"), a $1/month budget alert, Terraform's service accounts, GitHub's keyless sign-in, and the state bucket. The admin project holds only what Terraform runs on, with no app resources.
 - `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both), and the `database-url` secret in Secret Manager (see "Database connection strings").
 
 Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
@@ -189,7 +189,7 @@ Resources are added when they are needed, not as placeholders. See [.claude/skil
 
 | Service account | Can do | Used by |
 |---|---|---|
-| `terraform-shared` | Owner of all three projects; links billing and manages the budget | CI applies of `projects`, from `main` only |
+| `terraform-shared` | Owner of the admin, dev, prod and agents projects; links billing and manages the budget | CI applies of `projects`, from `main` only |
 | `terraform-dev` | Owner of the dev project; writes only the `environments/dev/` state | CI applies of `environments/dev`, from `develop` only |
 | `terraform-prod` | Owner of the prod project; writes only the `environments/prod/` state | CI applies of `environments/prod`, from `main` only |
 | `terraform-plan` | Reads everything, changes nothing | Pull requests, drift checks, and the people in `admins` |
@@ -244,6 +244,23 @@ make auth   # back to the planner
 ```
 
 The free tier covers 6 active secret versions across the billing account, so after rotating, destroy the old version: `gcloud secrets versions destroy OLD_VERSION --secret=database-url --project=...`.
+
+### Gemini API key
+
+The agents use the Gemini API on its free tier only (`AGENTS_MODEL=gemini`). Gemini bills the project an API key comes from, so the key comes from `consultancy-agents-960073`, a project with **no billing account**. There, going over the free limits gets rate-limit errors (429), never charges, whatever billing the other projects have. Terraform creates the project and enables the API (`infra/terraform/projects/agents.tf`), and its plan fails if a billing account is ever linked to it. Terraform doesn't make the key, so its value never lands in Terraform state or in git. Admins can create and rotate keys there, and do nothing else (`roles/serviceusage.apiKeysAdmin`).
+
+To create a key, after the `projects` root has applied, sign in as yourself (`make auth` impersonates the read-only planner):
+
+```sh
+gcloud config unset auth/impersonate_service_account
+gcloud billing projects describe consultancy-agents-960073   # must say billingEnabled: false
+gcloud services api-keys create --project=consultancy-agents-960073 --display-name=agents \
+  --api-target=service=generativelanguage.googleapis.com
+gcloud services api-keys get-key-string KEY_ID --project=consultancy-agents-960073   # KEY_ID from the line above
+make auth   # back to the planner
+```
+
+Put the key string in `.env` as `GEMINI_API_KEY` (never in git), and restart the agents service. The key works only for the Gemini API. To rotate it, create a new key, switch `.env` to it, then delete the old one with `gcloud services api-keys delete`.
 
 ### Security scan
 
