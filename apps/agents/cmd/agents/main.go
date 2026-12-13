@@ -1,7 +1,7 @@
 // Command agents runs the platform's AI agents, built with Google's Agent
 // Development Kit (ADK) for Go. Each agent is a package in internal/agents;
 // what they share is in the other packages of internal/. See the
-// agent-development skill for the layout.
+// add-agent skill for the layout.
 package main
 
 import (
