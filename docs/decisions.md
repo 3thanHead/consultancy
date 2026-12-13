@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-13: The admin project holds what dev and prod share
+
+**Decision:** `consultancy-admin-960073` holds everything the consultancy runs once and shares between dev and prod, or uses to operate both: Terraform's state, service accounts and GitHub sign-in, as before, and now shared operations such as the domain, its DNS zone and operational tools for the owner. What runs per environment (services, databases, secrets, Artifact Registry) stays in dev and prod. This replaces "admin holds only what Terraform runs on, never app resources" from the GCP bootstrap (#169). (#371)
+
+**Why:** the domain and other shared tools belong to neither environment. In prod, dev would depend on prod's project, and a copy in each would drift. The owner wants one place for what the consultancy controls across environments.
+
+**What it means:** the admin project is applied from `main` only (by `terraform-shared`), so a change to shared operations ships with a release. It holds the state bucket and CI's identities, so anything added there gets least-privilege access, and nothing in it is public except what has to be, such as DNS. The agents' AI API keys stay in their own project, because that project must never have billing. The domain, linkandsignal.com, is the first shared resource: it's registered in the admin project and its zone lives there, while `dev.linkandsignal.com` is a zone in the dev project, delegated from it, so dev's records deploy from `develop` (#533).
+
 ## 2026-12-13: Keep the agents' AI API keys in their own project, with no billing
 
 **Decision:** the Gemini API key comes from `consultancy-agents-960073`, a Terraform-managed project, Consultancy Agents, that never has a billing account. It holds only the agents' AI API keys; the agents service runs in dev and prod, and billing stays on for the admin, dev and prod projects. (#531)

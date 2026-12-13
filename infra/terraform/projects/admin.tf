@@ -1,6 +1,8 @@
-# The admin project holds what Terraform itself runs on: its service accounts,
-# GitHub's sign-in and the state bucket. It has no app resources, so nothing
-# deployed in dev or prod runs next to them. Projects cost nothing.
+# The admin project holds what the consultancy runs once and shares between
+# dev and prod: what Terraform runs on (its service accounts, GitHub's
+# sign-in and the state bucket), and shared operations such as the domain
+# and its DNS. What runs per environment (services, databases, secrets)
+# stays in dev and prod. Projects cost nothing.
 #
 # The owner creates it by hand in the one-time setup (README), because the
 # state bucket in it has to exist before Terraform can run; it's imported here.
@@ -14,6 +16,7 @@ locals {
     "billingbudgets.googleapis.com",
     "cloudbilling.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "dns.googleapis.com", # also hosts the domain's zone (dns.tf)
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
     "serviceusage.googleapis.com",
