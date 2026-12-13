@@ -1,4 +1,8 @@
-package leads
+// Package knowledge is what agents know about the consultancy: its own docs,
+// read from the repo's docs/ folder. services.md is the one every agent
+// that sells needs: what we sell, who it's for, and the signs a business
+// needs each service; its "##" headings name the services.
+package knowledge
 
 import (
 	"errors"
@@ -8,10 +12,9 @@ import (
 	"strings"
 )
 
-// DefaultDocs are the docs the leads agent reads, from the repo's docs/
-// folder: what we sell, how we sell it, and the platform we run it on. The
-// services doc comes first and is required; its "##" headings are the
-// services a lead can match.
+// DefaultDocs are the docs agents read, from the repo's docs/ folder: what
+// we sell, how we sell it, and the platform we run it on. The services doc
+// comes first and is required; its "##" headings are the services.
 var DefaultDocs = []string{"services.md", "business-process.md", "system-architecture.md"}
 
 const (
@@ -22,9 +25,9 @@ const (
 	notAService = "who we work with"
 )
 
-// Knowledge is what the agent knows about the consultancy: the docs it
-// works from and the services named in them.
-type Knowledge struct {
+// Base is what agents know about the consultancy: the docs they work from
+// and the services named in them.
+type Base struct {
 	Docs     []Doc
 	Services []string
 }
@@ -35,10 +38,10 @@ type Doc struct {
 	Text string
 }
 
-// LoadKnowledge reads the named docs from dir. The services doc must be one
+// Load reads the named docs from dir. The services doc must be one
 // of them and must name at least one service.
-func LoadKnowledge(dir string, names []string) (Knowledge, error) {
-	var k Knowledge
+func Load(dir string, names []string) (Base, error) {
+	var k Base
 	for _, name := range names {
 		name = strings.TrimSpace(name)
 		if name == "" {
@@ -49,10 +52,10 @@ func LoadKnowledge(dir string, names []string) (Knowledge, error) {
 		}
 		b, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
-			return k, fmt.Errorf("read the leads agent's docs: %w", err)
+			return k, fmt.Errorf("read the agents' docs: %w", err)
 		}
 		if len(b) > maxDocBytes {
-			return k, fmt.Errorf("doc %s is over %d KiB: the agent sends it with every model request", name, maxDocBytes>>10)
+			return k, fmt.Errorf("doc %s is over %d KiB: agents send it with every model request", name, maxDocBytes>>10)
 		}
 		k.Docs = append(k.Docs, Doc{Name: name, Text: string(b)})
 		if name == servicesDoc {
@@ -60,7 +63,7 @@ func LoadKnowledge(dir string, names []string) (Knowledge, error) {
 		}
 	}
 	if k.Services == nil {
-		return k, errors.New("the leads agent's docs must include " + servicesDoc + " with a \"## \" heading per service")
+		return k, errors.New("the agents' docs must include " + servicesDoc + " with a \"## \" heading per service")
 	}
 	return k, nil
 }
@@ -97,8 +100,9 @@ func serviceNames(doc string) []string {
 	return names
 }
 
-// service returns the service named name, as services.md spells it.
-func (k Knowledge) service(name string) (string, bool) {
+// Service returns the service called name, ignoring case, as services.md
+// spells it.
+func (k Base) Service(name string) (string, bool) {
 	for _, s := range k.Services {
 		if strings.EqualFold(s, strings.TrimSpace(name)) {
 			return s, true

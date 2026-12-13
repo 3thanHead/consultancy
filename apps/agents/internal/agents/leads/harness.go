@@ -3,7 +3,6 @@ package leads
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"sync"
 
@@ -13,19 +12,22 @@ import (
 	"google.golang.org/adk/tool"
 	"google.golang.org/adk/tool/functiontool"
 	"google.golang.org/genai"
+
+	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
+	"github.com/3thanHead/consultancy/apps/agents/internal/knowledge"
+	"github.com/3thanHead/consultancy/apps/agents/internal/lead"
+	"github.com/3thanHead/consultancy/apps/agents/internal/search"
+	"github.com/3thanHead/consultancy/apps/agents/internal/web"
 )
 
-// The harness is what the model can do in the system during one run: the
-// tools it may call and the limits on them. ADK's runner does the loop
-// (model, then the tools it asks for, then the model again, until it
-// answers in text); the tools check every rule in code, so a model that
-// ignores its instructions, or a web page that tries to give it new ones,
-// still can't break them.
+// The leads harness: the three tools the model may call in one run, and the
+// rules on them, checked in code (see agentkit's harness.go for why).
 
 // Limits bound one run.
 type Limits struct {
-	// ModelCalls caps the agent's own model requests. Each search is one
-	// more request, capped by Searches.
+	// ModelCalls caps the agent's own model requests (an
+	// agentkit.ModelBudget). Each search is one more request, capped by
+	// Searches.
 	ModelCalls int
 	Searches   int
 	PagesRead  int
@@ -46,11 +48,12 @@ const (
 // run is one run's state. Tools may be called in parallel, so it's locked.
 type run struct {
 	in     Input
-	know   Knowledge
+	know   knowledge.Base
 	limits Limits
-	search Searcher
-	fetch  *Fetcher
-	store  LeadStore
+	search search.Searcher
+	fetch  *web.Fetcher
+	store  lead.Store
+	budget *agentkit.ModelBudget
 
 	mu       sync.Mutex
 	read     map[string]string // domain → first page read on it
@@ -65,6 +68,7 @@ func newRun(in Input, a *Agent) *run {
 	return &run{
 		in: in, know: a.know, limits: a.limits, search: a.search, fetch: a.fetch, store: a.leads,
 		read: map[string]string{}, existing: map[string]bool{}, saved: map[string]bool{},
+		budget: agentkit.NewModelBudget(a.limits.ModelCalls),
 	}
 }
 
@@ -108,36 +112,10 @@ func (r *run) agent(m model.LLM, instruction string) (agent.Agent, error) {
 		// Instruction from session state, and the docs have braces in them.
 		InstructionProvider:   func(agent.ReadonlyContext) (string, error) { return instruction, nil },
 		Tools:                 []tool.Tool{search, read, save},
-		BeforeModelCallbacks:  []llmagent.BeforeModelCallback{r.beforeModel},
-		AfterToolCallbacks:    []llmagent.AfterToolCallback{logToolError},
+		BeforeModelCallbacks:  []llmagent.BeforeModelCallback{r.budget.BeforeModel},
+		AfterToolCallbacks:    []llmagent.AfterToolCallback{agentkit.LogToolErrors},
 		GenerateContentConfig: &genai.GenerateContentConfig{Temperature: genai.Ptr[float32](0.3)},
 	})
-}
-
-// beforeModel counts the agent's model requests, and once the budget is
-// spent ends the run with a final answer instead of asking the model.
-func (r *run) beforeModel(agent.CallbackContext, *model.LLMRequest) (*model.LLMResponse, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.usage.ModelCalls >= r.limits.ModelCalls {
-		r.stopf("the run used its %d model requests", r.limits.ModelCalls)
-		return &model.LLMResponse{
-			Content:      genai.NewContentFromText("Stopped: the run used its model request budget.", genai.RoleModel),
-			TurnComplete: true,
-			FinishReason: genai.FinishReasonStop,
-		}, nil
-	}
-	r.usage.ModelCalls++
-	return nil, nil
-}
-
-// logToolError logs a tool call that failed. The model sees the error too,
-// and usually works around it, so it's a warning.
-func logToolError(ctx agent.ToolContext, t tool.Tool, _, _ map[string]any, err error) (map[string]any, error) {
-	if err != nil {
-		slog.WarnContext(ctx, "leads tool failed", "tool", t.Name(), "error", err)
-	}
-	return nil, nil
 }
 
 func (r *run) stopf(format string, args ...any) {
@@ -150,15 +128,15 @@ type searchArgs struct {
 	Query string `json:"query" jsonschema:"What to search for, such as: family-owned HVAC companies in Boise, Idaho"`
 }
 
-func (r *run) searchWeb(ctx agent.ToolContext, args searchArgs) (SearchResult, error) {
+func (r *run) searchWeb(ctx agent.ToolContext, args searchArgs) (search.Result, error) {
 	q := strings.TrimSpace(args.Query)
 	if q == "" || len(q) > maxQueryLen {
-		return SearchResult{}, fmt.Errorf("query must be 1 to %d characters", maxQueryLen)
+		return search.Result{}, fmt.Errorf("query must be 1 to %d characters", maxQueryLen)
 	}
 	r.mu.Lock()
 	if r.usage.Searches >= r.limits.Searches {
 		r.mu.Unlock()
-		return SearchResult{}, fmt.Errorf("no searches left in this run (%d used): read the websites you already found, or finish", r.limits.Searches)
+		return search.Result{}, fmt.Errorf("no searches left in this run (%d used): read the websites you already found, or finish", r.limits.Searches)
 	}
 	r.usage.Searches++
 	r.mu.Unlock()
@@ -179,11 +157,11 @@ type readResult struct {
 }
 
 func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, error) {
-	u, err := pageURL(args.URL)
+	u, err := web.ParseURL(args.URL)
 	if err != nil {
 		return readResult{}, err
 	}
-	domain := domainOf(u)
+	domain := web.Domain(u)
 	r.mu.Lock()
 	if r.usage.PagesRead >= r.limits.PagesRead {
 		r.mu.Unlock()
@@ -213,7 +191,7 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 	if err != nil {
 		return readResult{}, err
 	}
-	text := truncate(Redact(page.Text), maxPageForTool)
+	text := truncate(web.Redact(page.Text), maxPageForTool)
 	if strings.TrimSpace(text) == "" {
 		return readResult{}, errors.New("the page has no text")
 	}
@@ -252,18 +230,18 @@ func (r *run) saveLead(ctx agent.ToolContext, args saveArgs) (saveResult, error)
 	if why == "" || len(why) > maxWhyLen {
 		return saveResult{}, fmt.Errorf("why_it_fits must be 1 to %d characters", maxWhyLen)
 	}
-	service, ok := r.know.service(args.Service)
+	service, ok := r.know.Service(args.Service)
 	if !ok {
 		return saveResult{}, fmt.Errorf("service must be one of: %s", strings.Join(r.allowedServices(), "; "))
 	}
 	if !r.serviceWanted(service) {
 		return saveResult{}, fmt.Errorf("this run only looks for: %s", strings.Join(r.in.Services, "; "))
 	}
-	u, err := pageURL(args.Website)
+	u, err := web.ParseURL(args.Website)
 	if err != nil {
 		return saveResult{}, err
 	}
-	domain := domainOf(u)
+	domain := web.Domain(u)
 
 	r.mu.Lock()
 	switch {
@@ -287,24 +265,24 @@ func (r *run) saveLead(ctx agent.ToolContext, args saveArgs) (saveResult, error)
 	r.saved[domain] = true
 	r.mu.Unlock()
 
-	lead := Lead{Name: name, Website: page, Domain: domain, Service: service, Why: why, Evidence: r.evidence(args.Evidence, page)}
+	found := Lead{Name: name, Website: page, Domain: domain, Service: service, Why: why, Evidence: r.evidence(args.Evidence, page)}
 	if r.in.DryRun {
-		lead.Outcome = outcomeCandidate
+		found.Outcome = outcomeCandidate
 	} else {
-		id, err := r.store.Add(ctx, NewLead{CompanyName: name, Domain: domain, Notes: notes(r.in, lead)})
+		id, err := r.store.Add(ctx, lead.New{CompanyName: name, Domain: domain, Notes: notes(r.in, found)})
 		if err != nil {
 			r.mu.Lock()
 			delete(r.saved, domain)
 			r.mu.Unlock()
 			return saveResult{}, fmt.Errorf("the lead service didn't save it: %w", err)
 		}
-		lead.Outcome, lead.LeadID = outcomeAdded, id
+		found.Outcome, found.LeadID = outcomeAdded, id
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.leads = append(r.leads, lead)
-	return saveResult{Saved: true, LeadID: lead.LeadID, DryRun: r.in.DryRun, LeadsLeft: r.in.MaxLeads - len(r.leads)}, nil
+	r.leads = append(r.leads, found)
+	return saveResult{Saved: true, LeadID: found.LeadID, DryRun: r.in.DryRun, LeadsLeft: r.in.MaxLeads - len(r.leads)}, nil
 }
 
 func (r *run) allowedServices() []string {
@@ -334,12 +312,12 @@ func (r *run) evidence(cited []string, first string) []string {
 		if len(out) >= maxEvidence {
 			break
 		}
-		u, err := pageURL(c)
+		u, err := web.ParseURL(c)
 		if err != nil || u.String() == first {
 			continue
 		}
 		r.mu.Lock()
-		_, read := r.read[domainOf(u)]
+		_, read := r.read[web.Domain(u)]
 		r.mu.Unlock()
 		if read {
 			out = append(out, u.String())
@@ -350,7 +328,14 @@ func (r *run) evidence(cited []string, first string) []string {
 
 // result is the run's output so far.
 func (r *run) result(summary string) Output {
+	if why, spent := r.budget.Spent(); spent {
+		r.mu.Lock()
+		r.stopf("%s", why)
+		r.mu.Unlock()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return Output{Leads: append([]Lead{}, r.leads...), Summary: summary, Stopped: r.stopped, Usage: r.usage}
+	usage := r.usage
+	usage.ModelCalls = r.budget.Used()
+	return Output{Leads: append([]Lead{}, r.leads...), Summary: summary, Stopped: r.stopped, Usage: usage}
 }

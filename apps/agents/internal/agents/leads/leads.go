@@ -3,10 +3,11 @@
 // consultancy's services, reads their websites, and saves the good fits to
 // the lead service as unreviewed leads for staff to work (#87).
 //
-// It works from the consultancy's own docs: docs/services.md (what we sell
-// and the signs a business needs it), business-process.md and
-// system-architecture.md. The model decides where to look and who fits;
-// the harness (harness.go) decides what it's allowed to do (#15).
+// It works from the consultancy's own docs (package knowledge). The model
+// decides where to look and who fits; the harness (harness.go) decides what
+// it's allowed to do (#15). Everything it shares with other agents lives in
+// the packages at the root of internal/: agentkit, knowledge, lead, llm,
+// search and web.
 package leads
 
 import (
@@ -18,8 +19,12 @@ import (
 
 	"google.golang.org/adk/model"
 
-	"github.com/3thanHead/consultancy/apps/agents/internal/agents"
-	"github.com/3thanHead/consultancy/apps/agents/internal/models"
+	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
+	"github.com/3thanHead/consultancy/apps/agents/internal/knowledge"
+	"github.com/3thanHead/consultancy/apps/agents/internal/lead"
+	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
+	"github.com/3thanHead/consultancy/apps/agents/internal/search"
+	"github.com/3thanHead/consultancy/apps/agents/internal/web"
 )
 
 const (
@@ -37,10 +42,10 @@ const (
 // Agent is the leads agent.
 type Agent struct {
 	model  model.LLM
-	search Searcher
-	fetch  *Fetcher
-	leads  LeadStore
-	know   Knowledge
+	search search.Searcher
+	fetch  *web.Fetcher
+	leads  lead.Store
+	know   knowledge.Base
 	limits Limits
 	// instruction is the system instruction, prompts/instruction.md with
 	// the docs in it. The docs are read at startup, so it's rendered once.
@@ -50,10 +55,10 @@ type Agent struct {
 // Config builds the leads agent.
 type Config struct {
 	Model     model.LLM
-	Search    Searcher
-	Fetch     *Fetcher
-	Leads     LeadStore
-	Knowledge Knowledge
+	Search    search.Searcher
+	Fetch     *web.Fetcher
+	Leads     lead.Store
+	Knowledge knowledge.Base
 	// Limits defaults to DefaultLimits.
 	Limits Limits
 }
@@ -64,7 +69,7 @@ func New(cfg Config) (*Agent, error) {
 		return nil, errors.New("leads agent: model, search, fetch and leads are required")
 	}
 	if len(cfg.Knowledge.Services) == 0 {
-		return nil, errors.New("leads agent: no services: load docs/services.md with LoadKnowledge")
+		return nil, errors.New("leads agent: no services: load docs/services.md with knowledge.Load")
 	}
 	if cfg.Limits == (Limits{}) {
 		cfg.Limits = DefaultLimits
@@ -138,15 +143,15 @@ const (
 	outcomeCandidate = "candidate"
 )
 
-// Info implements agents.Agent.
-func (a *Agent) Info() agents.Info {
-	return agents.Info{
+// Info implements agentkit.Agent.
+func (a *Agent) Info() agentkit.Info {
+	return agentkit.Info{
 		Name:        "leads",
 		Description: "Searches the web for companies that fit the consultancy's services, reads their websites, and saves good fits as unreviewed leads.",
 	}
 }
 
-// Run implements agents.Agent. A run that stops early (its budget, the
+// Run implements agentkit.Agent. A run that stops early (its budget, the
 // daily model cap, a model error) still returns the leads it saved, with
 // the reason in Stopped.
 func (a *Agent) Run(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -163,11 +168,11 @@ func (a *Agent) Run(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	runner, err := agents.NewRunner(ag)
+	runner, err := agentkit.NewRunner(ag)
 	if err != nil {
 		return nil, err
 	}
-	summary, err := agents.RunText(ctx, runner, msg)
+	summary, err := agentkit.RunText(ctx, runner, msg)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -180,8 +185,8 @@ func (a *Agent) Run(ctx context.Context, raw json.RawMessage) (any, error) {
 }
 
 func stopReason(err error) string {
-	if errors.Is(err, models.ErrDailyCap) {
-		return models.ErrDailyCap.Error()
+	if errors.Is(err, llm.ErrDailyCap) {
+		return llm.ErrDailyCap.Error()
 	}
 	return "the model failed: " + err.Error()
 }
@@ -205,15 +210,15 @@ func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		raw = json.RawMessage(`{}`)
 	}
-	if err := agents.DecodeInput(raw, &in, shape); err != nil {
+	if err := agentkit.DecodeInput(raw, &in, shape); err != nil {
 		return in, err
 	}
 	in.Criteria, in.Location = strings.TrimSpace(in.Criteria), strings.TrimSpace(in.Location)
 	if len(in.Criteria) > maxCriteriaLen {
-		return in, agents.Invalid("criteria must be at most %d characters", maxCriteriaLen)
+		return in, agentkit.Invalid("criteria must be at most %d characters", maxCriteriaLen)
 	}
 	if len(in.Location) > maxLocationLen {
-		return in, agents.Invalid("location must be at most %d characters", maxLocationLen)
+		return in, agentkit.Invalid("location must be at most %d characters", maxLocationLen)
 	}
 	var err error
 	if in.Industries, err = cleanList("industries", in.Industries); err != nil {
@@ -223,9 +228,9 @@ func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 		return in, err
 	}
 	for i, s := range in.Services {
-		name, ok := a.know.service(s)
+		name, ok := a.know.Service(s)
 		if !ok {
-			return in, agents.Invalid("services[%d] must be one of: %s", i, strings.Join(a.know.Services, "; "))
+			return in, agentkit.Invalid("services[%d] must be one of: %s", i, strings.Join(a.know.Services, "; "))
 		}
 		in.Services[i] = name
 	}
@@ -233,21 +238,21 @@ func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 	case in.MaxLeads == 0:
 		in.MaxLeads = defaultLeads
 	case in.MaxLeads < 1 || in.MaxLeads > maxLeads:
-		return in, agents.Invalid("max_leads must be 1 to %d", maxLeads)
+		return in, agentkit.Invalid("max_leads must be 1 to %d", maxLeads)
 	}
 	if len(in.Companies) > maxCompanies {
-		return in, agents.Invalid("companies must list at most %d companies", maxCompanies)
+		return in, agentkit.Invalid("companies must list at most %d companies", maxCompanies)
 	}
 	for i, c := range in.Companies {
 		c.Name, c.Website = strings.TrimSpace(c.Name), strings.TrimSpace(c.Website)
 		if c.Name == "" || len(c.Name) > maxNameLen {
-			return in, agents.Invalid("companies[%d].name must be 1 to %d characters", i, maxNameLen)
+			return in, agentkit.Invalid("companies[%d].name must be 1 to %d characters", i, maxNameLen)
 		}
 		if c.Website == "" || len(c.Website) > maxWebsiteLen {
-			return in, agents.Invalid("companies[%d].website must be 1 to %d characters", i, maxWebsiteLen)
+			return in, agentkit.Invalid("companies[%d].website must be 1 to %d characters", i, maxWebsiteLen)
 		}
-		if _, err := pageURL(c.Website); err != nil {
-			return in, agents.Invalid("companies[%d].website: %v", i, err)
+		if _, err := web.ParseURL(c.Website); err != nil {
+			return in, agentkit.Invalid("companies[%d].website: %v", i, err)
 		}
 		in.Companies[i] = c
 	}
@@ -256,13 +261,13 @@ func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 
 func cleanList(field string, items []string) ([]string, error) {
 	if len(items) > maxListItems {
-		return nil, agents.Invalid("%s must list at most %d items", field, maxListItems)
+		return nil, agentkit.Invalid("%s must list at most %d items", field, maxListItems)
 	}
 	var out []string
 	for i, s := range items {
 		s = strings.TrimSpace(s)
 		if s == "" || len(s) > maxItemLen {
-			return nil, agents.Invalid("%s[%d] must be 1 to %d characters", field, i, maxItemLen)
+			return nil, agentkit.Invalid("%s[%d] must be 1 to %d characters", field, i, maxItemLen)
 		}
 		out = append(out, s)
 	}

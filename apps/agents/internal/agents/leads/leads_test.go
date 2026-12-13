@@ -4,19 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"iter"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/adk/model"
 	"google.golang.org/genai"
 
-	"github.com/3thanHead/consultancy/apps/agents/internal/agents"
-	"github.com/3thanHead/consultancy/apps/agents/internal/models"
+	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
+	"github.com/3thanHead/consultancy/apps/agents/internal/knowledge"
+	"github.com/3thanHead/consultancy/apps/agents/internal/lead"
+	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
+	"github.com/3thanHead/consultancy/apps/agents/internal/search"
+	"github.com/3thanHead/consultancy/apps/agents/internal/web"
 )
 
 // scripted is a model that plays a script: each request gets the next
@@ -83,40 +87,6 @@ func (m *scripted) toolResults() []map[string]any {
 	return out
 }
 
-type fakeSearch struct {
-	mu      sync.Mutex
-	queries []string
-}
-
-func (s *fakeSearch) Search(_ context.Context, q string) (SearchResult, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.queries = append(s.queries, q)
-	return SearchResult{Answer: "Acme Plumbing (acme.test), Boise: plumbing and drain service."}, nil
-}
-
-type memLeads struct {
-	mu       sync.Mutex
-	existing map[string]bool
-	added    []NewLead
-	calls    int
-}
-
-func (m *memLeads) Exists(_ context.Context, domain string) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.calls++
-	return m.existing[domain], nil
-}
-
-func (m *memLeads) Add(_ context.Context, l NewLead) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.calls++
-	m.added = append(m.added, l)
-	return fmt.Sprintf("lead-%d", len(m.added)), nil
-}
-
 const acmeHome = `<html><head><title>Acme Plumbing</title></head><body>
 <h1>Acme Plumbing, Boise</h1>
 <p>Call or email office@acme.test to book. We schedule our 12 crews on a whiteboard.</p>
@@ -140,14 +110,18 @@ func acme(t *testing.T) *httptest.Server {
 	return srv
 }
 
-var testKnowledge = Knowledge{
-	Docs:     []Doc{{Name: "services.md", Text: "## Custom business apps\n\nFor scheduling on whiteboards."}},
+var testKnowledge = knowledge.Base{
+	Docs:     []knowledge.Doc{{Name: "services.md", Text: "## Custom business apps\n\nFor scheduling on whiteboards."}},
 	Services: []string{"Custom business apps", "Customer portals"},
 }
 
-func newTestAgent(t *testing.T, m model.LLM, store LeadStore, limits Limits) (*Agent, *fakeSearch) {
+func testFetcher() *web.Fetcher {
+	return web.NewFetcher(web.FetcherConfig{UserAgent: "ConsultancyBot/0.1", Timeout: 2 * time.Second, AllowPrivate: true})
+}
+
+func newTestAgent(t *testing.T, m model.LLM, store lead.Store, limits Limits) (*Agent, *search.Static) {
 	t.Helper()
-	s := &fakeSearch{}
+	s := &search.Static{Result: search.Result{Answer: "Acme Plumbing (acme.test), Boise: plumbing and drain service."}}
 	a, err := New(Config{Model: m, Search: s, Fetch: testFetcher(), Leads: store, Knowledge: testKnowledge, Limits: limits})
 	if err != nil {
 		t.Fatal(err)
@@ -180,16 +154,16 @@ func TestRunSearchesReadsAndSavesALead(t *testing.T) {
 		save(srv.URL, "custom business apps"),
 		say("Saved Acme Plumbing."),
 	}}
-	store := &memLeads{}
+	store := lead.NewMemoryStore()
 	a, search := newTestAgent(t, m, store, Limits{})
 
 	out := runAgent(t, a, `{"criteria": "trades businesses", "location": "Boise, ID", "max_leads": 3}`)
 
-	if len(search.queries) != 1 || search.queries[0] != "plumbers in Boise" {
-		t.Errorf("searches = %q", search.queries)
+	if len(search.Queries()) != 1 || search.Queries()[0] != "plumbers in Boise" {
+		t.Errorf("searches = %q", search.Queries())
 	}
-	if len(out.Leads) != 1 || len(store.added) != 1 {
-		t.Fatalf("leads = %+v, added = %+v", out.Leads, store.added)
+	if len(out.Leads) != 1 || len(store.Added()) != 1 {
+		t.Fatalf("leads = %+v, added = %+v", out.Leads, store.Added())
 	}
 	l := out.Leads[0]
 	if l.Outcome != outcomeAdded || l.LeadID != "lead-1" || l.Domain != "127.0.0.1" || l.Service != "Custom business apps" {
@@ -199,7 +173,7 @@ func TestRunSearchesReadsAndSavesALead(t *testing.T) {
 	if len(l.Evidence) != 2 || !strings.HasSuffix(l.Evidence[1], "/about") {
 		t.Errorf("evidence = %q", l.Evidence)
 	}
-	notes := store.added[0].Notes
+	notes := store.Added()[0].Notes
 	for _, want := range []string{"AI-drafted, not reviewed", "Service: Custom business apps", "whiteboard", "Brief: trades businesses", "Where: Boise, ID"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q:\n%s", want, notes)
@@ -215,7 +189,7 @@ func TestRunSearchesReadsAndSavesALead(t *testing.T) {
 
 func TestTheModelGetsTheDocsAndTheBrief(t *testing.T) {
 	m := &scripted{}
-	a, _ := newTestAgent(t, m, &memLeads{}, Limits{})
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
 	runAgent(t, a, `{"industries": ["plumbing"], "companies": [{"name": "Acme", "website": "acme.test"}]}`)
 
 	req := m.reqs[0]
@@ -239,7 +213,7 @@ func TestTheModelGetsTheDocsAndTheBrief(t *testing.T) {
 func TestContactDetailsNeverReachTheModel(t *testing.T) {
 	srv := acme(t)
 	m := &scripted{steps: []step{call("read_website", map[string]any{"url": srv.URL})}}
-	a, _ := newTestAgent(t, m, &memLeads{}, Limits{})
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
 	runAgent(t, a, `{}`)
 
 	res := m.toolResults()
@@ -257,11 +231,11 @@ func TestContactDetailsNeverReachTheModel(t *testing.T) {
 
 func TestSaveNeedsTheWebsiteReadInThisRun(t *testing.T) {
 	m := &scripted{steps: []step{save("https://acme.test", "Custom business apps")}}
-	store := &memLeads{}
+	store := lead.NewMemoryStore()
 	a, _ := newTestAgent(t, m, store, Limits{})
 	out := runAgent(t, a, `{}`)
 
-	if len(out.Leads) != 0 || len(store.added) != 0 {
+	if len(out.Leads) != 0 || len(store.Added()) != 0 {
 		t.Fatalf("saved without reading: %+v", out.Leads)
 	}
 	if err, _ := m.toolResults()[0]["error"].(string); !strings.Contains(err, "read_website first") {
@@ -275,7 +249,7 @@ func TestSaveRefusesAServiceWeDontSell(t *testing.T) {
 		call("read_website", map[string]any{"url": srv.URL}),
 		save(srv.URL, "Plumbing"),
 	}}
-	a, _ := newTestAgent(t, m, &memLeads{}, Limits{})
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
 	out := runAgent(t, a, `{}`)
 
 	if len(out.Leads) != 0 {
@@ -292,7 +266,7 @@ func TestSaveKeepsToTheRunsServices(t *testing.T) {
 		call("read_website", map[string]any{"url": srv.URL}),
 		save(srv.URL, "Custom business apps"),
 	}}
-	a, _ := newTestAgent(t, m, &memLeads{}, Limits{})
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
 	out := runAgent(t, a, `{"services": ["customer portals"]}`)
 
 	if len(out.Leads) != 0 {
@@ -309,7 +283,7 @@ func TestAnExistingLeadIsntReadOrSaved(t *testing.T) {
 		call("read_website", map[string]any{"url": srv.URL}),
 		save(srv.URL, "Custom business apps"),
 	}}
-	store := &memLeads{existing: map[string]bool{"127.0.0.1": true}}
+	store := lead.NewMemoryStore("127.0.0.1")
 	a, _ := newTestAgent(t, m, store, Limits{})
 	out := runAgent(t, a, `{}`)
 
@@ -317,7 +291,7 @@ func TestAnExistingLeadIsntReadOrSaved(t *testing.T) {
 	if res[0]["already_a_lead"] != true || res[0]["text"] != nil {
 		t.Errorf("read result = %v", res[0])
 	}
-	if len(out.Leads) != 0 || len(store.added) != 0 {
+	if len(out.Leads) != 0 || len(store.Added()) != 0 {
 		t.Errorf("saved an existing lead: %+v", out.Leads)
 	}
 }
@@ -328,15 +302,15 @@ func TestDryRunSavesNothingAndLeavesTheLeadServiceAlone(t *testing.T) {
 		call("read_website", map[string]any{"url": srv.URL}),
 		save(srv.URL, "Custom business apps"),
 	}}
-	store := &memLeads{}
+	store := lead.NewMemoryStore()
 	a, _ := newTestAgent(t, m, store, Limits{})
 	out := runAgent(t, a, `{"dry_run": true}`)
 
 	if len(out.Leads) != 1 || out.Leads[0].Outcome != outcomeCandidate || out.Leads[0].LeadID != "" {
 		t.Errorf("leads = %+v", out.Leads)
 	}
-	if store.calls != 0 {
-		t.Errorf("dry run called the lead service %d times", store.calls)
+	if store.Calls() != 0 {
+		t.Errorf("dry run called the lead service %d times", store.Calls())
 	}
 }
 
@@ -350,11 +324,11 @@ func TestMaxLeadsAndDuplicatesAreRefused(t *testing.T) {
 		save(srv.URL, "Custom business apps"),
 		save(other, "Custom business apps"),
 	}}
-	store := &memLeads{}
+	store := lead.NewMemoryStore()
 	a, _ := newTestAgent(t, m, store, Limits{})
 	out := runAgent(t, a, `{"max_leads": 1}`)
 
-	if len(out.Leads) != 1 || len(store.added) != 1 {
+	if len(out.Leads) != 1 || len(store.Added()) != 1 {
 		t.Fatalf("leads = %+v", out.Leads)
 	}
 	res := m.toolResults()
@@ -372,11 +346,11 @@ func TestBudgetsStopTheRun(t *testing.T) {
 		steps = append(steps, call("search_web", map[string]any{"query": "plumbers"}))
 	}
 	m := &scripted{steps: steps}
-	a, search := newTestAgent(t, m, &memLeads{}, Limits{ModelCalls: 4, Searches: 2, PagesRead: 1})
+	a, search := newTestAgent(t, m, lead.NewMemoryStore(), Limits{ModelCalls: 4, Searches: 2, PagesRead: 1})
 	out := runAgent(t, a, `{}`)
 
-	if len(search.queries) != 2 {
-		t.Errorf("searched %d times, want the 2 allowed", len(search.queries))
+	if len(search.Queries()) != 2 {
+		t.Errorf("searched %d times, want the 2 allowed", len(search.Queries()))
 	}
 	if len(m.reqs) != 4 || out.Usage.ModelCalls != 4 {
 		t.Errorf("model asked %d times (usage %d), want 4", len(m.reqs), out.Usage.ModelCalls)
@@ -396,29 +370,29 @@ func TestDailyCapKeepsTheLeadsAlreadySaved(t *testing.T) {
 			call("read_website", map[string]any{"url": srv.URL}),
 			save(srv.URL, "Custom business apps"),
 		},
-		err: models.ErrDailyCap, errAt: 2,
+		err: llm.ErrDailyCap, errAt: 2,
 	}
-	a, _ := newTestAgent(t, m, &memLeads{}, Limits{})
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
 	out := runAgent(t, a, `{}`)
 
 	if len(out.Leads) != 1 {
 		t.Errorf("leads = %+v", out.Leads)
 	}
-	if out.Stopped != models.ErrDailyCap.Error() {
+	if out.Stopped != llm.ErrDailyCap.Error() {
 		t.Errorf("stopped = %q", out.Stopped)
 	}
 }
 
 func TestFakeModelFindsNothingAndSaysWhy(t *testing.T) {
-	a, _ := newTestAgent(t, models.Fake{}, &memLeads{}, Limits{})
+	a, _ := newTestAgent(t, llm.Fake{}, lead.NewMemoryStore(), Limits{})
 	out := runAgent(t, a, `{}`)
-	if len(out.Leads) != 0 || out.Summary != models.FakeNoTools {
+	if len(out.Leads) != 0 || out.Summary != llm.FakeNoTools {
 		t.Errorf("out = %+v", out)
 	}
 }
 
 func TestRunRefusesBadInput(t *testing.T) {
-	a, _ := newTestAgent(t, models.Fake{}, &memLeads{}, Limits{})
+	a, _ := newTestAgent(t, llm.Fake{}, lead.NewMemoryStore(), Limits{})
 	for name, input := range map[string]string{
 		"unknown field":     `{"companys": []}`,
 		"too many leads":    `{"max_leads": 11}`,
@@ -432,7 +406,7 @@ func TestRunRefusesBadInput(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := a.Run(context.Background(), json.RawMessage(input))
-			var ie *agents.InputError
+			var ie *agentkit.InputError
 			if !errors.As(err, &ie) {
 				t.Errorf("err = %v, want an InputError", err)
 			}
@@ -441,7 +415,7 @@ func TestRunRefusesBadInput(t *testing.T) {
 }
 
 func TestNewNeedsServices(t *testing.T) {
-	_, err := New(Config{Model: models.Fake{}, Search: &fakeSearch{}, Fetch: testFetcher(), Leads: &memLeads{}})
+	_, err := New(Config{Model: llm.Fake{}, Search: &search.Static{}, Fetch: testFetcher(), Leads: lead.NewMemoryStore()})
 	if err == nil {
 		t.Error("built a leads agent with no services")
 	}

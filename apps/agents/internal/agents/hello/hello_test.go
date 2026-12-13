@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/3thanHead/consultancy/apps/agents/internal/agents"
-	"github.com/3thanHead/consultancy/apps/agents/internal/models"
+	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
+	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 )
 
 func TestHello(t *testing.T) {
-	a, err := New(models.Fake{})
+	a, err := New(llm.Fake{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,11 +26,11 @@ func TestHello(t *testing.T) {
 }
 
 func TestHelloRefusesBadMessages(t *testing.T) {
-	a, err := New(models.Fake{})
+	a, err := New(llm.Fake{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var inputErr *agents.InputError
+	var inputErr *agentkit.InputError
 	for _, in := range []string{`{"message":"  "}`, `{"message":"` + strings.Repeat("a", maxMessage+1) + `"}`, `{"text":"hi"}`} {
 		if _, err := a.Run(context.Background(), json.RawMessage(in)); !errors.As(err, &inputErr) {
 			t.Errorf("%.40s: got %v, want an InputError", in, err)

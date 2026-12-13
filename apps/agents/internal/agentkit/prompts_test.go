@@ -1,4 +1,4 @@
-package agents
+package agentkit
 
 import (
 	"testing"

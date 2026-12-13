@@ -12,7 +12,7 @@ This file holds the standards to follow. Where work stands lives on the project 
   - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
   - `workflows` (:8081): also the "integrations service" on the architecture whiteboards; runs workflows defined in YAML (`apps/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `apps/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `apps/workflows/README.md`.
   - `lead` (:8082): the leads, their company and contact, in its own `lead` database; the gateway lets only staff reach it (`STAFF_AUTH`) and tells it who they are. See `apps/lead/README.md`.
-  - `agents` (:8083): every AI agent, each a package in `internal/agents/<name>`, built with Google's Agent Development Kit (ADK) for Go. A fake model is the default; `AGENTS_MODEL=gemini` uses free-tier Gemini Flash-Lite. Prompts live in Markdown files in each agent's `prompts/` folder, embedded and rendered as Go templates, never in Go code. Internal only. See `apps/agents/README.md`.
+  - `agents` (:8083): every AI agent, each a package in `internal/agents/<name>`, built with Google's Agent Development Kit (ADK) for Go. A fake model is the default; `AGENTS_MODEL=gemini` uses free-tier Gemini Flash-Lite. Prompts live in Markdown files in each agent's `prompts/` folder, embedded and rendered as Go templates, never in Go code. Shared agent code sits in packages at the root of `apps/agents/internal/` (`agentkit`, `registry`, `lead`, `llm`, `search`, `web`, `knowledge`); build or change an agent with the add-agent skill. Internal only. See `apps/agents/README.md`.
   - Other domain services (customer portal, admin, home lab, IoT) are added with the add-go-service skill when their first real feature starts.
 
   Web apps (`make web-*` runs on every one):
@@ -27,7 +27,7 @@ This file holds the standards to follow. Where work stands lives on the project 
 - `docs/services.md`: what we sell, who each service is for, and the signs a business needs it; the leads agent reads it on every run, and each `##` heading is a service a lead can match. Update it when what we sell changes.
 - `docs/decisions.md`: why the platform is built the way it is; one short entry per decision, newest first. Add one when a major choice is made.
 - `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
-- `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, playwright-tests, run-checks)
+- `.claude/skills/`: project skills (add-agent, add-go-service, add-web-page, github-project, github-review, infra, playwright-tests, run-checks)
 
 ## Tickets
 

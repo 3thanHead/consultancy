@@ -11,25 +11,28 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/3thanHead/consultancy/apps/agents/internal/agents"
+	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
 	"github.com/3thanHead/consultancy/apps/agents/internal/agents/hello"
-	"github.com/3thanHead/consultancy/apps/agents/internal/models"
+	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
+	"github.com/3thanHead/consultancy/apps/agents/internal/registry"
 )
 
 type failing struct{}
 
-func (failing) Info() agents.Info { return agents.Info{Name: "failing", Description: "always fails"} }
+func (failing) Info() agentkit.Info {
+	return agentkit.Info{Name: "failing", Description: "always fails"}
+}
 func (failing) Run(context.Context, json.RawMessage) (any, error) {
 	return nil, errors.New("model down")
 }
 
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	h, err := hello.New(models.Fake{})
+	h, err := hello.New(llm.Fake{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := agents.NewRegistry(h, failing{})
+	r, err := registry.New(slog.New(slog.NewTextHandler(io.Discard, nil)), h, failing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +47,7 @@ func TestListAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	var body struct{ Agents []agents.Info }
+	var body struct{ Agents []agentkit.Info }
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 		t.Fatal(err)
 	}

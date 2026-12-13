@@ -1,7 +1,7 @@
-// Package models picks the language model every agent uses: a fake one by
+// Package llm picks the language model every agent uses: a fake one by
 // default, so the agents run locally and in tests with no key or network, or
 // Gemini.
-package models
+package llm
 
 import (
 	"context"

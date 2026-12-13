@@ -1,7 +1,6 @@
-package agents
+package agentkit
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -59,5 +58,3 @@ func newID() string {
 	_, _ = rand.Read(b) // never returns an error
 	return hex.EncodeToString(b)
 }
-
-func bytesReader(b []byte) *bytes.Reader { return bytes.NewReader(b) }

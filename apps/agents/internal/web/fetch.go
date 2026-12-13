@@ -1,4 +1,7 @@
-package leads
+// Package web reads the web for agents, safely: pages as plain text, with
+// robots.txt obeyed, size, time and redirect limits, no access to our own
+// network, and contact details removed on request (Redact).
+package web
 
 import (
 	"context"
@@ -83,19 +86,9 @@ func NewFetcher(cfg FetcherConfig) *Fetcher {
 	}
 }
 
-// Homepage reads the homepage of the site at website: only its root page
-// ("/"), whatever path website has.
-func (f *Fetcher) Homepage(ctx context.Context, website string) (Page, error) {
-	root, err := homepageURL(website)
-	if err != nil {
-		return Page{}, err
-	}
-	return f.read(ctx, root)
-}
-
 // Read reads one page, such as a company's about or services page.
 func (f *Fetcher) Read(ctx context.Context, address string) (Page, error) {
-	u, err := pageURL(address)
+	u, err := ParseURL(address)
 	if err != nil {
 		return Page{}, err
 	}
@@ -121,7 +114,7 @@ func (f *Fetcher) read(ctx context.Context, u *url.URL) (Page, error) {
 	if err != nil {
 		return Page{}, fmt.Errorf("read the page: %w", err)
 	}
-	return Page{URL: res.Request.URL.String(), Domain: domainOf(res.Request.URL), Text: text}, nil
+	return Page{URL: res.Request.URL.String(), Domain: Domain(res.Request.URL), Text: text}, nil
 }
 
 // allowed checks the site's robots.txt for page. As search engines do, a missing
@@ -158,19 +151,9 @@ func (f *Fetcher) get(ctx context.Context, u, accept string) (*http.Response, er
 	return f.client.Do(req)
 }
 
-// homepageURL turns a website as people write it (acme.com, www.acme.com/about,
-// https://acme.com) into its root page.
-func homepageURL(website string) (*url.URL, error) {
-	u, err := pageURL(website)
-	if err != nil {
-		return nil, err
-	}
-	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/"}, nil
-}
-
-// pageURL turns an address as people write it into a page URL, adding
+// ParseURL turns an address as people write it into a page URL, adding
 // https:// when it has no scheme and dropping any #fragment.
-func pageURL(address string) (*url.URL, error) {
+func ParseURL(address string) (*url.URL, error) {
 	address = strings.TrimSpace(address)
 	if !strings.Contains(address, "://") {
 		address = "https://" + address
@@ -192,7 +175,9 @@ func pageURL(address string) (*url.URL, error) {
 	return u, nil
 }
 
-func domainOf(u *url.URL) string {
+// Domain is a site's host in lower case, without "www.": how companies
+// are matched.
+func Domain(u *url.URL) string {
 	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }
 

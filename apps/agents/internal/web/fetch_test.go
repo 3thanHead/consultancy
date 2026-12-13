@@ -1,4 +1,4 @@
-package leads
+package web
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const testAgent = "ConsultancyLeadsBot/0.1"
+const testAgent = "ConsultancyBot/0.1"
 
 func testFetcher() *Fetcher {
 	return NewFetcher(FetcherConfig{UserAgent: testAgent, Timeout: 2 * time.Second, AllowPrivate: true})
@@ -45,13 +45,13 @@ func page(body string) http.HandlerFunc {
 	}
 }
 
-func TestHomepageReadsOnlyTheRootPageAndNamesItself(t *testing.T) {
+func TestReadNamesItself(t *testing.T) {
 	var gotAgent string
 	srv := site(t, 0, "", func(w http.ResponseWriter, r *http.Request) {
 		gotAgent = r.UserAgent()
 		page("<title>Acme</title><p>Hello</p>")(w, r)
 	})
-	page, err := testFetcher().Homepage(context.Background(), srv.URL+"/about/team?x=1")
+	page, err := testFetcher().Read(context.Background(), srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestHomepageReadsOnlyTheRootPageAndNamesItself(t *testing.T) {
 	}
 }
 
-func TestHomepageObeysRobotsTxt(t *testing.T) {
+func TestReadObeysRobotsTxt(t *testing.T) {
 	tests := []struct {
 		name    string
 		status  int
@@ -73,13 +73,13 @@ func TestHomepageObeysRobotsTxt(t *testing.T) {
 		{"no robots.txt", 0, "", false},
 		{"allows all", 200, "User-agent: *\nDisallow:\n", false},
 		{"disallows all", 200, "User-agent: *\nDisallow: /\n", true},
-		{"disallows only us", 200, "User-agent: ConsultancyLeadsBot\nDisallow: /\n\nUser-agent: *\nDisallow:\n", true},
+		{"disallows only us", 200, "User-agent: ConsultancyBot\nDisallow: /\n\nUser-agent: *\nDisallow:\n", true},
 		{"server error", 503, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := site(t, tt.status, tt.robots, page("<p>Hi</p>"))
-			_, err := testFetcher().Homepage(context.Background(), srv.URL)
+			_, err := testFetcher().Read(context.Background(), srv.URL)
 			if blocked := errors.Is(err, ErrBlocked); blocked != tt.blocked {
 				t.Errorf("blocked = %v (err %v), want %v", blocked, err, tt.blocked)
 			}
@@ -87,7 +87,7 @@ func TestHomepageObeysRobotsTxt(t *testing.T) {
 	}
 }
 
-func TestHomepageRefusesWhatIsntAReadableHomepage(t *testing.T) {
+func TestReadRefusesWhatIsntAReadablePage(t *testing.T) {
 	notHTML := site(t, 0, "", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/pdf")
 		_, _ = w.Write([]byte("%PDF"))
@@ -106,7 +106,7 @@ func TestHomepageRefusesWhatIsntAReadableHomepage(t *testing.T) {
 		"not HTML": notHTML.URL, "404": missing.URL, "too slow": slow.URL, "redirect loop": loop.URL,
 		"not http": "ftp://example.com", "credentials": "https://user:pw@example.com",
 	} {
-		if _, err := testFetcher().Homepage(context.Background(), website); err == nil {
+		if _, err := testFetcher().Read(context.Background(), website); err == nil {
 			t.Errorf("%s: got no error", name)
 		}
 	}
@@ -115,7 +115,7 @@ func TestHomepageRefusesWhatIsntAReadableHomepage(t *testing.T) {
 func TestDefaultFetcherRefusesPrivateAddresses(t *testing.T) {
 	srv := site(t, 0, "", page("<p>internal</p>"))
 	f := NewFetcher(FetcherConfig{UserAgent: testAgent, Timeout: 2 * time.Second})
-	_, err := f.Homepage(context.Background(), srv.URL)
+	_, err := f.Read(context.Background(), srv.URL)
 	if err == nil || !strings.Contains(err.Error(), "not a public address") {
 		t.Errorf("loopback: got %v, want a refusal", err)
 	}
@@ -126,20 +126,6 @@ func TestDefaultFetcherRefusesPrivateAddresses(t *testing.T) {
 	}
 	if err := refusePrivate("tcp", "8.8.8.8:443", nil); err != nil {
 		t.Errorf("public address refused: %v", err)
-	}
-}
-
-func TestHomepageURL(t *testing.T) {
-	for in, want := range map[string]string{
-		"acme.com":                    "https://acme.com/",
-		"www.acme.com/about":          "https://www.acme.com/",
-		"http://acme.com:8080/x?y=1":  "http://acme.com:8080/",
-		"  https://Acme.com/#contact": "https://Acme.com/",
-	} {
-		u, err := homepageURL(in)
-		if err != nil || u.String() != want {
-			t.Errorf("%q: got %v, %v; want %s", in, u, err, want)
-		}
 	}
 }
 
@@ -165,14 +151,14 @@ func TestPageURL(t *testing.T) {
 		"acme.com":                    "https://acme.com/",
 		"http://acme.com/about?x=1#y": "http://acme.com/about?x=1",
 	} {
-		u, err := pageURL(in)
+		u, err := ParseURL(in)
 		if err != nil || u.String() != want {
-			t.Errorf("pageURL(%q) = %v, %v; want %s", in, u, err, want)
+			t.Errorf("ParseURL(%q) = %v, %v; want %s", in, u, err, want)
 		}
 	}
 	for _, in := range []string{"", "ftp://acme.com", "https://u:p@acme.com"} {
-		if _, err := pageURL(in); err == nil {
-			t.Errorf("pageURL(%q) accepted", in)
+		if _, err := ParseURL(in); err == nil {
+			t.Errorf("ParseURL(%q) accepted", in)
 		}
 	}
 }

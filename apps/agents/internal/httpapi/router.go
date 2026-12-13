@@ -12,7 +12,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/3thanHead/consultancy/apps/agents/internal/agents"
+	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
+	"github.com/3thanHead/consultancy/apps/agents/internal/registry"
 	"github.com/3thanHead/consultancy/packages/go/server"
 )
 
@@ -25,8 +26,8 @@ const (
 )
 
 // NewRouter returns the service's HTTP routes.
-func NewRouter(registry *agents.Registry, log *slog.Logger) http.Handler {
-	h := &handlers{registry: registry, log: log}
+func NewRouter(agents *registry.Registry, log *slog.Logger) http.Handler {
+	h := &handlers{agents: agents, log: log}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/agents", h.list)
 	mux.HandleFunc("POST /v1/agents/{name}/runs", h.run)
@@ -34,12 +35,12 @@ func NewRouter(registry *agents.Registry, log *slog.Logger) http.Handler {
 }
 
 type handlers struct {
-	registry *agents.Registry
-	log      *slog.Logger
+	agents *registry.Registry
+	log    *slog.Logger
 }
 
 func (h *handlers) list(w http.ResponseWriter, _ *http.Request) {
-	server.WriteJSON(w, http.StatusOK, map[string]any{"agents": h.registry.List()})
+	server.WriteJSON(w, http.StatusOK, map[string]any{"agents": h.agents.List()})
 }
 
 type runResponse struct {
@@ -64,10 +65,10 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 
-	out, err := h.registry.Run(ctx, name, body)
-	var inputErr *agents.InputError
+	out, err := h.agents.Run(ctx, name, body)
+	var inputErr *agentkit.InputError
 	switch {
-	case errors.Is(err, agents.ErrNotFound):
+	case errors.Is(err, registry.ErrNotFound):
 		writeError(w, http.StatusNotFound, "no agent named "+name)
 	case errors.As(err, &inputErr):
 		writeError(w, http.StatusBadRequest, inputErr.Error())

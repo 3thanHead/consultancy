@@ -11,7 +11,7 @@ import (
 	"google.golang.org/adk/model"
 	"google.golang.org/adk/runner"
 
-	"github.com/3thanHead/consultancy/apps/agents/internal/agents"
+	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
 )
 
 const maxMessage = 10_000
@@ -44,29 +44,29 @@ func New(m model.LLM) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := agents.NewRunner(a)
+	r, err := agentkit.NewRunner(a)
 	if err != nil {
 		return nil, err
 	}
 	return &Agent{runner: r}, nil
 }
 
-// Info implements agents.Agent.
-func (a *Agent) Info() agents.Info {
-	return agents.Info{Name: "hello", Description: "Says hello. The hello-world agent."}
+// Info implements agentkit.Agent.
+func (a *Agent) Info() agentkit.Info {
+	return agentkit.Info{Name: "hello", Description: "Says hello. The hello-world agent."}
 }
 
-// Run implements agents.Agent.
+// Run implements agentkit.Agent.
 func (a *Agent) Run(ctx context.Context, input json.RawMessage) (any, error) {
 	var in Input
-	if err := agents.DecodeInput(input, &in, `{"message": "..."}`); err != nil {
+	if err := agentkit.DecodeInput(input, &in, `{"message": "..."}`); err != nil {
 		return nil, err
 	}
 	in.Message = strings.TrimSpace(in.Message)
 	if in.Message == "" || len(in.Message) > maxMessage {
-		return nil, agents.Invalid("message must be 1 to %d characters", maxMessage)
+		return nil, agentkit.Invalid("message must be 1 to %d characters", maxMessage)
 	}
-	reply, err := agents.RunText(ctx, a.runner, in.Message)
+	reply, err := agentkit.RunText(ctx, a.runner, in.Message)
 	if err != nil {
 		return nil, err
 	}

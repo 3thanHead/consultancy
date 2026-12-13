@@ -1,4 +1,4 @@
-package leads
+package web
 
 import (
 	"strings"
