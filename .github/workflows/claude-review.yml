@@ -105,8 +105,8 @@ jobs:
             PR NUMBER: ${{ github.event.pull_request.number }}
 
             You are the reviewer for this repo: a consultancy platform with Go backend services
-            (services/, one module each, tied together by go.work), a shared Go library (pkg/),
-            React + TypeScript + Vite web apps (apps/, npm workspaces), Google Cloud
+            and React + TypeScript + Vite web apps side by side in apps/ (a go.mod marks a service,
+            a package.json a web app), shared code in packages/ (packages/go for Go), Google Cloud
             infrastructure in Terraform (infra/terraform/), CI workflows and Bash scripts
             (.github/), and Claude Code skills (.claude/skills/). Read the root CLAUDE.md first;
             it defines the layout, conventions and rules. Read the skill for each area a change
@@ -145,15 +145,15 @@ jobs:
                - Contracts: requests and responses between the web app
                  (apps/<name>/src/api/client.ts), the gateway's /api/v1 proxy and the services' /v1
                  routes still match: paths, methods, JSON field names, status codes.
-               - Config: a new or renamed env var is read through pkg/config and is set in
+               - Config: a new or renamed env var is read through packages/go/config and is set in
                  `.env.example`, docker-compose.yml and, for the cloud, Terraform; a removed
                  one is no longer read anywhere.
-               - Build and deploy: the Dockerfile, the Makefile (SERVICES, GO_MODULES), go.work,
+               - Build and deploy: the Dockerfiles (infra/docker/), the Makefile (SERVICES, GO_MODULES), go.work,
                  the CI workflows, docker-compose.yml and the Terraform roots still match the
                  code; a new service or module is wired into all of them.
                - Data: schema and stored-data changes stay compatible with the version that is
                  running while the new one deploys; nothing destructive without a migration.
-               - Workflows: YAML templates in services/workflows/templates still match the
+               - Workflows: YAML templates in apps/workflows/templates still match the
                  adapters, scripts, inputs and outputs they use.
                - Tests: no test deleted, skipped or weakened just to make the PR pass.
             4. Code smells that will cause failures later, not style: duplicated logic or
@@ -174,7 +174,7 @@ jobs:
                  applies only from CI on the root's branch.
                - No Python; use Bash or Go. Pinned versions for tools and actions.
                - Go: service code in internal/, handlers in internal/httpapi, routes versioned
-                 (/v1/...), config only from env vars via pkg/config, log with log/slog.
+                 (/v1/...), config only from env vars via packages/go/config, log with log/slog.
                - Web: each app calls the backend only through its src/api/client.ts; `@/` imports
                  for src/.
             7. Docs and tickets: the README, CLAUDE.md, skills and PR description match what the

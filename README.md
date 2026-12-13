@@ -16,13 +16,15 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 
 ```
 .
-├── services/            # Go services (each its own module)
-│   ├── gateway/         # public API, proxies to internal services
-│   ├── lead/            # leads: source, stage, company and contact
-│   ├── workflows/       # business process state machine
-│   └── Dockerfile       # shared service image build
-├── pkg/                 # shared Go library (config, logging, server)
-├── apps/                # static web apps, npm workspaces (site: the public website, staff: the staff dashboards)
+├── apps/                # everything that runs: one folder per project
+│   ├── gateway/         # Go: public API, proxies to internal services
+│   ├── lead/            # Go: leads: source, stage, company and contact
+│   ├── workflows/       # Go: business process state machine
+│   ├── site/            # web: the public website
+│   └── staff/           # web: the staff dashboards
+├── packages/            # code shared by two or more apps
+│   └── go/              # Go library (config, logging, server)
+├── infra/docker/        # shared image builds: go.Dockerfile, web.Dockerfile
 ├── package.json         # npm workspace root for apps/ and packages/
 ├── infra/terraform/     # projects/, environments/<env>/, modules/ (GCP)
 ├── docs/system-architecture.md # the whole system: diagrams, flows, node catalog
@@ -36,16 +38,16 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 └── Makefile
 ```
 
-New components go in the folder for their kind, created when its first component arrives ([decisions](docs/decisions.md), 2026-12-10):
+Everything that runs is a project in `apps/`, and everything shared is in `packages/` ([decisions](docs/decisions.md), 2026-12-12). The manifest says what a project is: a `go.mod` makes it a Go service, a `package.json` a web app. Names are unique across `apps/`:
 
 | Kind | Folder | Examples |
 |---|---|---|
-| Go service on Cloud Run | `services/<name>/` | gateway, workflows, website, lead, portal, admin, email, llm-gateway, export, homelab, iot |
-| Static web app on Cloud Storage | `apps/<name>/` | site (the public website), staff (one app for every staff dashboard), portal, web-plugin |
-| TypeScript shared by two or more apps | `packages/<name>/` | API client, UI components |
-| AI agent (Go) | `agents/<name>/` | leads, content, images, research, rnd |
-| Code that runs on the home lab | `homelab/<part>/` | tunnel, workers, models, iot |
-| Go shared by two or more services | `pkg/` | config, logging, server |
+| Go service on Cloud Run | `apps/<name>/` | gateway, workflows, lead, website, portal, admin, homelab |
+| Web app on Cloud Storage | `apps/<name>/`, or `apps/<service>-web/` when a service has that name | site (the public website), staff (one app for every staff dashboard), portal-web |
+| AI agent | `apps/<name>-agent/` | leads-agent, research-agent |
+| Code that runs on the home lab | `apps/homelab-<part>/` | homelab-tunnel, homelab-workers |
+| Go shared by two or more services | `packages/go/` | config, logging, server |
+| TypeScript shared by two or more web apps | `packages/<name>/` | API client, UI components |
 
 Scaffold a service with the `add-go-service` skill and a page, staff dashboard or app with `add-web-page`. The Makefile, `make dev`, CI and the Cost check find every service and app on their own, so a new one needs no edits to shared files beyond `go.work`, `package-lock.json` and docker-compose.
 
@@ -134,7 +136,7 @@ Until the secret exists, the review skips itself. The action also only runs when
 
 ## Cost check
 
-Every non-draft PR into `develop` that changes Terraform, the services, `pkg/`, the web apps or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev and prod, plus the shared admin project if it ever costs anything), with a row for any other paid service the code uses, by name. These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. Neon has its own table of actual cost (below). It replaces the section on later pushes.
+Every non-draft PR into `develop` that changes Terraform, anything in `apps/` or `packages/`, or the workflows also gets a cost check from Claude Code ([cost-check.yml](.github/workflows/cost-check.yml)). It reads the change against the free-tier catalog in the `infra` skill and writes a `## Cost check` section in the PR description, next to the review's, with a verdict, an estimated monthly cost and each billable change, with its usage assumption and pricing link. It also estimates the whole monthly bill from the code, before and after the PR, in a table by project (dev and prod, plus the shared admin project if it ever costs anything), with a row for any other paid service the code uses, by name. These are estimates at realistic use, not actual spend, and free limits apply once across the billing account. Neon has its own table of actual cost (below). It replaces the section on later pushes.
 
 | Verdict | Check |
 |---|---|
@@ -207,7 +209,7 @@ make tf-init tf-plan
 
 ### Migrations
 
-Each service with a database has its own, named after the service (`lead`), on the same Postgres server. Its migrations are plain SQL files, `services/<name>/migrations/NNNN_<what>.sql`, and you apply them by hand ([scripts/db.sh](scripts/db.sh), which needs `psql`):
+Each service with a database has its own, named after the service (`lead`), on the same Postgres server. Its migrations are plain SQL files, `apps/<name>/migrations/NNNN_<what>.sql`, and you apply them by hand ([scripts/db.sh](scripts/db.sh), which needs `psql`):
 
 | Environment | Migrate | Check the connection and migrations | Connection string in `.env` |
 |---|---|---|---|

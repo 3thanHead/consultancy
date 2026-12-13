@@ -21,13 +21,9 @@ on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, labeled, unlabeled]
     paths:
-      - "infra/terraform/**"
-      - "services/**"
-      - "pkg/**"
+      - "infra/**"
       - "apps/**"
       - "packages/**"
-      - "agents/**"
-      - "homelab/**"
       - ".github/workflows/**"
       - ".github/scripts/**"
 
@@ -147,12 +143,12 @@ jobs:
               us-central1/us-east1/us-west1, storage classes, static IPs, load balancers, NAT,
               VPC connectors, retention, or anything removing a guardrail (the budget, the
               region validation, the Artifact Registry cleanup policies).
-            - Services and pkg/ (Go): new calls to paid APIs (Vertex AI or other LLM APIs, Maps,
+            - Go services (apps/ with a go.mod) and packages/go: new calls to paid APIs (Vertex AI or other LLM APIs, Maps,
               paid Workspace APIs, third-party services), new GCP clients (Firestore, Pub/Sub,
               Secret Manager, Cloud Tasks) and how often they're called, request patterns
               that could exceed a free quota (polling loops, fan-out, large egress), and
               logging volume.
-            - Web apps (apps/, packages/): calls to paid third-party services, large assets served from GCP
+            - Web apps (apps/ with a package.json) and the other packages/: calls to paid third-party services, large assets served from GCP
               (egress), or polling the backend.
             - Workflows (.github/): new schedules, matrices or long jobs that use GitHub Actions
               minutes (a private repo gets 2,000 free minutes a month), or steps that create

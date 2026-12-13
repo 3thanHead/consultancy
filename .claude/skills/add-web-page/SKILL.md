@@ -5,11 +5,11 @@ description: Add a page or route to a React web app in apps/, a dashboard sectio
 
 # Add a web page, dashboard or app
 
-Web apps live in `apps/<name>/`, one npm workspace each, with one lockfile at the repo root (see "Layout" in CLAUDE.md). Pick the case:
+Web apps live in `apps/<name>/` next to the Go services (a `package.json` marks a web app), one npm workspace each, with one lockfile at the repo root (see "Layout" in CLAUDE.md). Pick the case:
 
 - **A page in an existing app** (the public site is `apps/site`): section 1.
 - **A staff dashboard** (lead, integrations, home lab admin, system monitor, or a new one): a section of the one staff app, `apps/staff`, behind IAP. If `apps/staff` doesn't exist yet, create it with section 3 first, then section 2.
-- **A new app** (a separate build and bucket, such as `portal`): section 3. Only when it needs its own audience or access; staff tools are sections of `apps/staff`.
+- **A new app** (a separate build and bucket, such as `portal-web`; add `-web` when a service has the plain name): section 3. Only when it needs its own audience or access; staff tools are sections of `apps/staff`.
 
 ## 1. A page in an existing app
 
@@ -48,11 +48,11 @@ For app `<name>` (lowercase, as in the layout table in the README):
 4. **docker-compose:** add a block like `site`'s, with `args: { APP: <name> }` and the next free host port (the site is on 3000):
    ```yaml
    <name>:
-     build: { context: ., dockerfile: apps/Dockerfile, args: { APP: <name> } }
+     build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: <name> } }
      ports: ["3001:80"]
      depends_on: [gateway]
    ```
-   `apps/Dockerfile` builds any app, including one that uses a shared package in `packages/`.
+   `infra/docker/web.Dockerfile` builds any app, including one that uses a shared package in `packages/`.
 5. **Nothing else to wire:** the Makefile, `make dev`, Playwright (a project per app, on the port in its `vite.config.ts`), CI (Web frontend, Security scan, Nightly sanity and Release QA) and the Cost check all pick up every app in `apps/`. Hosting on Cloud Storage comes with its deployment ticket; follow the `infra` skill then.
 6. **Verify:** `make web-lint web-test web-build web-e2e`, then `make ci`, and start it with `make web-dev APP=<name>`.
 

@@ -5,7 +5,7 @@ import type { FullConfig } from "@playwright/test";
 // Every Go service's readiness URL, on the default port its main.go passes to
 // config.Load, so a new service needs no change to this file.
 function serviceURLs(): string[] {
-  const root = join(__dirname, "services");
+  const root = join(__dirname, "apps");
   return readdirSync(root, { withFileTypes: true }).flatMap((dir) => {
     const main = join(root, dir.name, "cmd", dir.name, "main.go");
     if (!dir.isDirectory() || !existsSync(main)) return [];

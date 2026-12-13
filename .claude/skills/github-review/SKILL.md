@@ -156,7 +156,7 @@ Then stop. Don't approve, merge or apply infrastructure. The owner reviews and m
 
 ## 7. Ask about new migrations
 
-Migrations are applied by hand (README, "Migrations"), so a new `services/<name>/migrations/*.sql` file does nothing until someone runs it. When your work adds one, or a PR that adds one has just merged, end your message with a question naming the file, what it changes and the choices still open:
+Migrations are applied by hand (README, "Migrations"), so a new `apps/<name>/migrations/*.sql` file does nothing until someone runs it. When your work adds one, or a PR that adds one has just merged, end your message with a question naming the file, what it changes and the choices still open:
 
 | Choice | Runs | Offer it |
 |---|---|---|

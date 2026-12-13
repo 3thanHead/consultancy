@@ -5,7 +5,7 @@ The platform's architecture and business flows, drawn from the owner's whiteboar
 Naming used on the whiteboards:
 
 - **GCR** means Cloud Run (not Container Registry) and **GCS** means Cloud Storage: dashboards and the public site are static sites, and services run on Cloud Run.
-- The **integrations service** is the `workflows` service (`services/workflows`), and the integrations dashboard is its dashboard.
+- The **integrations service** is the `workflows` service (`apps/workflows`), and the integrations dashboard is its dashboard.
 
 ## Consultancy VPC (GCP)
 

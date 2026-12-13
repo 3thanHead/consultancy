@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: Keep every project in apps/ and all shared code in packages/
+
+**Decision:** everything that runs (Go services, web apps, and later agents and home lab code) is a folder in `apps/`, and everything shared is in `packages/`. `services/` and `pkg/` are gone: the services are in `apps/`, the Go library is `packages/go`, and the two shared Dockerfiles are in `infra/docker/`. The planned `agents/` and `homelab/` folders won't be created. This replaces the folders in "Lay the monorepo out by kind of component, with one staff app" (2026-12-10); the single staff app stays. (#289)
+
+**Why:** splitting by kind spread the projects over up to four top-level folders, so finding one meant knowing what it was built with. `apps/` and `packages/` is the usual monorepo layout, and gives every project one place. Grouping by domain was considered again and not chosen: the staff app and the gateway span every domain.
+
+**What it means:** the manifest says what a project is, not its folder: the Makefile, `make dev`, Playwright and CI treat an `apps/<name>` with a `go.mod` as a Go service, and one with a `package.json` as a web app. Names must be unique across `apps/`, so a service takes the plain name and its UI adds `-web` (`portal`, `portal-web`), agents are `<name>-agent` and home lab code is `homelab-<part>`. Go import paths changed to match. Older entries here keep the old paths.
+
 ## 2026-12-12: The gateway identifies staff and tells the services
 
 **Decision:** the gateway decides who is staff. Only they reach the staff routes (`/api/v1/leads` and `/api/v1/me`), and the service behind gets their email in `X-Staff-Email`, which the gateway sets itself and drops from every client request. `STAFF_AUTH` picks how staff are identified: `local` makes everyone one test staff member, and `off` refuses everyone. (#323)
