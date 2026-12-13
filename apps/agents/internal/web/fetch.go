@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"syscall"
@@ -40,7 +41,8 @@ type Page struct {
 // follows few redirects, stops at a size and time limit, and refuses
 // addresses inside our own network.
 type Fetcher struct {
-	client    *http.Client
+	client    *http.Client // robots.txt: follows redirects itself
+	pages     *http.Client // pages: read follows redirects, checking each hop
 	userAgent string
 }
 
@@ -68,22 +70,22 @@ func NewFetcher(cfg FetcherConfig) *Fetcher {
 		MaxIdleConns:          10,
 		IdleConnTimeout:       30 * time.Second,
 	}
-	return &Fetcher{
-		userAgent: cfg.UserAgent,
-		client: &http.Client{
-			Transport: transport,
-			Timeout:   cfg.Timeout,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= maxRedirects {
-					return fmt.Errorf("more than %d redirects", maxRedirects)
-				}
-				if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-					return fmt.Errorf("redirect to a %s URL", req.URL.Scheme)
-				}
-				return nil
-			},
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   cfg.Timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= maxRedirects {
+				return fmt.Errorf("more than %d redirects", maxRedirects)
+			}
+			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+				return fmt.Errorf("redirect to a %s URL", req.URL.Scheme)
+			}
+			return nil
 		},
 	}
+	pages := *client
+	pages.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Fetcher{userAgent: cfg.UserAgent, client: client, pages: &pages}
 }
 
 // Read reads one page, such as a company's about or services page.
@@ -95,26 +97,54 @@ func (f *Fetcher) Read(ctx context.Context, address string) (Page, error) {
 	return f.read(ctx, u)
 }
 
+// read reads the page at u. It follows redirects itself, so each page it
+// lands on is checked against that site's robots.txt before it's asked for.
 func (f *Fetcher) read(ctx context.Context, u *url.URL) (Page, error) {
-	if err := f.allowed(ctx, u); err != nil {
-		return Page{}, err
+	for hops := 0; ; hops++ {
+		if err := f.allowed(ctx, u); err != nil {
+			return Page{}, err
+		}
+		res, err := f.do(ctx, f.pages, u.String(), "text/html")
+		if err != nil {
+			return Page{}, fmt.Errorf("couldn't reach the site: %w", err)
+		}
+		if isRedirect(res.StatusCode) {
+			next, err := res.Location()
+			res.Body.Close()
+			switch {
+			case err != nil:
+				return Page{}, fmt.Errorf("a redirect with no usable Location: %w", err)
+			case hops >= maxRedirects:
+				return Page{}, fmt.Errorf("more than %d redirects", maxRedirects)
+			case next.Scheme != "http" && next.Scheme != "https":
+				return Page{}, fmt.Errorf("redirect to a %s URL", next.Scheme)
+			}
+			next.Fragment, next.RawFragment = "", ""
+			u = next
+			continue
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return Page{}, fmt.Errorf("the page answered %d", res.StatusCode)
+		}
+		if mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); mt != "text/html" && mt != "application/xhtml+xml" {
+			return Page{}, fmt.Errorf("the page isn't HTML (%s)", mt)
+		}
+		text, err := ExtractText(io.LimitReader(res.Body, maxPageBytes))
+		if err != nil {
+			return Page{}, fmt.Errorf("read the page: %w", err)
+		}
+		return Page{URL: u.String(), Domain: Domain(u), Text: text}, nil
 	}
-	res, err := f.get(ctx, u.String(), "text/html")
-	if err != nil {
-		return Page{}, fmt.Errorf("couldn't reach the site: %w", err)
+}
+
+func isRedirect(status int) bool {
+	switch status {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return true
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return Page{}, fmt.Errorf("the page answered %d", res.StatusCode)
-	}
-	if mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); mt != "text/html" && mt != "application/xhtml+xml" {
-		return Page{}, fmt.Errorf("the page isn't HTML (%s)", mt)
-	}
-	text, err := ExtractText(io.LimitReader(res.Body, maxPageBytes))
-	if err != nil {
-		return Page{}, fmt.Errorf("read the page: %w", err)
-	}
-	return Page{URL: res.Request.URL.String(), Domain: Domain(res.Request.URL), Text: text}, nil
+	return false
 }
 
 // allowed checks the site's robots.txt for page. As search engines do, a missing
@@ -142,13 +172,17 @@ func (f *Fetcher) allowed(ctx context.Context, page *url.URL) error {
 }
 
 func (f *Fetcher) get(ctx context.Context, u, accept string) (*http.Response, error) {
+	return f.do(ctx, f.client, u, accept)
+}
+
+func (f *Fetcher) do(ctx context.Context, c *http.Client, u, accept string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", f.userAgent)
 	req.Header.Set("Accept", accept)
-	return f.client.Do(req)
+	return c.Do(req)
 }
 
 // ParseURL turns an address as people write it into a page URL, adding
@@ -181,9 +215,22 @@ func Domain(u *url.URL) string {
 	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }
 
-// refusePrivate stops connections to loopback, private, link-local (the
-// cloud metadata server), unspecified and multicast addresses, after DNS, so
-// a hostname that resolves to one is refused too.
+// notPublic are address ranges that aren't on the public internet but that
+// the net.IP checks below don't cover.
+var notPublic = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),      // "this network"
+	netip.MustParsePrefix("100.64.0.0/10"),  // shared address space (CGNAT)
+	netip.MustParsePrefix("192.0.0.0/24"),   // IETF protocol assignments
+	netip.MustParsePrefix("198.18.0.0/15"),  // benchmarking
+	netip.MustParsePrefix("240.0.0.0/4"),    // reserved, and broadcast
+	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64, which can reach private IPv4
+	netip.MustParsePrefix("64:ff9b:1::/48"), // local-use NAT64
+}
+
+// refusePrivate stops connections to every address that isn't on the
+// public internet (loopback, private and shared ranges, link-local, which
+// has the cloud metadata server, unspecified, multicast and reserved), after
+// DNS, so a hostname that resolves to one is refused too.
 func refusePrivate(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
@@ -193,6 +240,15 @@ func refusePrivate(_, address string, _ syscall.RawConn) error {
 	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
 		return fmt.Errorf("refusing to connect to %s: not a public address", host)
+	}
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return fmt.Errorf("refusing to connect to %s: not an IP address", host)
+	}
+	for _, p := range notPublic {
+		if p.Contains(addr.Unmap()) {
+			return fmt.Errorf("refusing to connect to %s: not a public address", host)
+		}
 	}
 	return nil
 }

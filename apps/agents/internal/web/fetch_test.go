@@ -162,3 +162,44 @@ func TestPageURL(t *testing.T) {
 		}
 	}
 }
+
+func TestReadChecksRobotsTxtOnEveryRedirect(t *testing.T) {
+	var privateHit bool
+	srv := site(t, http.StatusOK, "User-agent: *\nDisallow: /private\n", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/old":
+			http.Redirect(w, r, "/new", http.StatusMovedPermanently)
+		case "/sneaky":
+			http.Redirect(w, r, "/private/page", http.StatusFound)
+		case "/private/page":
+			privateHit = true
+			fallthrough
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<p>page " + r.URL.Path + "</p>"))
+		}
+	})
+	p, err := testFetcher().Read(context.Background(), srv.URL+"/old")
+	if err != nil || p.Text != "page /new" || !strings.HasSuffix(p.URL, "/new") {
+		t.Errorf("followed redirect: got %+v, %v", p, err)
+	}
+	if _, err := testFetcher().Read(context.Background(), srv.URL+"/sneaky"); !errors.Is(err, ErrBlocked) {
+		t.Errorf("redirect into a disallowed path: got %v, want ErrBlocked", err)
+	}
+	if privateHit {
+		t.Error("the disallowed page was requested")
+	}
+}
+
+func TestRefusePrivateCoversSharedAndReservedRanges(t *testing.T) {
+	for _, addr := range []string{"100.64.0.1:80", "100.127.255.254:443", "0.1.2.3:80", "198.18.0.1:80", "240.0.0.1:80", "[64:ff9b::a00:1]:80", "[::ffff:100.64.0.1]:80"} {
+		if refusePrivate("tcp", addr, nil) == nil {
+			t.Errorf("%s: not refused", addr)
+		}
+	}
+	for _, addr := range []string{"100.128.0.1:80", "[2606:4700::1]:443"} {
+		if err := refusePrivate("tcp", addr, nil); err != nil {
+			t.Errorf("%s: public address refused: %v", addr, err)
+		}
+	}
+}
