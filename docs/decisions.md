@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-13: Keep the agents' AI API keys in their own project, with no billing
+
+**Decision:** the Gemini API key comes from `consultancy-agents-960073`, a Terraform-managed project, Consultancy Agents, that never has a billing account. It holds only the agents' AI API keys; the agents service runs in dev and prod, and billing stays on for the admin, dev and prod projects. (#531)
+
+**Why:** before MVP, the owner unlinked billing from every project so nothing could be charged, but that also locked Terraform out of its state bucket. Gemini bills only the project a key comes from: a key from a project with no billing can use only the free tier, and gets rate-limit errors (429) instead of charges, whatever the other projects do. Running an open model on the home lab (Gemma in Ollama) was considered too. It's free and unlimited, but needs an Ollama model adapter and hardware, and it stays in the home lab plan (#310) instead of blocking the agents now.
+
+**What it means:** the projects root's plan fails if a billing account is ever linked to the agents project. The key is created by hand, so it's never in Terraform state (README, "Gemini API key"). Admins can manage keys there, and nothing else. Paid Gemini, including search grounding, would mean linking billing on purpose, which needs the owner's approval like any other cost.
+
 ## 2026-12-12: Keep every project in apps/ and all shared code in packages/
 
 **Decision:** everything that runs (Go services, web apps, and later agents and home lab code) is a folder in `apps/`, and everything shared is in `packages/`. `services/` and `pkg/` are gone: the services are in `apps/`, the Go library is `packages/go`, and the two shared Dockerfiles are in `infra/docker/`. The planned `agents/` and `homelab/` folders won't be created. This replaces the folders in "Lay the monorepo out by kind of component, with one staff app" (2026-12-10); the single staff app stays. (#289)
