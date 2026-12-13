@@ -6,17 +6,20 @@ This file holds the standards to follow. Where work stands lives on the project 
 
 ## Layout
 
-- `services/`: Go backend services, one Go module each, tied together by `go.work`
+- `apps/`: everything that runs, one folder per project. A `go.mod` makes it a Go service (tied together by `go.work`), a `package.json` a web app (an npm workspace, with one lockfile at the root).
+
+  Go services:
   - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
-  - `workflows` (:8081): also the "integrations service" on the architecture whiteboards; runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `services/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `services/workflows/README.md`.
-  - `lead` (:8082): the leads, their company and contact, in its own `lead` database; the gateway lets only staff reach it (`STAFF_AUTH`) and tells it who they are. See `services/lead/README.md`.
+  - `workflows` (:8081): also the "integrations service" on the architecture whiteboards; runs workflows defined in YAML (`apps/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `apps/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `apps/workflows/README.md`.
+  - `lead` (:8082): the leads, their company and contact, in its own `lead` database; the gateway lets only staff reach it (`STAFF_AUTH`) and tells it who they are. See `apps/lead/README.md`.
   - Other domain services (customer portal, admin, home lab, IoT) are added with the add-go-service skill when their first real feature starts.
-  - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
-- `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
-- `apps/`: static web apps, one npm workspace each, with one lockfile at the root (`package.json`, `.nvmrc`); `make web-*` runs on every app. Built with `apps/Dockerfile` (`--build-arg APP=<name>`) for docker-compose.
+
+  Web apps (`make web-*` runs on every one):
   - `site`: the public website. React + TypeScript + Vite (React Router, Vitest, ESLint, Prettier)
   - `staff`: the staff dashboards, a section each (`leads` so far). The same stack.
-- New components go in the folder for their kind: `services/<name>` (Go on Cloud Run), `apps/<name>` (static web apps; every staff dashboard is a section of one `apps/staff`), `packages/<name>` (TypeScript shared by two or more apps), `agents/<name>` (Go AI agents) and `homelab/<part>` (code that runs on the home lab). Create a folder only when its first component arrives. The full list is in the README and `docs/decisions.md`. Scaffold services with the add-go-service skill and pages, staff dashboards and apps with add-web-page.
+- `packages/`: code shared by two or more apps. `packages/go` is the Go library (config, logging, HTTP server with health checks and graceful shutdown; stdlib-first); shared TypeScript goes in `packages/<name>`, one npm workspace each.
+- New projects go in `apps/<name>`, never in a new top-level folder. Names are unique across `apps/`: a service takes the plain name and its own UI adds `-web` (`portal`, `portal-web`), agents are `<name>-agent` and home lab code is `homelab-<part>`. Every staff dashboard is a section of `apps/staff`. Create a folder only when its first code arrives. The README has the full list, and `docs/decisions.md` the reasons. Scaffold services with the add-go-service skill and pages, staff dashboards and apps with add-web-page.
+- `infra/docker/`: the shared image builds, run from the repo root: `go.Dockerfile` (`--build-arg SERVICE=<name>`) and `web.Dockerfile` (`--build-arg APP=<name>`, for docker-compose).
 - `docs/system-architecture.md`: the whole system as an overview and one Mermaid diagram per layer, with the business flows and a node catalog; each node has an `epic: system` ticket. Update the diagrams, the catalog and the node's ticket in the same PR when the design changes.
 - `docs/initial-architecture.md`: the owner's original whiteboards as Mermaid diagrams (2026-12-05), kept as the source of the system diagram.
 - `docs/business-process.md`: how we find, agree, build and evolve client work around the client request pipeline. Update it when the business process changes.
@@ -47,9 +50,9 @@ Use the Makefile for everything (`make help`). Key ones:
 
 ## Conventions
 
-- Go: service code lives in `internal/`; HTTP handlers in `internal/httpapi`, domain logic in `internal/<domain>`. Routes are versioned (`/v1/...`). Configuration comes only from env vars via `pkg/config`. Log with `log/slog`.
+- Go: service code lives in `internal/`; HTTP handlers in `internal/httpapi`, domain logic in `internal/<domain>`. Routes are versioned (`/v1/...`). Configuration comes only from env vars via `packages/go/config`. Log with `log/slog`.
 - Secrets: never in git. Each one is an env var: in `.env` locally, and a Secret Manager reference on the Cloud Run service in the cloud. Load it with `config.SecretString`, which returns a `config.Secret` that never prints, logs or encodes its value; call `Reveal()` only where the value is used. Add it to `.env.example` with a local value, never a real one. CI's Security scan checks for committed secrets and vulnerable dependencies (`make security`). Only a committed secret fails the check (follow "Leaked secrets" in the README); a vulnerable dependency gets a "## Security scan" review requesting changes on the PR. Fix it in that PR, or reply in the PR saying why not.
-- Shared Go code goes in `pkg/` only when two or more services need it.
+- Shared Go code goes in `packages/go` only when two or more services need it.
 - Web: each app talks to the backend only through its `src/api/client.ts`; use the `@/` alias for `src/` imports.
 - End-to-end tests: every user-facing feature (a page, flow, form, dashboard section, or an API route an app calls) ships with Playwright tests in the same PR, tagged with its ticket. Write them while you build it, with the `playwright-tests` skill, and run `make web-e2e` before pushing: CI runs them only nightly and on releases; never delete, skip or weaken one to get CI green.
 - Terraform: pin provider versions; never commit state or `*.tfvars`.

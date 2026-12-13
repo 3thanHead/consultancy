@@ -9,7 +9,7 @@
 # Usage: db.sh check|migrate local|dev|prod SERVICE...
 #
 # migrate creates each database if it's missing, then applies each
-# services/SERVICE/migrations/*.sql that isn't in schema_migrations yet, in
+# apps/SERVICE/migrations/*.sql that isn't in schema_migrations yet, in
 # name order, each in its own transaction. Needs psql.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,8 +21,8 @@ usage="usage: db.sh check|migrate local|dev|prod SERVICE..."
 cmd=$1 target=$2; shift 2
 [[ $cmd == check || $cmd == migrate ]] || die "$usage"
 for service; do
-  [[ $service =~ ^[a-z][a-z0-9_]*$ && -d services/$service/migrations ]] ||
-    die "no services/$service/migrations folder"
+  [[ $service =~ ^[a-z][a-z0-9_]*$ && -d apps/$service/migrations ]] ||
+    die "no apps/$service/migrations folder"
 done
 command -v psql >/dev/null || die "psql isn't installed (apt install postgresql-client)"
 
@@ -87,7 +87,7 @@ for service; do
   has_table=$(sql "$service" -c "SELECT to_regclass('schema_migrations') IS NOT NULL")
   applied=""
   [[ $has_table == f ]] || applied=$(sql "$service" -c "SELECT name FROM schema_migrations")
-  for file in services/"$service"/migrations/*.sql; do
+  for file in apps/"$service"/migrations/*.sql; do
     name=$(basename "$file" .sql)
     [[ $name =~ ^[0-9]{4}_[a-z0-9_]+$ ]] || die "$file: name it NNNN_what_it_does.sql"
     if grep -qxF "$name" <<<"$applied"; then

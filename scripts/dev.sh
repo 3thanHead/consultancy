@@ -26,12 +26,12 @@ run() {
   ("$@" 2>&1 | sed -u "s/^/[$name] /") &
 }
 
-# Every Go service (services/<name>/cmd/<name>), each on the default port in
+# Every Go service (apps/<name>/cmd/<name>), each on the default port in
 # its main.go (PORT is unset above).
-for dir in services/*/; do
+for dir in apps/*/; do
   svc=$(basename "$dir")
-  [[ -f "services/$svc/cmd/$svc/main.go" ]] || continue
-  run "$svc" go run "./services/$svc/cmd/$svc"
+  [[ -f "apps/$svc/cmd/$svc/main.go" ]] || continue
+  run "$svc" go run "./apps/$svc/cmd/$svc"
 done
 # Every web app (apps/<name>) runs its dev script; each sets its own port in
 # its vite.config.ts.

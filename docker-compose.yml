@@ -28,7 +28,7 @@ services:
     build:
       {
         context: .,
-        dockerfile: services/Dockerfile,
+        dockerfile: infra/docker/go.Dockerfile,
         args: { SERVICE: gateway },
       }
     environment:
@@ -43,7 +43,7 @@ services:
     build:
       {
         context: .,
-        dockerfile: services/Dockerfile,
+        dockerfile: infra/docker/go.Dockerfile,
         args: { SERVICE: workflows },
         target: scripts,
       }
@@ -56,19 +56,19 @@ services:
     build:
       {
         context: .,
-        dockerfile: services/Dockerfile,
+        dockerfile: infra/docker/go.Dockerfile,
         args: { SERVICE: lead },
       }
     environment: { <<: *service-env, PORT: "8082", LEAD_STORE: postgres }
     ports: ["8082:8082"]
 
   site:
-    build: { context: ., dockerfile: apps/Dockerfile, args: { APP: site } }
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: site } }
     ports: ["3000:80"]
     depends_on: [gateway]
 
   staff:
-    build: { context: ., dockerfile: apps/Dockerfile, args: { APP: staff } }
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: staff } }
     ports: ["3001:80"]
     depends_on: [gateway]
 

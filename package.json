@@ -1,7 +1,7 @@
 {
   "name": "@consultancy/root",
   "private": true,
-  "description": "npm workspaces for the static web apps (apps/) and their shared TypeScript (packages/).",
+  "description": "npm workspaces for the web apps in apps/ and the shared TypeScript in packages/.",
   "workspaces": [
     "apps/*",
     "packages/*"

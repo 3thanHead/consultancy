@@ -4,11 +4,11 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-# Every Go service: each services/<name> with a go.mod. A new one is picked up
+# Every Go service: each apps/<name> with a go.mod. A new one is picked up
 # without editing this file.
-SERVICES    := $(patsubst services/%/go.mod,%,$(wildcard services/*/go.mod))
-GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
-# Static web apps, one npm workspace each (apps/<name>). APP picks the one
+SERVICES    := $(patsubst apps/%/go.mod,%,$(wildcard apps/*/go.mod))
+GO_MODULES  := packages/go $(addprefix apps/,$(SERVICES))
+# Web apps: each apps/<name> with a package.json, an npm workspace. APP picks the one
 # web-dev runs; the other web-* targets run on every app.
 APP         ?= site
 TF_ENV      ?= dev
@@ -88,8 +88,8 @@ dev: ## Run all services + web locally with prefixed logs (Ctrl-C stops all)
 ##@ Databases (every service's: local Docker Postgres, Neon dev or Neon prod)
 
 # Services with a database: each has its own, named after it, with plain SQL
-# migrations in services/<name>/migrations, applied by hand (scripts/db.sh).
-DB_SERVICES := $(patsubst services/%/migrations/,%,$(wildcard services/*/migrations/))
+# migrations in apps/<name>/migrations, applied by hand (scripts/db.sh).
+DB_SERVICES := $(patsubst apps/%/migrations/,%,$(wildcard apps/*/migrations/))
 
 .PHONY: db-up db-check db-check-dev db-check-prod migrate migrate-dev migrate-prod
 db-up: ## Start only the local Postgres, in Docker
@@ -151,21 +151,21 @@ go-tidy: ## Tidy all Go modules and sync the workspace
 # implicit-rule search for phony targets, which would make them no-ops.
 
 run-%: ## Run a service locally on its default port (set in its main.go; PORT=... overrides)
-	cd services/$* && go run ./cmd/$*
+	cd apps/$* && go run ./cmd/$*
 
 build-%: ## Build one service binary into ./bin
-	cd services/$* && CGO_ENABLED=0 go build -trimpath -o ../../bin/$* ./cmd/$*
+	cd apps/$* && CGO_ENABLED=0 go build -trimpath -o ../../bin/$* ./cmd/$*
 
 test-%: ## Test one service
-	cd services/$* && go test -race ./...
+	cd apps/$* && go test -race ./...
 
 lint-%: ## Vet one service
-	cd services/$* && go vet ./...
+	cd apps/$* && go vet ./...
 
 docker-%: ## Build one service's Docker image
-	docker build -f services/Dockerfile --build-arg SERVICE=$* -t consultancy/$*:local .
+	docker build -f infra/docker/go.Dockerfile --build-arg SERVICE=$* -t consultancy/$*:local .
 
-##@ Web apps (apps/, npm workspaces)
+##@ Web apps (apps/ with a package.json, npm workspaces)
 
 .PHONY: web-install web-dev web-build web-test web-lint web-fmt web-e2e web-e2e-install
 web-install: ## Install dependencies for every web app (one lockfile at the root)
