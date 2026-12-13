@@ -62,6 +62,17 @@ services:
     environment: { <<: *service-env, PORT: "8082", LEAD_STORE: postgres }
     ports: ["8082:8082"]
 
+  agents:
+    build:
+      {
+        context: .,
+        dockerfile: infra/docker/go.Dockerfile,
+        args: { SERVICE: agents },
+      }
+    environment: { APP_ENV: development, LOG_LEVEL: debug, PORT: "8083", AGENTS_MODEL: fake, LEAD_URL: "http://lead:8082", AGENTS_DOCS_DIR: /docs }
+    volumes: ["./docs:/docs:ro"]
+    ports: ["8083:8083"]
+
   site:
     build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: site } }
     ports: ["3000:80"]

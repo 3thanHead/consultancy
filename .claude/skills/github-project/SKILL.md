@@ -105,7 +105,7 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 | `epic: client experience` | Corporate website, customer portal, login, progress monitor, demos, video. |
 | `epic: operations` | Back office: the client operations team's tooling, admin service, agreements and e-signature, onboarding, billing. |
 | `epic: delivery` | Solution delivery for client projects: client repos and GCP projects, access, the agentic delivery workflow, QA, UAT, deployment, offboarding and IP transfer, managed support. |
-| `epic: home lab` | The home network and its link to GCP: reverse SSH tunnel, workers, open-source models, agents, IoT. |
+| `epic: home lab` | The home network and its link to GCP: reverse SSH tunnel, workers, open-source models, IoT. (The agents run on Cloud Run, in the agents service.) |
 | `epic: system` | The system architecture: one ticket per node of the [system diagram](../../../docs/system-architecture.md), with the node's spec and the tickets that build it under "Built by". |
 
 - Keep epics very high level. Only add a new epic, or split one (for example "delivery" out of operations), when the user agrees.
@@ -124,8 +124,8 @@ The rings (2026-12-12), with parents in the order to pass them:
 4. **Cloud runtime and operations:** #10 sanity, end-to-end and Playwright tests, #194 images in CI, #29 Cloud Run, #294 edge routing decision (load balancer cost, gateway), #27 IAP and IAM, #206 gateway hardening, #21 production deployment, #201 observability, #220 backups, #210 audit logging.
 5. **Delivery:** #12 onboarding and kickoff, #26 access, #8 infra split and client projects, #2 multi-cloud access, #38 agentic delivery, #36 release, #162 handoff and export, #32 documents and IP, #39 managed support.
 6. **Growth and tooling:** #325 outreach, #330 social content, #217 dependency updates and releases, #17 feature flags.
-7. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #313 agents, #317 IoT.
-8. **AI agents and plugins:** #15 lead research agent, #100 AI assessment, #223 LLM options.
+7. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #317 IoT.
+8. **AI agents and plugins:** #313 agents service and review, #15 lead research agent, #100 AI assessment, #223 LLM options.
 9. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
 
 Todo holds the business flow work that runs locally. A cloud-only sub-issue (a Terraform, deploy or bucket ticket) stays in Backlog even when its parent is in Todo.
