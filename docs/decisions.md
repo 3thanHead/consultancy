@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: One agents app, in TypeScript with LangGraph, on free Gemini Flash-Lite
+
+**Decision:** all AI agents live in one app, `agents/`, with a folder per agent in `agents/src/`. They're written in TypeScript with LangGraph and use Gemini Flash-Lite on the free tier. The first is `consultancy-leads`. This replaces the `agents/<name>/` row (a Go binary each) in "Lay the monorepo out by kind of component, with one staff app" (2026-12-10), and the plan to run the lead agent on Ollama models in the home lab; the rest of that entry stays. (#15, #87)
+
+**Why:** LangGraph makes an agent a graph of fixed steps, so code decides what happens and the model only makes the judgment calls. The owner chose it. Its official versions are Python and TypeScript, and we don't use Python, while TypeScript already has its tools and checks here for the web apps. Google's Agent Development Kit for Go does much the same and would have kept the agents in Go. One app lets the agents share the Gemini client and its request limits. Flash-Lite has the largest free daily limit of the Gemini models we looked at.
+
+**What it means:** the agents can call only the Flash-Lite models listed in code, and count their requests in a file, so the limits hold for one machine; running them on more than one needs a shared count. Nothing in code can check that the key's project has no billing account, so that stays a setup step. Google may use free tier prompts, so agents send only public information, with emails and phone numbers removed. A fake model is the default, and tests never call Gemini.
+
 ## 2026-12-12: The gateway identifies staff and tells the services
 
 **Decision:** the gateway decides who is staff. Only they reach the staff routes (`/api/v1/leads` and `/api/v1/me`), and the service behind gets their email in `X-Staff-Email`, which the gateway sets itself and drops from every client request. `STAFF_AUTH` picks how staff are identified: `local` makes everyone one test staff member, and `off` refuses everyone. (#323)

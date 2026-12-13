@@ -8,7 +8,7 @@ The business flow from the owner's whiteboards (2026-12-05), drawn in [docs/init
 
 | Step | Ticket |
 |---|---|
-| AI web plugin, AI research agent | #15 lead research agent (runs on #313 home lab agents, #310 models) |
+| AI web plugin, AI research agent | #15 lead research agent (LangGraph and Gemini Flash-Lite; scheduled by #313 home lab agents) |
 | Leads DB, lead dashboard, hand-off to the sales closer | #321 lead service |
 | Corporate website, Contact Us | #3 web app, #19 intake and scheduling |
 | Paid ads, social media, AI social content agent | #330 marketing and social content |

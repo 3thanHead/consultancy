@@ -2,7 +2,7 @@
 
 Keeps the leads: possible clients, where each came from, and the company and person behind it. It runs on port 8082.
 
-Leads hold people's contact details, so the gateway lets only staff reach it, at `/api/v1/leads`, and names them in the `X-Staff-Email` header. The service trusts that header, so nothing but the gateway and the workflows service may call it. Staff use it through the lead dashboard (`apps/staff`).
+Leads hold people's contact details, so the gateway lets only staff reach it, at `/api/v1/leads`, and names them in the `X-Staff-Email` header. The service trusts that header, so nothing but the gateway, the workflows service and the AI agents may call it. Staff use it through the lead dashboard (`apps/staff`).
 
 ## API
 
@@ -50,7 +50,7 @@ curl -X POST localhost:8082/v1/leads -d '{
 - Moving a lead to the stage it's at already does nothing, so a caller can safely try again.
 - Workflows move leads with the `lead/set-stage` action ([workflows README](../workflows/README.md#actions)).
   No template uses it yet: the public gateway starts workflows without sign-in, so one that moves leads has to wait for verified identities (#27, #28).
-- The actor of a change is the staff member the gateway names, or `unauthenticated` for calls that don't come through it, such as a workflow's.
+- The actor of a change is the staff member the gateway names, or `unauthenticated` for calls that don't come through it, such as a workflow's or an agent's.
 
 ## Storage
 

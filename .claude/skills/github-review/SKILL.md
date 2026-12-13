@@ -5,7 +5,7 @@ description: Open pull requests linked to their tickets (Refs #N in every commit
 
 # Pull request review
 
-Run this after opening a PR, or when asked to review one. Open a PR only when the owner says "push" (see "Pull requests" in `CLAUDE.md`). The owner reviews and merges. You never approve, merge or resolve threads.
+Run this after opening a PR, or when asked to review one. Open a PR only when the owner says "push": until then, leave the changes uncommitted for them to review, and ask only whether to push, never whether to commit (see "Pull requests" in `CLAUDE.md`). The owner reviews and merges. You never approve, merge or resolve threads.
 
 **CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and posts its summary as a comment-only PR review. The Cost check (`cost-check.yml`) writes a `## Cost check` section in the PR description. The Security scan (in `ci.yml`) passes on a vulnerable dependency but posts a `## Security scan` review requesting changes; treat each scan it names as an important finding, and fix it in the PR or say in your hand-off why not. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
 

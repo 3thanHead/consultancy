@@ -10,6 +10,9 @@ coverage/
 # Node
 node_modules/
 
+# AI agents: the count of Gemini requests made
+agents/.data/
+
 # Terraform
 .terraform/
 *.tfstate

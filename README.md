@@ -43,7 +43,7 @@ New components go in the folder for their kind, created when its first component
 | Go service on Cloud Run | `services/<name>/` | gateway, workflows, website, lead, portal, admin, email, llm-gateway, export, homelab, iot |
 | Static web app on Cloud Storage | `apps/<name>/` | site (the public website), staff (one app for every staff dashboard), portal, web-plugin |
 | TypeScript shared by two or more apps | `packages/<name>/` | API client, UI components |
-| AI agent (Go) | `agents/<name>/` | leads, content, images, research, rnd |
+| AI agent (TypeScript, LangGraph) | `agents/src/<name>/` | consultancy-leads, content, images, research, rnd |
 | Code that runs on the home lab | `homelab/<part>/` | tunnel, workers, models, iot |
 | Go shared by two or more services | `pkg/` | config, logging, server |
 
@@ -68,6 +68,7 @@ make dev            # all services + web apps, Ctrl-C stops all
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
 make up             # optional: full stack + Postgres in Docker (site on :3000, staff on :3001); needs psql
+make agent          # run the lead-finding AI agent on sample companies (agents/README.md)
 make ci             # lint + test + build + security (same as CI on every PR)
 ```
 

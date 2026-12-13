@@ -1,10 +1,11 @@
 {
   "name": "@consultancy/root",
   "private": true,
-  "description": "npm workspaces for the static web apps (apps/) and their shared TypeScript (packages/).",
+  "description": "npm workspaces for the static web apps (apps/), their shared TypeScript (packages/) and the AI agents (agents/).",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "agents"
   ],
   "devDependencies": {
     "@playwright/test": "^1.66.0"

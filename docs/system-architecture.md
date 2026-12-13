@@ -263,7 +263,7 @@ flowchart LR
 
 ## Home lab
 
-How Cloud Run reaches the home network, and what runs there. Tickets: #410, #418.
+How Cloud Run reaches the home network, and what runs there. The leads agent (`agents/src/consultancy-leads`) uses Gemini Flash-Lite instead of the home lab's models, and runs by hand on any machine until the agent runner (#314) exists. Tickets: #410, #418.
 
 ```mermaid
 flowchart LR
@@ -277,6 +277,7 @@ flowchart LR
     end
 
     SOC["Social media, LinkedIn and paid ads"]
+    GEM["Gemini Flash-Lite (free tier)"]
 
     subgraph HOME["Home lab"]
         RSSH[Reverse SSH tunnel]
@@ -303,6 +304,7 @@ flowchart LR
     WK --> AGENTS
     AGENTS --> OSM
     WP --> AG1
+    AG1 -->|judge fit| GEM
     AG1 -->|unreviewed leads| LSVC
     AG2 -->|after approval| SOC
     IOTNET -->|telemetry| IOTSVC

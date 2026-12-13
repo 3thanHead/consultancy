@@ -165,10 +165,10 @@ lint-%: ## Vet one service
 docker-%: ## Build one service's Docker image
 	docker build -f services/Dockerfile --build-arg SERVICE=$* -t consultancy/$*:local .
 
-##@ Web apps (apps/, npm workspaces)
+##@ Web apps (apps/) and AI agents (agents/): npm workspaces
 
 .PHONY: web-install web-dev web-build web-test web-lint web-fmt web-e2e web-e2e-install
-web-install: ## Install dependencies for every web app (one lockfile at the root)
+web-install: ## Install dependencies for every web app and the agents (one lockfile at the root)
 	npm ci
 
 web-dev: ## Run one app's Vite dev server (APP=site), proxying /api to the gateway
@@ -177,16 +177,16 @@ web-dev: ## Run one app's Vite dev server (APP=site), proxying /api to the gatew
 web-build: ## Production build of every web app
 	npm run build --workspaces --if-present
 
-web-test: ## Run every web app's unit tests
+web-test: ## Run the unit tests of every web app and the agents
 	npm test --workspaces --if-present
 
-web-lint: ## ESLint, typecheck and Prettier check for every web app, and a ticket tag on every Playwright test
+web-lint: ## ESLint, typecheck and Prettier check for every web app and the agents, and a ticket tag on every Playwright test
 	npm run lint --workspaces --if-present
 	npm run typecheck --workspaces --if-present
 	npm run format:check --workspaces --if-present
 	./scripts/e2e-tags.sh
 
-web-fmt: ## Format every web app with Prettier
+web-fmt: ## Format every web app and the agents with Prettier
 	npm run format --workspaces --if-present
 
 web-e2e-install: ## Install the Chromium Playwright drives (once per Playwright version)
@@ -194,6 +194,18 @@ web-e2e-install: ## Install the Chromium Playwright drives (once per Playwright 
 
 web-e2e: ## Playwright tests of every web app against the local stack (starts it, or reuses `make dev`)
 	npx playwright test $(E2E_ARGS)
+
+##@ AI agents (agents/)
+
+# The agent to run, and its options: make agent ARGS="--limit 5"
+AGENT ?= consultancy-leads
+
+.PHONY: agent agent-gemini
+agent: ## Run one AI agent (AGENT=consultancy-leads ARGS="--help"), with the model set by AGENT_MODEL
+	@node agents/src/main.ts $(AGENT) $(ARGS)
+
+agent-gemini: ## The same with the real Gemini Flash-Lite, free, using GEMINI_API_KEY from .env
+	@AGENT_MODEL=gemini node agents/src/main.ts $(AGENT) $(ARGS)
 
 ##@ Local stack (docker compose)
 
@@ -249,4 +261,4 @@ web-audit: ## Check web dependencies for known high or critical vulnerabilities
 
 .PHONY: clean
 clean: ## Remove build artifacts
-	rm -rf bin apps/*/dist apps/*/coverage
+	rm -rf bin apps/*/dist apps/*/coverage agents/coverage

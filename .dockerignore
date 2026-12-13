@@ -5,6 +5,7 @@ infra
 **/coverage
 **/bin
 **/.env*
+agents/.data
 # Playwright tests and their output: not part of any image
 apps/*/e2e
 playwright-report
