@@ -79,7 +79,7 @@ flowchart LR
     ACT -->|images| AR[Artifact Registry]
 
     subgraph GCP["GCP organization (free tier by default, with budgets and org policies)"]
-        ADMINP["consultancy-admin: Terraform state and CI identities"]
+        ADMINP["consultancy-admin: shared operations (Terraform state, CI identities, domain and DNS)"]
         AGP["consultancy-agents: AI API keys (Gemini), no billing"]
         subgraph INT["Internal projects"]
             CDEV[consultancy-dev]
@@ -119,7 +119,7 @@ flowchart LR
     OWNER(["Owner and staff"])
 
     subgraph EDGE["Edge and access"]
-        DNS["DNS, NEG and global IP (#294)"]
+        DNS["DNS (linkandsignal.com, #533), NEG and global IP (#294)"]
         IAP[IAP]
         IDP[Identity Platform]
         GW["API gateway (#296)"]
@@ -397,7 +397,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 | Ticket | Node | Built by |
 |---|---|---|
 | #370 | Keep the GCP organization, billing and budget alerts in Terraform, with the agents' AI API keys in consultancy-agents, a project with no billing | #169, #171, #172, #531 |
-| #371 | Keep Terraform state and CI identities in the consultancy-admin project | #169 (`infra/terraform/projects/admin.tf`, `state.tf`) |
+| #371 | Run what dev and prod share in the consultancy-admin project: Terraform state, CI identities, and shared operations such as the domain | #169 (`infra/terraform/projects/admin.tf`, `state.tf`) |
 | #372 | Run the internal apps in the consultancy-dev project | #22, #44 |
 | #373 | Run production in the consultancy-prod project | #22, #21, #65 |
 | #374 | Create an isolated dev project for each managed-hosting client | #297, #8, #76 |
@@ -408,7 +408,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 
 | Ticket | Node | Built by |
 |---|---|---|
-| #377 | Route the domain to sites and services with DNS, NEGs and a global IP | #294, #295, #66 |
+| #377 | Route the domain to sites and services with DNS, NEGs and a global IP | #533, #294, #295, #66 |
 | #378 | Protect staff dashboards and internal endpoints with IAP | #27, #50, #275 |
 | #379 | Give every service and pipeline a least-privilege service account | #27, #49, #338 |
 | #380 | Sign in prospects, clients and staff with Identity Platform | #28, #78, #79, #80, #276, #457 |
