@@ -1,6 +1,6 @@
 ---
 name: github-project
-description: Manage the "Consultancy" GitHub project board and its issues. Covers writing tickets (titles, acceptance criteria and QA), breaking work into sub-issues, epic labels, converting drafts, board status and priority order. Use for any request about tickets, issues, epics, sub-issues, drafts, the backlog or the project board.
+description: Manage the "Consultancy" GitHub project board and its issues. Covers writing tickets (titles, acceptance criteria and QA), breaking work into sub-issues, epic labels, converting drafts, board status, priority order and status reports. Use for any request about tickets, issues, epics, sub-issues, drafts, the backlog or the project board, and for status questions such as "what's next?" or "where are we?".
 ---
 
 # GitHub project and tickets
@@ -20,6 +20,64 @@ description: Manage the "Consultancy" GitHub project board and its issues. Cover
 
 ## Conventions
 
+### Talking about tickets
+The owner can't keep track of tickets or PRs by number. Whenever you mention one, in a reply, a status summary, a PR description or a commit message body, write it so it makes sense without opening GitHub:
+
+- **Give the number, the title and what it means.** Write the number and the title (shortened if it's long), then a few words on the work: what it changes or what's left to do. For example: "#177 Add database migrations: nothing done yet; next is #178, which picks a migration tool for each service." Not: "next is #177, then #178."
+- **Describe the work, not just its status.** Say what was built, what still has to be done, or what's blocking it. For example: "PR #491 moves the web app into `apps/site`. CI passes, and it's waiting for your review." Not: "#491 is green."
+- **Lead with the work when listing several.** In a list, put a short description of the work first and the number after it, for example "Migration tooling for each service (#178)". A bare list of numbers is never enough.
+- **Name the parent** when a sub-issue only makes sense as part of it, for example "#293 Update the scaffolding skills, the last open part of #289, the monorepo reorganisation."
+- **Check before you describe.** Read the title and status from the board or `gh issue view`, not from memory. Titles change.
+
+A bare number is fine only where GitHub or a script needs one: `Closes #N` and `Refs #N` lines, and arguments to `scripts/`.
+
+### Status reports ("what's next?")
+When the owner asks "what's next?", "where are we?" or anything else about status, reply with this report and nothing else. Keep the same sections, in the same order, with the same bullets in each item every time, so the owner always knows where to look.
+
+**Gather first** (fresh, never from memory): the board snapshot above, `gh pr list --state open`, the checks and review state of each open PR, and `git status -sb` with the current branch.
+
+**The report:** each item is a bullet with the ticket or PR in bold, and each of its fields is a nested bullet underneath, in the order shown. The last nested bullet is the action or what it waits on. No tables.
+
+```markdown
+**Branch:** `feature/293-scaffold-skills`, clean, pushed
+
+### Needs you
+- **PR #491 Move the web app to apps/site**
+  - Public site moves into `apps/site`; one npm lockfile
+  - To do: review and merge (CI and Claude review pass)
+- **QA: #169 Bootstrap GCP projects**
+  - GCP projects, APIs and billing budget (3 sub-issues)
+  - To do: check it works, then move to Done
+
+### In progress
+- **#293 Update the scaffolding skills** (part of #289 Reorganize the monorepo)
+  - Skills create services and apps in the new folders
+  - Done: skills, Makefile and Dockerfile updated
+  - Left: test with `make ci`; open the PR
+
+### Up next
+1. **#177 Add database migrations**
+   - Migration tooling per service (#178), run on deploy (#180)
+   - Waits on: nothing
+2. **#185 Define multi-tenant data model**
+   - Keep each client's data separate
+   - Waits on: #177 Add database migrations
+3. **#10 Add sanity test pipeline**
+   - Smoke tests after deploy; required CI checks
+   - Waits on: nothing
+
+### Recommendation
+Finish #293 Update the scaffolding skills: test it, then open its PR. Should I start?
+```
+
+**Rules for each section:**
+- **Branch:** the current branch, then whether it's clean (or how many files are uncommitted) and whether it's pushed.
+- **Needs you:** everything waiting on the owner: open PRs to review or merge, tickets in QA, and approvals such as cost or `cost approved`. For QA, list only top-level parents, with the number of sub-issues in QA; never one item per sub-issue. If nothing is waiting on the owner, write "Nothing."
+- **In progress:** In Progress and In Review tickets, plus work that exists only on a branch or in an unmerged PR. Flag a ticket whose board status is wrong (say, Backlog while work is under way) in its "Left" bullet.
+- **Up next:** the top three Todo tickets in board order, numbered. A parent counts as one item, with its sub-issues summarised in its first nested bullet.
+- **Recommendation:** one sentence naming the next step, then one question asking to go ahead.
+- **Items:** first, what it is or the work, as a plain nested bullet; then, in "In progress", "Done:"; last, the action ("To do:", "Left:" or "Waits on:"). Bold the ticket line, which follows "Talking about tickets" (number plus title, shortened if long). Keep every nested bullet to a short phrase of about 12 words or fewer. Write "None" rather than leaving a bullet or section blank.
+
 ### Ticket types
 - **Board items are issues, not drafts.** When asked to clean up, convert drafts to issues. GitHub can turn a draft into an issue but not an issue back into a draft.
 - **New items go to Backlog.** The Status options are Backlog, Todo, In Progress, In Review, QA and Done.
@@ -27,9 +85,10 @@ description: Manage the "Consultancy" GitHub project board and its issues. Cover
   - a PR into `develop` opened or marked ready: In Review;
   - merged: QA. A ticket stays In Review while another open PR closes it;
   - a draft, or closed without merging: back to In Progress, if it was In Review;
-  - a release PR into `main` merged: no status change. A release isn't QA: each open ticket the released PRs close gets a comment naming the release.
+  - a release PR into `main` merged: each open ticket the released PRs close gets a comment naming the release. If its Release QA check (the Playwright suite) passed on the merged commit, tickets in QA move to Done, and parents in QA whose open sub-issues are all Done follow; otherwise nothing moves.
 
-  A PR that closes a ticket in QA (a fix after QA fails, say) moves it back to In Review. When a merge leaves every sub-issue of a parent in QA or Done (or closed), the parent moves to QA too, and so on up; it moves to Done after its end-to-end QA, by hand or through a separate QA process. Done tickets never move. Move the rest by hand: Backlog → Todo → In Progress as work starts (In Progress only while someone is working on it; take the next ticket from the top of Todo), back to Todo or Backlog when work stops, and QA → Done once the ticket has passed QA, by hand or through a separate QA process (the board then closes the issue). Never on a release alone. To catch a PR up by hand, run `REPO=3thanHead/consultancy .github/scripts/board-status.sh PR` (add `--dry-run` to only print the moves).
+  A PR that closes a ticket in QA (a fix after QA fails, say) moves it back to In Review. When a merge leaves every sub-issue of a parent in QA or Done (or closed), the parent moves to QA too, and so on up; it moves to Done with a release whose Release QA passed, or by hand after its end-to-end QA. Done tickets never move. Move the rest by hand: Backlog → Todo → In Progress as work starts (In Progress only while someone is working on it; take the next ticket from the top of Todo), back to Todo or Backlog when work stops, and QA → Done once the ticket has passed QA outside a release (the board then closes the issue); a release moves it only when its Release QA check passed. To catch a PR up by hand, run `REPO=3thanHead/consultancy .github/scripts/board-status.sh PR` (add `--dry-run` to only print the moves).
+- **Failing tests move their tickets too.** The Nightly sanity workflow (`.github/workflows/sanity.yml`) runs every Playwright test against `develop` each night. A failing test's ticket (its `@ticket-N` tag) moves from QA back to In Progress with a comment; if the ticket is Done, a `BUG: <test title>` ticket opens in Todo, labelled `bug` and the feature's epic. Treat a `BUG:` ticket like any other: it takes its place in the board order by its epic.
 
 ### Titles
 - Use the imperative, sentence case and specific wording, with product names spelled correctly. Examples: "Implement e-signature flow for document handling", "Configure IAP and IAM service account authentication".
@@ -53,25 +112,32 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 - When moving an issue to another epic, remove its old epic label.
 
 ### Priority
-- Priority is the order on the board; there is no Priority field. Order from the core of the platform outwards: what everything else depends on comes first, then each ring that builds on it, and the periphery (AI agents and plugins, the home lab, growth tooling) last. The `epic: system` node tickets go last: they're done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-10).
-- Within a ring, order by dependency. Each parent is followed by its sub-issues, and sub-issues of sub-issues follow theirs.
-- Re-run the order with `scripts/reorder.sh` (below) after adding parents, passing every open top-level parent in this order. It moves only direct sub-issues, so re-place a nested block afterwards with `reorder.sh N --after M` (for example `reorder.sh 269 --after 60`), and move new sub-issues, which land at the bottom of the board, under their parent.
+- Priority is the order on the board; there is no Priority field. **MVP work comes first:** every `MVP` ticket, parent or sub-issue, sits above every other ticket, so each board column starts with MVP work. Each group is ordered in rings: foundations, core services and the business flow first, then the complex GCP work, then delivery, and the periphery (growth tooling, the home lab, AI agents and plugins) last. The `epic: system` node tickets go last: they're done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-12, which changes the rings; 2026-12-11 for MVP first).
+- Within a ring, order by dependency. Within each group, a parent is followed by its sub-issues, and sub-issues of sub-issues follow theirs; the board's hierarchy view nests them under their parent.
+- Re-run the order with `scripts/reorder.sh` (below) after adding parents or changing the `MVP` label, passing every open top-level parent in the ring order below. The script does the rest: it walks each parent's sub-issues, nested ones included, and moves every `MVP` ticket above the others. Pass the system nodes in a second run with `--after` the last item, so they stay at the bottom.
 
-The current order (2026-12-10), from the core outwards:
+The rings (2026-12-12), with parents in the order to pass them:
 
-1. **Foundations:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #289 monorepo layout, #177 migrations, #185 tenancy, #198 ADRs, #189 API contracts, #10 sanity, end-to-end and Playwright tests, #194 images in CI.
-2. **Runtime and access:** #29 Cloud Run, #294 edge routing decision (load balancer cost, gateway), #27 IAP and IAM, #28 login, #206 gateway hardening, #21 production deployment.
-3. **Core platform services:** #4 workflows service, #266, #213 object storage, #201 observability, #220 backups, #210 audit logging, #340 admin service, #18 client operations team, #11 lifecycle.
-4. **Core business domain:** #435 business model, #20 pricing, #321 lead service, #31 customer portal, #438 client request pipeline, #104 proposals and the written plan, #30 agreements, #230 Documenso, #7 e-signature, #13 payments, #9 email, #19 intake and scheduling.
-5. **Delivery:** #12 onboarding, #136 kickoff, #26 access, #8 infra split and client projects, #2 multi-cloud access, #38 agentic delivery, #33 backlog, #25 QA, #35 demos, #154 acceptance, #36 release, #162 handoff and export, #32 documents and IP, #39 managed support, #34 change requests, #37 renewals.
-6. **Client-facing surface:** #3 website, #23 progress timeline, #24 demo showcase, #14 video calls.
-7. **Growth and tooling:** #325 outreach, #330 social content, #217 dependency updates and releases, #17 feature flags.
-8. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #313 agents, #317 IoT.
-9. **AI agents and plugins:** #15 lead research agent, #100 AI assessment, #223 LLM options.
-10. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
+1. **Foundations:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #289 monorepo layout, #177 migrations, #185 tenancy, #198 ADRs, #189 API contracts.
+2. **Core services:** #4 workflows service, #266, #11 lifecycle, #213 object storage, #340 admin service.
+3. **Business flow:** #321 lead service, #9 email, #19 intake and scheduling, #20 pricing, #435 business model, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #18 client operations team, #28 login, #31 customer portal, #438 client request pipeline, #3 website, #14 video calls.
+4. **Cloud runtime and operations:** #10 sanity, end-to-end and Playwright tests, #194 images in CI, #29 Cloud Run, #294 edge routing decision (load balancer cost, gateway), #27 IAP and IAM, #206 gateway hardening, #21 production deployment, #201 observability, #220 backups, #210 audit logging.
+5. **Delivery:** #12 onboarding and kickoff, #26 access, #8 infra split and client projects, #2 multi-cloud access, #38 agentic delivery, #36 release, #162 handoff and export, #32 documents and IP, #39 managed support.
+6. **Growth and tooling:** #325 outreach, #330 social content, #217 dependency updates and releases, #17 feature flags.
+7. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #313 agents, #317 IoT.
+8. **AI agents and plugins:** #15 lead research agent, #100 AI assessment, #223 LLM options.
+9. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
+
+Todo holds the business flow work that runs locally. A cloud-only sub-issue (a Terraform, deploy or bucket ticket) stays in Backlog even when its parent is in Todo.
+
+### Bug label
+`bug` marks a defect in a feature that already works, or did: a regression, or something that never met its acceptance criteria. It tells bugs apart from new work on the board and in `gh issue list --label bug`.
+- **Every bug gets it:** the `BUG:` tickets the nightly and release sanity runs open have it, and so does any bug filed by hand. Title a hand-filed bug `BUG: <what broke>` too.
+- It sits alongside the epic label, like `MVP`; it is not an epic. A bug takes the epic of the feature it breaks, and goes in Todo, not Backlog.
+- A bug's acceptance criteria say what works again, and that a test (`playwright-tests` skill) covers it.
 
 ### MVP label
-`MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a proposal, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP.
+`MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a written plan with a price, tier and exit terms, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Staff work leads and proposals on the lead dashboard behind IAP. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP, and so are the prospect workspace and the client request pipeline: the first written plan is drafted by hand from discovery. See [decisions.md](../../../docs/decisions.md) (2026-12-11).
 - Label sub-issues individually. A parent gets `MVP` if any of its sub-issues has it.
 - The label sits alongside the epic label; it is not an epic. Add or remove it only when the user asks or agrees.
 
@@ -94,7 +160,7 @@ The current order (2026-12-10), from the core outwards:
   - **Free tier:** anything that could cost money says "$0 or approved" or "confirm cost with the owner".
   - **Security:** least privilege and access logging, where they apply.
   - The rules themselves are in `CLAUDE.md` and the `infra` skill.
-- The QA checklist depends on the kind of work (`app`, `infra`, `ci`, `docs` or `research`). Use `research` for investigation tickets: the deliverable is a written recommendation, and any spend to run it needs approval. It is defined in `scripts/apply_plan.sh`, and #10 and #25 implement the QA flow it relies on.
+- The QA checklist depends on the kind of work (`app`, `infra`, `ci`, `docs` or `research`). Use `research` for investigation tickets: the deliverable is a written recommendation, and any spend to run it needs approval. It is defined in `scripts/apply_plan.sh`, and #10 and #345 implement the QA flow it relies on.
 
 ## Bulk ticket creation (the process)
 

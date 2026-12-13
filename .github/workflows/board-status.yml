@@ -2,9 +2,10 @@ name: Board status
 
 # Moves the tickets a pull request closes on the "Consultancy" board
 # (project 9) as the PR moves: In Review while a PR into develop is open, QA
-# when it merges, along with any parent whose sub-issues are then all in QA. A release into main moves
-# nothing; it notes the release on each ticket. Tickets move from QA to Done
-# by hand, or through a separate QA process. The rules are in
+# when it merges, along with any parent whose sub-issues are then all in QA.
+# A release into main notes the release on each ticket, and if its Release QA
+# check passed on the merged commit, moves the tickets in QA to Done (and
+# parents whose sub-issues are then all Done). The rules are in
 # .github/scripts/board-status.sh.
 #
 # Setup (once, by the owner): the workflow's own token can't edit a user's

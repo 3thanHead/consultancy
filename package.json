@@ -1,0 +1,12 @@
+{
+  "name": "@consultancy/root",
+  "private": true,
+  "description": "npm workspaces for the web apps in apps/ and the shared TypeScript in packages/.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

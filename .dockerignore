@@ -1,5 +1,11 @@
 .git
-web
 infra
+**/node_modules
+**/dist
+**/coverage
 **/bin
 **/.env*
+# Playwright tests and their output: not part of any image
+apps/*/e2e
+playwright-report
+test-results

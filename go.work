@@ -1,7 +1,8 @@
-go 1.27
+go 1.27.5
 
 use (
-	./pkg
-	./services/gateway
-	./services/workflows
+	./apps/gateway
+	./apps/lead
+	./apps/workflows
+	./packages/go
 )

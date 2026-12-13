@@ -44,6 +44,8 @@ The project runs on **Google Cloud's free tier**. Treat cost as a hard constrain
 | Builds                                        | Cloud Build                            | 2,500 build-minutes (e2-standard-2)                             | CI builds run in GitHub Actions instead               |
 | Budgets, IAM, enabling APIs, service accounts | —                                      | Free                                                            |                                                       |
 
+**Neon Postgres** (outside GCP; one project with a branch each for dev and prod, Free plan): 100 CU-hours, 1 GB of storage and 5 GB of transfer a month, shared by both branches ([plans](https://neon.com/docs/introduction/plans)). At a limit the project, prod included, is suspended until the next period, not charged. The Cost check shows each branch's actual usage. Moving to a paid plan needs the user's approval.
+
 **Relational database:** Cloud SQL is **not free**. Free options, in order: Firestore if the data model fits; Postgres on the free e2-micro VM; an external free-tier Postgres (Neon, Supabase). Ask the user before choosing.
 
 ## Known paid services (always ask first)

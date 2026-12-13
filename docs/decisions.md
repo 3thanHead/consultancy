@@ -2,6 +2,63 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-12: Keep every project in apps/ and all shared code in packages/
+
+**Decision:** everything that runs (Go services, web apps, and later agents and home lab code) is a folder in `apps/`, and everything shared is in `packages/`. `services/` and `pkg/` are gone: the services are in `apps/`, the Go library is `packages/go`, and the two shared Dockerfiles are in `infra/docker/`. The planned `agents/` and `homelab/` folders won't be created. This replaces the folders in "Lay the monorepo out by kind of component, with one staff app" (2026-12-10); the single staff app stays. (#289)
+
+**Why:** splitting by kind spread the projects over up to four top-level folders, so finding one meant knowing what it was built with. `apps/` and `packages/` is the usual monorepo layout, and gives every project one place. Grouping by domain was considered again and not chosen: the staff app and the gateway span every domain.
+
+**What it means:** the manifest says what a project is, not its folder: the Makefile, `make dev`, Playwright and CI treat an `apps/<name>` with a `go.mod` as a Go service, and one with a `package.json` as a web app. Names must be unique across `apps/`, so a service takes the plain name and its UI adds `-web` (`portal`, `portal-web`), agents are `<name>-agent` and home lab code is `homelab-<part>`. Go import paths changed to match. Older entries here keep the old paths.
+
+## 2026-12-12: The gateway identifies staff and tells the services
+
+**Decision:** the gateway decides who is staff. Only they reach the staff routes (`/api/v1/leads` and `/api/v1/me`), and the service behind gets their email in `X-Staff-Email`, which the gateway sets itself and drops from every client request. `STAFF_AUTH` picks how staff are identified: `local` makes everyone one test staff member, and `off` refuses everyone. (#323)
+
+**Why:** the lead dashboard has to record who made each change, and staff sign-in through IAP (#27) comes later with the cloud work. With one check in one place, each service stays simple, and adding IAP changes only the gateway. The alternative was for every service to verify sign-ins itself, which repeats the check in each one.
+
+**What it means:** the gateway won't start with `STAFF_AUTH=local` on Cloud Run, so a missing setting can't open the leads to the public. Until #27 adds IAP, cloud environments set `off`. Services trust the header, so they must stay private: only the gateway and other services may call them.
+
+## 2026-12-12: Neon dev and prod are branches of one project
+
+**Decision:** dev and prod are two branches of one Neon project on the Free plan. This replaces "one Neon project each for dev and prod" in "Neon Postgres for the primary database" (2026-11-28); the rest of that entry stays. (#173)
+
+**Why:** this is how the owner set Neon up: one project and one API key to look after.
+
+**What it means:** the branches have separate data and connection strings, but share the project's Free plan limits (100 CU-hours, 1 GB, 5 GB of transfer a month). Heavy use in dev can suspend prod, so the Cost check shows the whole project's use next to each branch's. Before prod has clients, move it to its own project or a paid plan. A branch starts as a copy of its parent, roles and passwords included, so give dev and prod different passwords.
+
+## 2026-12-12: Build the business flow before the complex GCP work
+
+**Decision:** MVP work still comes first on the board, but the rings change. After the foundations come the core services (workflows, object storage, the admin service) and the business flow (leads, email, intake, pricing, proposals, agreements, e-signature, payments, client operations, then login and the portal). Cloud runtime and operations (Cloud Run, edge routing, IAP, production deployment, observability, backups) follow them. This replaces the ring order in "Prioritize from the core of the platform outwards" (2026-12-10) and "Put MVP work first, core-outwards within it" (2026-12-11); putting `MVP` tickets first stays. The order is in the `github-project` skill.
+
+**Why:** the owner wants the business services and workflows built first. The local-first rule makes that possible: they run with `make dev` or `make up`, using local implementations and fakes, so they don't need the cloud work.
+
+**What it means:** Todo holds the locally buildable business flow tickets, and cloud-only tickets wait in Backlog, including cloud-only sub-issues of a parent in Todo. Nothing new is deployed until the cloud ring starts, so problems that only show up on GCP will surface later.
+
+## 2026-12-12: One database per service, migrated by hand per environment
+
+**Decision:** each service with a database has its own, named after it (`lead`), on the environment's Postgres server. Its migrations are plain SQL files in `services/<name>/migrations`, applied by hand with `make migrate` (local), `make migrate-dev` and `make migrate-prod`, which cover every service. Local is the docker-compose Postgres; dev and prod are Neon, from connection strings in `.env`. (#322)
+
+**Why:** one script over `psql` is enough while there are few tables, and the owner wants to choose when each environment changes. The alternative was goose built into each service's binary, with a check at startup (PR #516): more code and wiring than the platform needs yet.
+
+**What it means:** migrate dev, check it, then migrate prod, before deploying code that needs the change. There is no automatic rollback: write a new migration that undoes the change. Running migrations in the deploy stays open in #180. This changes "Local runs never use Neon" in one way: the `-dev` and `-prod` make targets reach Neon from your machine, but services run locally still don't.
+
+## 2026-12-11: Put MVP work first, core-outwards within it
+
+**Decision:** the board puts every `MVP` ticket, parent or sub-issue, above every other ticket, so each status column starts with MVP work. Each group keeps the core-outwards ring order (foundations first, AI agents and plugins last), with each parent followed by its sub-issues. The `epic: system` node tickets stay last. This replaces the order in "Prioritize from the core of the platform outwards" (2026-12-10); the rings themselves stay. The MVP scope was re-checked against the system architecture at the same time: the lead service and lead dashboard, the admin service's client accounts, the workflow engine core with Postgres-backed runs, staff access through IAP and the edge routing decision, and the pricing, written plan and exit terms (with their legal review) joined it; embedded video calls and the consultant task queue left it. The prospect workspace and the client request pipeline stay out: the first written plan is drafted by hand from discovery.
+
+**Why:** with every ticket on the board, core-outwards put hundreds of non-MVP tickets (API contracts, audit logging, delivery tooling) ahead of what a first client needs. Ordering the rings inside the MVP still builds each piece on finished work beneath it, without delaying the first signed client.
+
+**What it means:** pick work from the top of the board. A new parent goes in its ring, in the MVP group if it carries the `MVP` label. Adding or removing the label moves it between the groups, so re-run the order after any label change.
+
+## 2026-12-11: Gate releases on the Playwright sanity suite, with a free soft gate
+
+**Decision:** every PR into `main` runs the whole Playwright suite as the **Release QA** check ([release-qa.yml](../.github/workflows/release-qa.yml)). On failure the workflow turns the PR back into a draft, which GitHub won't merge, comments with the failing tests by ticket, and triages them on the board like the nightly run: tickets in QA go back to In Progress, and regressions in Done features get a `BUG:` ticket. A later passing run says the release can be marked ready; the workflow never marks it ready or merges.
+
+**Why a soft gate:** the repo is private on GitHub Free, which has no branch protection or rulesets, so GitHub can't make a check required. GitHub Pro (about $4 a month) would allow a hard gate. A draft is the strongest block available for free. The owner can still mark a held release ready by hand, so marking it ready is a deliberate override, not an accident.
+
+**What it means:** the Release QA check is the QA process for releases. Tests name the ticket they verify (`@ticket-N`), so a failure lands on the right ticket. `make web-e2e` runs the same suite locally. If the repo moves to GitHub Pro or goes public, make Release QA a required check on `main` (with the checks in #53) and keep the draft step as the visible signal.
+
+
 ## 2026-12-10: Lay the monorepo out by kind of component, with one staff app
 
 **Decision:** each kind of component has one top-level folder, built, tested and deployed the same way as the others in it. A folder is created when its first component arrives, not before.

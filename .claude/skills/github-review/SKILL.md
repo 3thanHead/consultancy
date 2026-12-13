@@ -5,13 +5,13 @@ description: Open pull requests linked to their tickets (Refs #N in every commit
 
 # Pull request review
 
-Run this after opening a PR, or when asked to review one. The owner reviews and merges. You never approve, merge or resolve threads.
+Run this after opening a PR, or when asked to review one. Open a PR only when the owner says "push" (see "Pull requests" in `CLAUDE.md`). The owner reviews and merges. You never approve, merge or resolve threads.
 
-**CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and posts its summary as a comment-only PR review. The Cost check (`cost-check.yml`) writes a `## Cost check` section in the PR description. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
+**CI reviews every PR.** The `Claude review` check ([claude-review.yml](../../../.github/workflows/claude-review.yml)) runs Claude Code on each non-draft PR into `develop` after CI finishes. It posts inline comments for important findings and posts its summary as a comment-only PR review. The Cost check (`cost-check.yml`) writes a `## Cost check` section in the PR description. The Security scan (in `ci.yml`) passes on a vulnerable dependency but posts a `## Security scan` review requesting changes; treat each scan it names as an important finding, and fix it in the PR or say in your hand-off why not. Your job is to read its findings, fix them and reply. Review by hand (step 2b) only when that check is skipped.
 
-**Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so the CI review skips them, and you don't post findings or review comments on them. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
+**Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so the CI review skips them, and you don't post findings or review comments on them. They get the Release QA check (the Playwright suite) instead: if it fails, the PR is back in draft; read its comment and fix the failing tests on `develop`, never by marking the PR ready. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
 
-- **Repo:** `3thanHead/consultancy`. PRs go into `develop`.
+- **Repo:** `3thanHead/consultancy`. PRs always go into `develop`: open them with `gh pr create --base develop`, because the repo's default branch is `main` and `gh` targets it otherwise. The only exception: when the owner explicitly says "open PR to main", open a release PR from `develop` into `main` (`gh pr create --base main --head develop`), never from a feature branch.
 - **Script:** [scripts/review.sh](scripts/review.sh) (Bash with `gh` and `jq`) posts a manual review, lists the threads and replies to them.
 
 ## 0. Open the PR linked to its tickets
@@ -49,6 +49,7 @@ gh pr checks N --repo 3thanHead/consultancy --watch      # wait for "Claude revi
 .claude/skills/github-review/scripts/review.sh list N     # its inline comments
 gh pr view N --repo 3thanHead/consultancy --json reviews --jq '.reviews[] | select(.body | startswith("## Claude review")) | .body'  # its summaries, latest last
 gh pr view N --repo 3thanHead/consultancy --json body --jq .body                  # the "## Cost check" section
+gh pr view N --repo 3thanHead/consultancy --json reviews --jq '.reviews[] | select(.state == "CHANGES_REQUESTED" and (.body | startswith("## Security scan"))) | .body'  # Security scan findings still standing
 ```
 
 - It reviews after CI finishes, so it can take as long as CI plus a few minutes. Each push starts a new review and cancels the one in progress.
@@ -121,7 +122,7 @@ The CI review posts its own comments, so skip this step when it ran. Write the f
    - If a finding needs the owner's decision (scope, cost, or a choice they already made), don't change the code. Ask in the reply.
 2. **Before pushing, check the PR is still `OPEN`** with `review.sh state N`. If it was merged meanwhile, put the fixes on a new branch off `develop` and open a follow-up PR. Never push to a merged branch and assume it landed.
 3. **Fix and check:** make the fixes, test them the way you verified the findings, and run `make ci` (or the narrower checks for the area).
-4. **Commit and push:** one commit, "Address review feedback on #N" (N is the PR), listing the fixes and ending with the same `Refs #N` ticket lines as the PR.
+4. **Commit and push:** one commit, "Address review feedback on #N" (N is the PR), listing the fixes and ending with the same `Refs #N` ticket lines as the PR. The PR is already open, so push without asking, unless a fix needs the owner (see "Pull requests" in `CLAUDE.md`): then leave it unstaged and ask.
 
 ## 5. Reply to every thread
 
@@ -149,8 +150,26 @@ Reply only in inline threads. Don't post a PR comment that answers the review su
   - which were fixed;
   - which are waiting on them;
   - the PR link.
+- If the PR adds a migration, ask about running it (step 7).
 
 Then stop. Don't approve, merge or apply infrastructure. The owner reviews and merges, and infrastructure is applied only after the merge (see the `infra` skill).
+
+## 7. Ask about new migrations
+
+Migrations are applied by hand (README, "Migrations"), so a new `apps/<name>/migrations/*.sql` file does nothing until someone runs it. When your work adds one, or a PR that adds one has just merged, end your message with a question naming the file, what it changes and the choices still open:
+
+| Choice | Runs | Offer it |
+|---|---|---|
+| **Local** | `make migrate` | Once the migration is tested, before or after the merge |
+| **Dev** (Neon) | `make migrate-dev` | Only once the PR has merged |
+
+For example: "`0002_track_stages.sql` adds the lead stage history. Do you want me to migrate **local**, **dev** or both?"
+
+- **Check first.** `make db-check` and `make db-check-dev` only read, and show what's pending. Don't ask about an environment that's up to date. If a check can't connect, say so and give the command to run instead.
+- **Run only what the owner picks**, then run that environment's check again and report the result. A yes covers the migrations you named, so ask again for later ones.
+- **Why dev waits for the merge:** an applied file never runs again, so a fix made in review wouldn't reach a database that already has it. Before the merge, offer local only, and say you'll ask about dev afterwards. If a file changes after it ran locally, tell the owner the local database needs it redone.
+- **Never offer prod here.** The owner asks for it, after dev has been checked.
+- **Connection strings hold passwords.** Make reads them from `.env`; never `source`, print or paste them. A git worktree has no `.env`, so run the target where the owner's `.env` is, or give them the command.
 
 ## Gotchas
 

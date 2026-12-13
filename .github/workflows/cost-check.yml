@@ -1,7 +1,7 @@
 name: Cost check
 
 # Checks whether a pull request could raise the monthly bill (GCP
-# beyond the free tier, or any other paid service), run by Claude Code on the
+# beyond the free tier, Neon or any other paid service), run by Claude Code on the
 # owner's Claude subscription (no per-use API cost). It writes a `## Cost check`
 # section in the PR description with a verdict and estimate, and the check
 # fails on "May cost money" until the owner adds the `cost approved` label. It
@@ -21,10 +21,9 @@ on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, labeled, unlabeled]
     paths:
-      - "infra/terraform/**"
-      - "services/**"
-      - "pkg/**"
-      - "web/**"
+      - "infra/**"
+      - "apps/**"
+      - "packages/**"
       - ".github/workflows/**"
       - ".github/scripts/**"
 
@@ -81,6 +80,12 @@ jobs:
             git show "origin/$BASE:.github/scripts/$s" >"$RUNNER_TEMP/$s"
             chmod +x "$RUNNER_TEMP/$s"
           done
+          # Not on the base branch until the PR that adds it merges.
+          if git show "origin/$BASE:.github/scripts/neon-usage.sh" >"$RUNNER_TEMP/neon-usage.sh" 2>/dev/null; then
+            chmod +x "$RUNNER_TEMP/neon-usage.sh"
+          else
+            rm -f "$RUNNER_TEMP/neon-usage.sh"
+          fi
 
       - name: Re-check the approval label
         if: steps.ready.outputs.run == 'true' && (github.event.action == 'labeled' || github.event.action == 'unlabeled')
@@ -89,7 +94,22 @@ jobs:
       # The report must come from this run, not from a file the PR commits.
       - name: Clear any report in the checkout
         if: steps.ready.outputs.run == 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
-        run: rm -f cost-check-report.md
+        run: rm -f cost-check-report.md neon-usage.md
+
+      # Actual usage from Neon's API. Only this step gets the key; Claude
+      # gets the numbers, in neon-usage.md.
+      - name: Read Neon's actual usage
+        if: steps.ready.outputs.run == 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_DEV_BRANCH_ID: ${{ vars.NEON_DEV_BRANCH_ID }}
+          NEON_PROD_BRANCH_ID: ${{ vars.NEON_PROD_BRANCH_ID }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }} # optional
+        run: |
+          if [ -x "$RUNNER_TEMP/neon-usage.sh" ]; then
+            "$RUNNER_TEMP/neon-usage.sh" "$RUNNER_TEMP/neon-usage.md"
+            cp "$RUNNER_TEMP/neon-usage.md" neon-usage.md
+          fi
 
       - name: Estimate the cost
         if: steps.ready.outputs.run == 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
@@ -123,12 +143,12 @@ jobs:
               us-central1/us-east1/us-west1, storage classes, static IPs, load balancers, NAT,
               VPC connectors, retention, or anything removing a guardrail (the budget, the
               region validation, the Artifact Registry cleanup policies).
-            - Services and pkg/ (Go): new calls to paid APIs (Vertex AI or other LLM APIs, Maps,
+            - Go services (apps/ with a go.mod) and packages/go: new calls to paid APIs (Vertex AI or other LLM APIs, Maps,
               paid Workspace APIs, third-party services), new GCP clients (Firestore, Pub/Sub,
               Secret Manager, Cloud Tasks) and how often they're called, request patterns
               that could exceed a free quota (polling loops, fan-out, large egress), and
               logging volume.
-            - Web (web/): calls to paid third-party services, large assets served from GCP
+            - Web apps (apps/ with a package.json) and the other packages/: calls to paid third-party services, large assets served from GCP
               (egress), or polling the backend.
             - Workflows (.github/): new schedules, matrices or long jobs that use GitHub Actions
               minutes (a private repo gets 2,000 free minutes a month), or steps that create
@@ -149,13 +169,23 @@ jobs:
             each free limit once across all three projects, and say which project uses it up
             first. These are estimates from the code at realistic use, not actual spend.
 
-            Add one External row for paid services outside GCP that the code uses or configures:
-            hosted databases (Neon, Supabase), hosted Redis (Upstash), LLM and other third-party
-            APIs (OpenAI, Anthropic API, Maps, email or SMS), hosted SaaS such as Documenso
-            cloud, domains, and GitHub Actions minutes beyond the free 2,000 a month. Apply each
-            provider's own free tier, and name each provider with its cost in the change bullets
-            or the assumptions line. The Claude runs in this repo's CI use the owner's
-            subscription, not a billed API, so they don't count. Total is GCP plus External.
+            Neon hosts the Postgres databases, in one Neon project with a branch each for dev and
+            prod. neon-usage.md in the working directory, if it's there, has what they have
+            actually used and cost this billing period, from Neon's API. A script adds that table
+            below your report, so leave Neon out of your table and its total. The Free plan costs
+            $0 and suspends the project, dev and prod together, at the limits they share (100
+            CU-hours, 1 GB and 5 GB of transfer a month) instead of charging. Add a bullet only
+            if this PR could reach one of those limits, or raise the cost on a paid plan (polling
+            that keeps the compute awake, large tables), starting from the actual usage.
+
+            Give every other paid service outside GCP that the code uses or configures its own
+            row, named after the provider: hosted Redis (Upstash), LLM and other third-party APIs
+            (OpenAI, Anthropic API, Maps, email or SMS), hosted SaaS such as Documenso cloud,
+            domains, and GitHub Actions if it goes beyond the free 2,000 minutes a month. Apply
+            each provider's own free tier. Add no row for a provider that isn't used, and never a
+            catch-all row such as "External". The Claude runs in this repo's CI use the owner's
+            subscription, not a billed API, so they don't count. Leave the shared project out of the
+            table too, unless its cost isn't $0: then give it a Shared row. Total is every row.
 
             Then use the Write tool to write your report to cost-check-report.md in the working
             directory, in exactly this Markdown format (a script puts it in the PR description and
@@ -173,8 +203,6 @@ jobs:
             |---|---|---|
             | Dev | $… | $… |
             | Prod | $… | $… |
-            | Shared | $… | $… |
-            | External | $… | $… |
             | **Total** | $… | $… |
 
             Then one line on the main assumptions behind the totals (for example "all usage
@@ -185,10 +213,12 @@ jobs:
             - Free tier: it uses billable services, but realistic use stays within free limits.
             - May cost money: it can raise the bill, or you can't tell.
 
+            Don't repeat the neon-usage.md table: the script adds it below your report.
+
             Write only that file. Don't post comments, edit the PR, or @mention anyone.
           claude_args: |
             --allowedTools "Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(git grep:*),Read,Glob,Grep,Write"
 
       - name: Put the report in the PR description and gate on it
         if: steps.ready.outputs.run == 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled'
-        run: $RUNNER_TEMP/cost-check.sh post cost-check-report.md
+        run: $RUNNER_TEMP/cost-check.sh post cost-check-report.md "$RUNNER_TEMP/neon-usage.md"

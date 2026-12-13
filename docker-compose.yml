@@ -28,13 +28,14 @@ services:
     build:
       {
         context: .,
-        dockerfile: services/Dockerfile,
+        dockerfile: infra/docker/go.Dockerfile,
         args: { SERVICE: gateway },
       }
     environment:
       <<: *service-env
       PORT: "8080"
       WORKFLOWS_URL: http://workflows:8081
+      LEAD_URL: http://lead:8082
     ports: ["8080:8080"]
 
   workflows:
@@ -42,16 +43,33 @@ services:
     build:
       {
         context: .,
-        dockerfile: services/Dockerfile,
+        dockerfile: infra/docker/go.Dockerfile,
         args: { SERVICE: workflows },
         target: scripts,
       }
-    environment: { <<: *service-env, PORT: "8081", WORKFLOW_STORE: postgres }
+    environment: { <<: *service-env, PORT: "8081", WORKFLOW_STORE: postgres, LEAD_URL: "http://lead:8082" }
     ports: ["8081:8081"]
 
-  web:
-    build: { context: ./web }
+  # `make up` migrates the lead database first (make migrate).
+  lead:
+    <<: *service
+    build:
+      {
+        context: .,
+        dockerfile: infra/docker/go.Dockerfile,
+        args: { SERVICE: lead },
+      }
+    environment: { <<: *service-env, PORT: "8082", LEAD_STORE: postgres }
+    ports: ["8082:8082"]
+
+  site:
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: site } }
     ports: ["3000:80"]
+    depends_on: [gateway]
+
+  staff:
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: staff } }
+    ports: ["3001:80"]
     depends_on: [gateway]
 
 volumes:

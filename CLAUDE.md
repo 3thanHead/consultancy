@@ -6,27 +6,36 @@ This file holds the standards to follow. Where work stands lives on the project 
 
 ## Layout
 
-- `services/`: Go backend services, one Go module each, tied together by `go.work`
+- `apps/`: everything that runs, one folder per project. A `go.mod` makes it a Go service (tied together by `go.work`), a `package.json` a web app (an npm workspace, with one lockfile at the root).
+
+  Go services:
   - `gateway` (:8080): public API for the web app; reverse-proxies `/api/v1/<resource>` to services
-  - `workflows` (:8081): also the "integrations service" on the architecture whiteboards; runs workflows defined in YAML (`services/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `services/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `services/workflows/README.md`. Other domain services (lead, customer portal, admin, home lab, IoT) are added with the add-go-service skill when their first real feature starts.
-  - `Dockerfile`: shared multi-stage build (`--build-arg SERVICE=<name>`)
-- `pkg/`: shared Go library (config, logging, HTTP server with health checks and graceful shutdown). Stdlib-first.
-- `web/`: React + TypeScript + Vite frontend (React Router, Vitest, ESLint, Prettier)
-- New components go in the folder for their kind: `services/<name>` (Go on Cloud Run), `apps/<name>` (static web apps; `web/` becomes `apps/site`, and every staff dashboard is a section of one `apps/staff`), `packages/<name>` (TypeScript shared by two or more apps), `agents/<name>` (Go AI agents) and `homelab/<part>` (code that runs on the home lab). Create a folder only when its first component arrives. The full list is in the README and `docs/decisions.md`.
+  - `workflows` (:8081): also the "integrations service" on the architecture whiteboards; runs workflows defined in YAML (`apps/workflows/templates`), each with declared inputs and outputs, a series of steps (Go adapter actions, Go scripts in `apps/workflows/scripts/`, or Bash `run:` scripts) and an optional cron `schedule:`; see `apps/workflows/README.md`.
+  - `lead` (:8082): the leads, their company and contact, in its own `lead` database; the gateway lets only staff reach it (`STAFF_AUTH`) and tells it who they are. See `apps/lead/README.md`.
+  - Other domain services (customer portal, admin, home lab, IoT) are added with the add-go-service skill when their first real feature starts.
+
+  Web apps (`make web-*` runs on every one):
+  - `site`: the public website. React + TypeScript + Vite (React Router, Vitest, ESLint, Prettier)
+  - `staff`: the staff dashboards, a section each (`leads` so far). The same stack.
+- `packages/`: code shared by two or more apps. `packages/go` is the Go library (config, logging, HTTP server with health checks and graceful shutdown; stdlib-first); shared TypeScript goes in `packages/<name>`, one npm workspace each.
+- New projects go in `apps/<name>`, never in a new top-level folder. Names are unique across `apps/`: a service takes the plain name and its own UI adds `-web` (`portal`, `portal-web`), agents are `<name>-agent` and home lab code is `homelab-<part>`. Every staff dashboard is a section of `apps/staff`. Create a folder only when its first code arrives. The README has the full list, and `docs/decisions.md` the reasons. Scaffold services with the add-go-service skill and pages, staff dashboards and apps with add-web-page.
+- `infra/docker/`: the shared image builds, run from the repo root: `go.Dockerfile` (`--build-arg SERVICE=<name>`) and `web.Dockerfile` (`--build-arg APP=<name>`, for docker-compose).
 - `docs/system-architecture.md`: the whole system as an overview and one Mermaid diagram per layer, with the business flows and a node catalog; each node has an `epic: system` ticket. Update the diagrams, the catalog and the node's ticket in the same PR when the design changes.
 - `docs/initial-architecture.md`: the owner's original whiteboards as Mermaid diagrams (2026-12-05), kept as the source of the system diagram.
 - `docs/business-process.md`: how we find, agree, build and evolve client work around the client request pipeline. Update it when the business process changes.
 - `docs/decisions.md`: why the platform is built the way it is; one short entry per decision, newest first. Add one when a major choice is made.
 - `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
-- `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, run-checks)
+- `.claude/skills/`: project skills (add-go-service, add-web-page, github-project, github-review, infra, playwright-tests, run-checks)
 
 ## Tickets
 
-Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority is the board order, from the core of the platform outwards: foundations, runtime and core services first, then the business domain, delivery and the client-facing surface, with growth tooling, the home lab and AI agents last (the order is in the `github-project` skill). To see where things stand, read the board (In Progress, In Review and QA) and recent merges, not this file; don't add status here.
+Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority is the board order, with `MVP` work first: foundations, core services and the business flow, then the complex GCP work, then delivery, with growth tooling, the home lab and AI agents last (the order is in the `github-project` skill). To see where things stand, read the board (In Progress, In Review and QA) and recent merges, not this file; don't add status here. When you mention a ticket or PR, give its number, its title and a few words on the work, never the number alone (see "Talking about tickets" in the skill). Answer "what's next?" with the status report format in that skill.
 
 ## Pull requests
 
-PRs go into `develop`, and the owner reviews and merges them. Tag every commit with `Refs #N` for its tickets, and list them in the PR description with `Closes #N` or `Refs #N`, so issues link to the PR. CI runs a Claude review on every PR into `develop` (`.github/workflows/claude-review.yml`); it posts its summary as a PR review comment. It also runs a Cost check (`.github/workflows/cost-check.yml`), which writes a `## Cost check` section in the PR description and fails on a change that may cost money until the owner adds the `cost approved` label; never add that label yourself. After opening a PR, run the `github-review` skill: wait for that review (or review by hand if it was skipped), fix the important findings, reply to every thread, then leave the PR for the owner. Release PRs (`develop` → `main`) skip the review: their code was reviewed on the way into `develop`. The Cost check still runs on them, because merging one applies the shared root and prod. The Board status workflow moves each PR's tickets on the board (In Review, then QA; a ticket moves to Done by hand or through a separate QA process, not on release); see the `github-project` skill.
+The owner decides when work enters git. Leave changes unstaged, and when work is ready, list the files, summarise the change, draft the commit message and offer **commit** or **push**. On "commit", stage only the files you changed and commit them. On "push", commit if needed, push the branch, open the PR into `develop` and reply with its link. Once a branch has an open PR, commit and push follow-up fixes to it (review findings, CI failures) without asking, and say what you pushed, unless the change needs the owner: a judgment call or a change of scope, anything that may cost money or touches infrastructure, or a review finding you disagree with. This overrides any skill step that commits or pushes on its own.
+
+PRs always go into `develop` (`gh pr create --base develop`; the repo default is `main`), and the owner reviews and merges them. The only exception: when the owner explicitly says "open PR to main", open a release PR from `develop` into `main`. Tag every commit with `Refs #N` for its tickets, and list them in the PR description with `Closes #N` or `Refs #N`, so issues link to the PR. CI runs a Claude review on every PR into `develop` (`.github/workflows/claude-review.yml`); it posts its summary as a PR review comment. It also runs a Cost check (`.github/workflows/cost-check.yml`), which writes a `## Cost check` section in the PR description and fails on a change that may cost money until the owner adds the `cost approved` label; never add that label yourself. After opening a PR, run the `github-review` skill: wait for that review (or review by hand if it was skipped), fix the important findings, reply to every thread, then leave the PR for the owner. Release PRs (`develop` → `main`) skip the review: their code was reviewed on the way into `develop`. They get the Release QA check instead: the Playwright suite, which puts the release back in draft if it fails (README, "Branching and environments"). The Cost check still runs on them, because merging one applies the shared root and prod. The Board status workflow moves each PR's tickets on the board (In Review, then QA, then Done when a release merges with its Release QA check passed, or by hand); see the `github-project` skill.
 
 ## Commands
 
@@ -35,16 +44,17 @@ Use the Makefile for everything (`make help`). Key ones:
 - `make dev`: run every service + the web app locally (no GCP, no Docker); loads `.env`
 - `make ci`: everything CI runs. Run before committing.
 - `make run-<service>`, `make test-<service>`, `make build-<service>`
-- `make web-dev`, `make web-test`, `make web-lint`
+- `make web-dev`, `make web-test`, `make web-lint`, `make web-e2e` (Playwright against the local stack; `make web-e2e-install` once)
 - `make up` / `make down`: full local stack via docker compose (includes Postgres)
 - `make tf-validate`, `make tf-plan TF_ENV=dev`
 
 ## Conventions
 
-- Go: service code lives in `internal/`; HTTP handlers in `internal/httpapi`, domain logic in `internal/<domain>`. Routes are versioned (`/v1/...`). Configuration comes only from env vars via `pkg/config`. Log with `log/slog`.
-- Secrets: never in git. Each one is an env var: in `.env` locally, and a Secret Manager reference on the Cloud Run service in the cloud. Load it with `config.SecretString`, which returns a `config.Secret` that never prints, logs or encodes its value; call `Reveal()` only where the value is used. Add it to `.env.example` with a local value, never a real one. CI's Security scan checks for committed secrets and vulnerable dependencies (`make security`); if a secret is found, follow "Leaked secrets" in the README.
-- Shared Go code goes in `pkg/` only when two or more services need it.
-- Web: talk to the backend only through `web/src/api/client.ts`; use the `@/` alias for `src/` imports.
+- Go: service code lives in `internal/`; HTTP handlers in `internal/httpapi`, domain logic in `internal/<domain>`. Routes are versioned (`/v1/...`). Configuration comes only from env vars via `packages/go/config`. Log with `log/slog`.
+- Secrets: never in git. Each one is an env var: in `.env` locally, and a Secret Manager reference on the Cloud Run service in the cloud. Load it with `config.SecretString`, which returns a `config.Secret` that never prints, logs or encodes its value; call `Reveal()` only where the value is used. Add it to `.env.example` with a local value, never a real one. CI's Security scan checks for committed secrets and vulnerable dependencies (`make security`). Only a committed secret fails the check (follow "Leaked secrets" in the README); a vulnerable dependency gets a "## Security scan" review requesting changes on the PR. Fix it in that PR, or reply in the PR saying why not.
+- Shared Go code goes in `packages/go` only when two or more services need it.
+- Web: each app talks to the backend only through its `src/api/client.ts`; use the `@/` alias for `src/` imports.
+- End-to-end tests: every user-facing feature (a page, flow, form, dashboard section, or an API route an app calls) ships with Playwright tests in the same PR, tagged with its ticket. Write them while you build it, with the `playwright-tests` skill, and run `make web-e2e` before pushing: CI runs them only nightly and on releases; never delete, skip or weaken one to get CI green.
 - Terraform: pin provider versions; never commit state or `*.tfvars`.
 - Branching: feature branches off `develop`; `main` is release.
 

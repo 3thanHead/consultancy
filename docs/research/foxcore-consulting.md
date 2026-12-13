@@ -168,8 +168,8 @@ Their example total cost to own, with a $5,000 setup and hosting excluded:
 | Propose | Written plan with prices, ownership, exit and continuity | Proposal, then MSA and SOW by e-sign (#104, #30) |
 | Pricing | Setup fee per workflow, then Run or Grow | Essential, Pro and Enterprise tiers, hourly for large projects, client-hosted or managed (#20) |
 | Deliver | One engineer builds the first workflow | Rapid agentic workflow with Claude skills and subagents (#38) |
-| Run | Monthly plan with included hours and a monthly note | Managed service and progress monitor in the customer portal (#39, #23) |
-| Grow | One workflow at a time, "Later" built into every story | Change requests and follow-on projects (#34, #37) |
+| Run | Monthly plan with included hours and a monthly note | Managed service and progress monitor in the customer portal (#39, #445, #454) |
+| Grow | One workflow at a time, "Later" built into every story | New requests under the plan, quoted beyond the allowance (#438, #441, #467) |
 | Exit | Published buyout formula; terms for leaving without one | IP transfer and handoff at offboarding (#162) |
 
 ## Ideas worth considering

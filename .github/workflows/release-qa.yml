@@ -1,0 +1,96 @@
+name: Release QA
+
+# The release gate: every Playwright test runs on each PR into main (a
+# release from develop, or a hotfix), against the local stack built from the
+# PR, with no GCP. The repo is private on GitHub Free, which has no branch
+# protection, so this is a soft gate: on failure the PR is turned back into a
+# draft (a draft can't be merged) with a comment listing the failing tests,
+# and the failures are triaged on the board like the nightly run
+# (.github/scripts/sanity-triage.sh). A later passing run says the release
+# can be marked ready. The workflow never merges or marks a PR ready.
+# When a release merges, Board status moves its tickets from QA to Done only
+# if this check passed on the merged commit.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: release-qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write # to turn the PR into a draft and comment
+
+jobs:
+  release-qa:
+    name: Release QA
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash # -o pipefail, so `| tee` keeps exit statuses
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.mod"
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: make web-install
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium and its system libraries
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Run the sanity suite
+        id: e2e
+        continue-on-error: true
+        run: make web-e2e
+      - name: Triage failures on the board
+        id: triage
+        if: steps.e2e.outcome == 'failure' && hashFiles('playwright-report/results.json') != ''
+        # A board error mustn't stop the release from being held below.
+        continue-on-error: true
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          SOURCE: the Release QA run of release PR #${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$PROJECT_TOKEN" ]; then
+            echo "::warning::No PROJECT_TOKEN secret, so the board wasn't updated."
+            echo "board=no PROJECT_TOKEN" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          GH_TOKEN=$PROJECT_TOKEN .github/scripts/sanity-triage.sh playwright-report/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "board=updated" >>"$GITHUB_OUTPUT"
+      - name: Upload the Playwright report
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
+        continue-on-error: true # the hold below must still run
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+      - name: Hold the release
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
+        env:
+          # "updated", "no PROJECT_TOKEN", or empty if triage failed or was skipped.
+          TRIAGE: ${{ steps.triage.outputs.board || steps.triage.outcome }}
+        run: .github/scripts/release-qa.sh fail
+      - name: Clear the release
+        if: steps.e2e.outcome == 'success'
+        run: .github/scripts/release-qa.sh pass

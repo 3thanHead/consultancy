@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs every Go service and the web dev server locally, no GCP or Docker.
+# Runs every Go service and every web app's dev server locally, no GCP or
+# Docker.
 # Logs are prefixed per process; Ctrl-C stops everything.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,7 +16,7 @@ fi
 export UPSTREAM_AUTH=none
 unset PORT
 
-[[ -d web/node_modules ]] || (cd web && npm ci)
+[[ -d node_modules ]] || npm ci
 
 # Kill the whole process group (including `go run` children) on exit.
 trap 'trap - INT TERM EXIT; kill 0 2>/dev/null' INT TERM EXIT
@@ -25,9 +26,19 @@ run() {
   ("$@" 2>&1 | sed -u "s/^/[$name] /") &
 }
 
-run gateway   env PORT=8080 go run ./services/gateway/cmd/gateway
-run workflows env PORT=8081 go run ./services/workflows/cmd/workflows
-run web       npm --prefix web run dev
+# Every Go service (apps/<name>/cmd/<name>), each on the default port in
+# its main.go (PORT is unset above).
+for dir in apps/*/; do
+  svc=$(basename "$dir")
+  [[ -f "apps/$svc/cmd/$svc/main.go" ]] || continue
+  run "$svc" go run "./apps/$svc/cmd/$svc"
+done
+# Every web app (apps/<name>) runs its dev script; each sets its own port in
+# its vite.config.ts.
+for pkg in apps/*/package.json; do
+  app=$(basename "$(dirname "$pkg")")
+  run "$app" npm --prefix "apps/$app" run dev
+done
 
-echo "dev: web http://localhost:5173  gateway http://localhost:8080  (Ctrl-C to stop)"
+echo "dev: gateway http://localhost:8080; each app prints its URL in its Vite line above (Ctrl-C to stop)"
 wait

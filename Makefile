@@ -4,9 +4,13 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-SERVICES    := gateway workflows
-GO_MODULES  := pkg $(addprefix services/,$(SERVICES))
-WEB_DIR     := web
+# Every Go service: each apps/<name> with a go.mod. A new one is picked up
+# without editing this file.
+SERVICES    := $(patsubst apps/%/go.mod,%,$(wildcard apps/*/go.mod))
+GO_MODULES  := packages/go $(addprefix apps/,$(SERVICES))
+# Web apps: each apps/<name> with a package.json, an npm workspace. APP picks the one
+# web-dev runs; the other web-* targets run on every app.
+APP         ?= site
 TF_ENV      ?= dev
 TF_DIR      ?= infra/terraform/environments/$(TF_ENV)
 TF_ROOTS    := infra/terraform/projects $(wildcard infra/terraform/environments/*)
@@ -31,10 +35,6 @@ ifneq (,$(wildcard .env))
 include .env
 export $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
 endif
-
-# Default ports per service (override with PORT=...).
-PORT_gateway    := 8080
-PORT_workflows  := 8081
 
 .PHONY: help
 help: ## Show this help
@@ -85,6 +85,34 @@ endif
 dev: ## Run all services + web locally with prefixed logs (Ctrl-C stops all)
 	./scripts/dev.sh
 
+##@ Databases (every service's: local Docker Postgres, Neon dev or Neon prod)
+
+# Services with a database: each has its own, named after it, with plain SQL
+# migrations in apps/<name>/migrations, applied by hand (scripts/db.sh).
+DB_SERVICES := $(patsubst apps/%/migrations/,%,$(wildcard apps/*/migrations/))
+
+.PHONY: db-up db-check db-check-dev db-check-prod migrate migrate-dev migrate-prod
+db-up: ## Start only the local Postgres, in Docker
+	docker compose up -d --wait postgres
+
+db-check: ## Check the local databases: connection and migrations
+	@./scripts/db.sh check local $(DB_SERVICES)
+
+db-check-dev: ## Check the Neon dev databases
+	@./scripts/db.sh check dev $(DB_SERVICES)
+
+db-check-prod: ## Check the Neon prod databases
+	@./scripts/db.sh check prod $(DB_SERVICES)
+
+migrate: ## Migrate the local databases, creating any that are missing
+	@./scripts/db.sh migrate local $(DB_SERVICES)
+
+migrate-dev: ## Migrate the Neon dev databases
+	@./scripts/db.sh migrate dev $(DB_SERVICES)
+
+migrate-prod: ## Migrate the Neon prod databases (asks you to confirm)
+	@./scripts/db.sh migrate prod $(DB_SERVICES)
+
 ##@ Aggregate
 
 .PHONY: build test lint fmt ci
@@ -92,7 +120,7 @@ build: go-build web-build ## Build everything
 test: go-test web-test ## Run all tests
 lint: go-lint web-lint tf-fmt-check ## Lint everything
 fmt: go-fmt web-fmt tf-fmt ## Format everything
-ci: lint test build tf-validate security ## Run the same checks as CI
+ci: lint test build tf-validate security ## Run the same checks as CI (end-to-end tests run on release and nightly: make web-e2e)
 
 ##@ Go services (all)
 
@@ -122,46 +150,55 @@ go-tidy: ## Tidy all Go modules and sync the workspace
 # Note: these pattern rules are intentionally not .PHONY. GNU make skips
 # implicit-rule search for phony targets, which would make them no-ops.
 
-run-%: ## Run a service locally
-	cd services/$* && PORT=$${PORT:-$(PORT_$*)} go run ./cmd/$*
+run-%: ## Run a service locally on its default port (set in its main.go; PORT=... overrides)
+	cd apps/$* && go run ./cmd/$*
 
 build-%: ## Build one service binary into ./bin
-	cd services/$* && CGO_ENABLED=0 go build -trimpath -o ../../bin/$* ./cmd/$*
+	cd apps/$* && CGO_ENABLED=0 go build -trimpath -o ../../bin/$* ./cmd/$*
 
 test-%: ## Test one service
-	cd services/$* && go test -race ./...
+	cd apps/$* && go test -race ./...
 
 lint-%: ## Vet one service
-	cd services/$* && go vet ./...
+	cd apps/$* && go vet ./...
 
 docker-%: ## Build one service's Docker image
-	docker build -f services/Dockerfile --build-arg SERVICE=$* -t consultancy/$*:local .
+	docker build -f infra/docker/go.Dockerfile --build-arg SERVICE=$* -t consultancy/$*:local .
 
-##@ Web frontend
+##@ Web apps (apps/ with a package.json, npm workspaces)
 
-.PHONY: web-install web-dev web-build web-test web-lint web-fmt
-web-install: ## Install web dependencies
-	cd $(WEB_DIR) && npm ci
+.PHONY: web-install web-dev web-build web-test web-lint web-fmt web-e2e web-e2e-install
+web-install: ## Install dependencies for every web app (one lockfile at the root)
+	npm ci
 
-web-dev: ## Run the Vite dev server (proxies /api to the gateway)
-	cd $(WEB_DIR) && npm run dev
+web-dev: ## Run one app's Vite dev server (APP=site), proxying /api to the gateway
+	npm run dev --workspace apps/$(APP)
 
-web-build: ## Production build of the web app
-	cd $(WEB_DIR) && npm run build
+web-build: ## Production build of every web app
+	npm run build --workspaces --if-present
 
-web-test: ## Run web unit tests
-	cd $(WEB_DIR) && npm test
+web-test: ## Run every web app's unit tests
+	npm test --workspaces --if-present
 
-web-lint: ## ESLint, typecheck and Prettier check
-	cd $(WEB_DIR) && npm run lint && npm run typecheck && npm run format:check
+web-lint: ## ESLint, typecheck and Prettier check for every web app, and a ticket tag on every Playwright test
+	npm run lint --workspaces --if-present
+	npm run typecheck --workspaces --if-present
+	npm run format:check --workspaces --if-present
+	./scripts/e2e-tags.sh
 
-web-fmt: ## Format web code with Prettier
-	cd $(WEB_DIR) && npm run format
+web-fmt: ## Format every web app with Prettier
+	npm run format --workspaces --if-present
+
+web-e2e-install: ## Install the Chromium Playwright drives (once per Playwright version)
+	npx playwright install --only-shell chromium
+
+web-e2e: ## Playwright tests of every web app against the local stack (starts it, or reuses `make dev`)
+	npx playwright test $(E2E_ARGS)
 
 ##@ Local stack (docker compose)
 
 .PHONY: up down logs
-up: ## Start postgres, all services and web
+up: db-up migrate ## Start and migrate Postgres, then all services and web
 	docker compose up --build -d
 
 down: ## Stop the local stack
@@ -206,10 +243,10 @@ go-vulncheck: ## Check Go modules and the Go version for known vulnerabilities t
 	@for m in $(GO_MODULES); do echo "==> govulncheck $$m"; (cd $$m && go run golang.org/x/vuln/cmd/govulncheck@v$(GOVULNCHECK_VERSION) ./...) || exit 1; done
 
 web-audit: ## Check web dependencies for known high or critical vulnerabilities
-	cd $(WEB_DIR) && npm audit --audit-level=high
+	npm audit --audit-level=high
 
 ##@ Housekeeping
 
 .PHONY: clean
 clean: ## Remove build artifacts
-	rm -rf bin web/dist web/coverage
+	rm -rf bin apps/*/dist apps/*/coverage
