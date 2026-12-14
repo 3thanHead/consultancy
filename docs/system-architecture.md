@@ -27,7 +27,7 @@ flowchart TB
     RUN["Services (Cloud Run)"]
     DATA["Data, secrets and observability"]
     EXT["External providers"]
-    HOME["Home lab: workers, models, agents, IoT"]
+    HOME["Home lab: workers, open-source models, IoT"]
     CORG["Client organizations"]
 
     PEOPLE --> EDGE
@@ -79,7 +79,8 @@ flowchart LR
     ACT -->|images| AR[Artifact Registry]
 
     subgraph GCP["GCP organization (free tier by default, with budgets and org policies)"]
-        ADMINP["consultancy-admin: Terraform state and CI identities"]
+        ADMINP["consultancy-admin: shared operations (Terraform state, CI identities, domain and DNS)"]
+        AGP["consultancy-agents: AI API keys (Gemini), no billing"]
         subgraph INT["Internal projects"]
             CDEV[consultancy-dev]
             CPROD[consultancy-prod]
@@ -93,6 +94,7 @@ flowchart LR
     end
 
     TF -->|state| ADMINP
+    TF -.->|main| AGP
     TF -.->|develop| CDEV
     TF -.->|main, approved| CPROD
     TF -.-> EDEV
@@ -117,7 +119,7 @@ flowchart LR
     OWNER(["Owner and staff"])
 
     subgraph EDGE["Edge and access"]
-        DNS["DNS, NEG and global IP (#294)"]
+        DNS["DNS (linkandsignal.com, #533), NEG and global IP (#294)"]
         IAP[IAP]
         IDP[Identity Platform]
         GW["API gateway (#296)"]
@@ -192,13 +194,23 @@ flowchart LR
         LLM[LLM gateway]
         HLSVC[Home lab service]
         IOTSVC[IoT service]
+        subgraph AGENTS["Agents service (ADK for Go, human review)"]
+            AG1[Leads agent]
+            AG2[Social media content agent]
+            AG3[Image generation agent]
+            AG4[Continuous research agent]
+            AG5["R&D agent"]
+        end
     end
+
+    WP["AI web plugin (staff browser)"]
 
     subgraph EXT["External providers"]
         PAY[Payment provider]
         CAL["Calendar and video meetings"]
         SOC["Social media, LinkedIn and paid ads"]
         CLAUDE["Claude API"]
+        GEMINI["Gemini API (free tier)"]
     end
 
     SOC -->|visitors, through the website| WSVC
@@ -219,6 +231,12 @@ flowchart LR
     MAIL -->|outreach, notices| PROS
     LLM --> CLAUDE
     LLM -->|open-source models| HLSVC
+    ISVC -->|scheduled runs| AGENTS
+    WP --> AG1
+    AG1 -->|unreviewed leads| LSVC
+    AG2 -->|after approval| SOC
+    AGENTS -->|Gemini Flash-Lite| GEMINI
+    AG3 -->|open-source models| LLM
 ```
 
 ## Data and observability
@@ -263,20 +281,18 @@ flowchart LR
 
 ## Home lab
 
-How Cloud Run reaches the home network, and what runs there. Tickets: #410, #418.
+How Cloud Run reaches the home network, and what runs there: the open-source models, the workers that serve them, and the IoT network. The agents run in the agents service on Cloud Run, and reach home lab models only through the LLM gateway. Ticket: #410.
 
 ```mermaid
 flowchart LR
     subgraph GCPSIDE["consultancy-dev and consultancy-prod"]
+        AGENTS["Agents service (ADK for Go)"]
         LLM[LLM gateway]
-        LSVC["Lead service and leads DB"]
         HLSVC[Home lab service]
         IOTSVC[IoT service]
         EG[Cloud Run egress]
         CE["Compute Engine relay VM (e2-micro)"]
     end
-
-    SOC["Social media, LinkedIn and paid ads"]
 
     subgraph HOME["Home lab"]
         RSSH[Reverse SSH tunnel]
@@ -284,27 +300,15 @@ flowchart LR
         WK[Workers]
         OSM[Open-source models]
         IOTNET[IoT micro-lab network]
-        WP[AI web plugin]
-        subgraph AGENTS["Agents (runner with human review)"]
-            AG1[Leads agent]
-            AG2[Social media content agent]
-            AG3[Image generation agent]
-            AG4[Continuous research agent]
-            AG5["R&D agent"]
-        end
     end
 
+    AGENTS -->|open-source models| LLM
     LLM --> HLSVC
     HLSVC --> EG -->|IAP| CE
     CE <--> RSSH
     RSSH <--> LAPI
     LAPI --> WK
     WK --> OSM
-    WK --> AGENTS
-    AGENTS --> OSM
-    WP --> AG1
-    AG1 -->|unreviewed leads| LSVC
-    AG2 -->|after approval| SOC
     IOTNET -->|telemetry| IOTSVC
 ```
 
@@ -343,14 +347,15 @@ flowchart LR
 
 Each flow, traced through the nodes it uses. Steps done by a person are marked "(person)"; nothing an agent produces is sent or published without a person's approval.
 
-1. **Lead to contract.** The leads agent and the AI web plugin find prospects and add them to the lead service as unreviewed leads. Paid ads and social posts bring visitors to the public website, and Contact Us reaches the consultancy web service, which creates a lead. The client operations team (person) works leads on the lead dashboard (calls, LinkedIn, cold email through the email service) and hands qualified ones to the sales closer (person). The closer's accepted proposal starts a workflow in the integrations service, which sends the NDA, MSA and SOW through Documenso and takes the deposit through the payment provider.
+1. **Lead to contract.** The leads agent (in the agents service) and the AI web plugin find prospects and add them to the lead service as unreviewed leads. Paid ads and social posts bring visitors to the public website, and Contact Us reaches the consultancy web service, which creates a lead. The client operations team (person) works leads on the lead dashboard (calls, LinkedIn, cold email through the email service) and hands qualified ones to the sales closer (person). The closer's accepted proposal starts a workflow in the integrations service, which sends the NDA, MSA and SOW through Documenso and takes the deposit through the payment provider.
 2. **Onboarding and the portal.** After the first conversation, the client operations team (person) opens a limited portal workspace for the prospect, who signs in through Identity Platform and adds and ranks requests; the written plan is built from them. When the agreements are signed, the workflow turns the workspace into the client's full account. The client sees their project, requests, documents, invoices and progress, which comes from the client project's board and repo.
 3. **Client requests.** Every change goes through the client request pipeline in the customer portal: the client submits a request, clarifies it with the AI assistant (through the LLM gateway), and staff (person) size it through IAP. The client approves and ranks it, and the integrations service creates the ticket on the client's board through the GitHub App. Delivery builds it, CI deploys a preview environment in the client's dev project, and the client (person) accepts it before it is released. Notices go out through the email service.
 4. **Delivery.** Claude Code skills and subagents work in the client repos, created from the client template. Actions runs the QA pipelines, the Claude review and the Cost check, then deploys through Terraform to the client's dev project, and after the client's acceptance and an approval, to their prod project. Access to the client's identity, network, version control and documents is granted for the engagement and recorded in the admin service.
 5. **Managed service or offboarding.** A managed-hosting client's services run in their prod project as a managed service, with uptime checks and support billed monthly. Each month a scheduled workflow sends the client a report (requests delivered, allowance used, uptime and their project's cloud costs from the client cost data) by email and in the portal. A client can run the data export job at any time to get their code and data. At offboarding the repos and projects are transferred to the client and our access is removed.
 6. **Platform deployment.** A merge to `develop` deploys consultancy-dev, and a merged release PR to `main` deploys consultancy-prod, through Workload Identity Federation and Terraform, with images from Artifact Registry. Terraform state lives in consultancy-admin.
-7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run open-source models and the agents; the LLM gateway uses them, or the Claude API, by config.
-8. **Monitoring.** Every service logs to Cloud Logging. Uptime, error and budget alerts reach the owner, and the system monitor dashboard shows the health of every node.
+7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run the open-source models; the LLM gateway uses them, or the Claude API, by config.
+8. **Agent runs.** Every agent runs in the agents service on Cloud Run, built with ADK for Go on free-tier Gemini Flash-Lite. Staff start a run, or a scheduled workflow in the integrations service does. An agent that needs an open-source model, such as the image generation agent, reaches it through the LLM gateway. What an agent produces (leads, posts, images, research notes) goes to the service that owns it as a draft, and a person approves it before it is sent or published.
+9. **Monitoring.** Every service logs to Cloud Logging. Uptime, error and budget alerts reach the owner, and the system monitor dashboard shows the health of every node.
 
 ## Node catalog
 
@@ -391,8 +396,8 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 
 | Ticket | Node | Built by |
 |---|---|---|
-| #370 | Keep the GCP organization, billing and budget alerts in Terraform | #169, #171, #172 |
-| #371 | Keep Terraform state and CI identities in the consultancy-admin project | #169 (`infra/terraform/projects/admin.tf`, `state.tf`) |
+| #370 | Keep the GCP organization, billing and budget alerts in Terraform, with the agents' AI API keys in consultancy-agents, a project with no billing | #169, #171, #172, #531 |
+| #371 | Run what dev and prod share in the consultancy-admin project: Terraform state, CI identities, and shared operations such as the domain | #169 (`infra/terraform/projects/admin.tf`, `state.tf`) |
 | #372 | Run the internal apps in the consultancy-dev project | #22, #44 |
 | #373 | Run production in the consultancy-prod project | #22, #21, #65 |
 | #374 | Create an isolated dev project for each managed-hosting client | #297, #8, #76 |
@@ -403,7 +408,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 
 | Ticket | Node | Built by |
 |---|---|---|
-| #377 | Route the domain to sites and services with DNS, NEGs and a global IP | #294, #295, #66 |
+| #377 | Route the domain to sites and services with DNS, NEGs and a global IP | #533, #294, #295, #66 |
 | #378 | Protect staff dashboards and internal endpoints with IAP | #27, #50, #275 |
 | #379 | Give every service and pipeline a least-privilege service account | #27, #49, #338 |
 | #380 | Sign in prospects, clients and staff with Identity Platform | #28, #78, #79, #80, #276, #457 |
@@ -470,11 +475,11 @@ The public website (`apps/site`) and the staff app (`apps/staff`) are separate b
 | #416 | Expose home lab local APIs only through the tunnel | #311, #304 |
 | #417 | Run the IoT micro-lab network apart from the home network | #318 |
 
-### Run the home lab AI agents with human review (#418)
+### Run the AI agents in the agents service, with human review (#418)
 
 | Ticket | Node | Built by |
 |---|---|---|
-| #419 | Run home lab agents on a scheduled runner with human review | #313, #314, #315 |
+| #419 | Run the agents service with ADK for Go, started by staff or scheduled workflows, with human review | #313, #314, #315, #87 |
 | #420 | Run the leads agent | #15, #87, #88, #89, #329 |
 | #421 | Run the social media content agent | #331, #330 |
 | #422 | Run the image generation agent | #332 |
