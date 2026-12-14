@@ -2,6 +2,22 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-13: Remove the agents' Gemini project while the agents use local models
+
+**Decision:** `consultancy-agents-960073`, the unbilled project for the Gemini API key, is removed: Terraform stops managing it with `removed` blocks, and the owner deletes it by hand. This replaces "Keep the agents' AI API keys in their own project, with no billing" (2026-12-13). There is no Gemini key for now. (#539)
+
+**Why:** the agents use Ollama locally and on the home lab first (next entry), so the owner doesn't need the Gemini project yet, and doesn't want to keep it around.
+
+**What it means:** `AGENTS_MODEL=gemini` stays in the code but has no key project. A key from admin, dev or prod would be billed, because they have billing, so none may be created there. A deleted project's ID can't be reused: bringing Gemini back means a new unbilled project with a new ID, with the same billing precondition as before. Comparing models (#537) uses Ollama models only, and there is no hosted fallback when the home lab is offline.
+
+## 2026-12-13: Serve the agents' models from the home lab first, through the tunnel
+
+**Decision:** the home lab's models (#310) and its tunnel (#301) move to the top of the board, above MVP work. The agents use open-weight models on Ollama: locally on the same machine (#536), and in dev through the relay VM and the reverse SSH tunnel (#538). When the home lab is offline, runs fail with a clear error. The first home lab worker is the owner's laptop. Until the LLM gateway (#227) and the home lab service (#305) exist, the agents service calls Ollama directly through the tunnel; when they do, it moves behind them (#312). This changes "Put MVP work first, core-outwards within it" (2026-12-11) for these two parents only, and the route in "Build every AI agent with ADK for Go" (2026-12-13), which went through the gateway and the home lab service.
+
+**Why:** the agents make many model calls while they're being built and tuned. Gemini's free tier runs out quickly and has no web search, and paid models cost more than the owner wants to spend before MVP. A 12 GB laptop GPU runs models close enough for lead work (gpt-oss 20B, Qwen3 14B) at no cost per call and with no daily limit. The tunnel is how cloud services reach those models without opening a port at home.
+
+**What it means:** pick #536 Use Ollama models in the agents service first; it saves money locally without any cloud work. The tunnel tickets (#302 relay VM, #303 tunnel) are in Todo even though they're cloud work; Cloud Run egress (#304) and #538 wait for the first Cloud Run deploy (#29). Ollama has no authentication, so the worker puts a token in front of it (#311). When the laptop is off, dev agents can't run until it's back. The board's order is in the `github-project` skill.
+
 ## 2026-12-13: The admin project holds what dev and prod share
 
 **Decision:** `consultancy-admin-960073` holds everything the consultancy runs once and shares between dev and prod, or uses to operate both: Terraform's state, service accounts and GitHub sign-in, as before, and now shared operations such as the domain, its DNS zone and operational tools for the owner. What runs per environment (services, databases, secrets, Artifact Registry) stays in dev and prod. This replaces "admin holds only what Terraform runs on, never app resources" from the GCP bootstrap (#169). (#371)

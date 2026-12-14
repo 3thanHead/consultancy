@@ -281,7 +281,7 @@ flowchart LR
 
 ## Home lab
 
-How Cloud Run reaches the home network, and what runs there: the open-source models, the workers that serve them, and the IoT network. The agents run in the agents service on Cloud Run, and reach home lab models only through the LLM gateway. Ticket: #410.
+How Cloud Run reaches the home network, and what runs there: the open-source models, the workers that serve them, and the IoT network. The agents run in the agents service on Cloud Run. For now they call the home lab's Ollama directly, through the relay VM and the tunnel (#538); once the LLM gateway and the home lab service exist, they reach home lab models only through them (#312). Ticket: #410.
 
 ```mermaid
 flowchart LR
@@ -303,6 +303,7 @@ flowchart LR
     end
 
     AGENTS -->|open-source models| LLM
+    AGENTS -.->|"for now, #538"| EG
     LLM --> HLSVC
     HLSVC --> EG -->|IAP| CE
     CE <--> RSSH
@@ -353,7 +354,7 @@ Each flow, traced through the nodes it uses. Steps done by a person are marked "
 4. **Delivery.** Claude Code skills and subagents work in the client repos, created from the client template. Actions runs the QA pipelines, the Claude review and the Cost check, then deploys through Terraform to the client's dev project, and after the client's acceptance and an approval, to their prod project. Access to the client's identity, network, version control and documents is granted for the engagement and recorded in the admin service.
 5. **Managed service or offboarding.** A managed-hosting client's services run in their prod project as a managed service, with uptime checks and support billed monthly. Each month a scheduled workflow sends the client a report (requests delivered, allowance used, uptime and their project's cloud costs from the client cost data) by email and in the portal. A client can run the data export job at any time to get their code and data. At offboarding the repos and projects are transferred to the client and our access is removed.
 6. **Platform deployment.** A merge to `develop` deploys consultancy-dev, and a merged release PR to `main` deploys consultancy-prod, through Workload Identity Federation and Terraform, with images from Artifact Registry. Terraform state lives in consultancy-admin.
-7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run the open-source models; the LLM gateway uses them, or the Claude API, by config.
+7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run the open-source models; the LLM gateway uses them, or the Claude API, by config. Until the gateway exists, the agents service reaches the workers' Ollama directly through the relay and the tunnel (#538).
 8. **Agent runs.** Every agent runs in the agents service on Cloud Run, built with ADK for Go on free-tier Gemini Flash-Lite. Staff start a run, or a scheduled workflow in the integrations service does. An agent that needs an open-source model, such as the image generation agent, reaches it through the LLM gateway. What an agent produces (leads, posts, images, research notes) goes to the service that owns it as a draft, and a person approves it before it is sent or published.
 9. **Monitoring.** Every service logs to Cloud Logging. Uptime, error and budget alerts reach the owner, and the system monitor dashboard shows the health of every node.
 
@@ -396,7 +397,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 
 | Ticket | Node | Built by |
 |---|---|---|
-| #370 | Keep the GCP organization, billing and budget alerts in Terraform, with the agents' AI API keys in consultancy-agents, a project with no billing | #169, #171, #172, #531 |
+| #370 | Keep the GCP organization, billing and budget alerts in Terraform | #169, #171, #172, #531, #539 |
 | #371 | Run what dev and prod share in the consultancy-admin project: Terraform state, CI identities, and shared operations such as the domain | #169 (`infra/terraform/projects/admin.tf`, `state.tf`) |
 | #372 | Run the internal apps in the consultancy-dev project | #22, #44 |
 | #373 | Run production in the consultancy-prod project | #22, #21, #65 |
