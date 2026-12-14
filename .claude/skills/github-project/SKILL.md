@@ -112,23 +112,24 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 - When moving an issue to another epic, remove its old epic label.
 
 ### Priority
-- Priority is the order on the board; there is no Priority field. **MVP work comes first:** every `MVP` ticket, parent or sub-issue, sits above every other ticket, so each board column starts with MVP work. Each group is ordered in rings: foundations, core services and the business flow first, then the complex GCP work, then delivery, and the periphery (growth tooling, the home lab, AI agents and plugins) last. The `epic: system` node tickets go last: they're done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-12, which changes the rings; 2026-12-11 for MVP first).
+- Priority is the order on the board; there is no Priority field. **Home lab models come first:** #310 (models) and #301 (tunnel), with their sub-issues, sit above everything, MVP work included, so development can use free local models (2026-12-13). **Then MVP work:** every `MVP` ticket, parent or sub-issue, sits above every other ticket, so each board column starts with MVP work. Each group is ordered in rings: foundations, core services and the business flow first, then the complex GCP work, then delivery, and the periphery (growth tooling, the home lab, AI agents and plugins) last. The `epic: system` node tickets go last: they're done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-12, which changes the rings; 2026-12-11 for MVP first).
 - Within a ring, order by dependency. Within each group, a parent is followed by its sub-issues, and sub-issues of sub-issues follow theirs; the board's hierarchy view nests them under their parent.
-- Re-run the order with `scripts/reorder.sh` (below) after adding parents or changing the `MVP` label, passing every open top-level parent in the ring order below. The script does the rest: it walks each parent's sub-issues, nested ones included, and moves every `MVP` ticket above the others. Pass the system nodes in a second run with `--after` the last item, so they stay at the bottom.
+- Re-run the order with `scripts/reorder.sh` (below) after adding parents or changing the `MVP` label, passing every open top-level parent in the ring order below. The script does the rest: it walks each parent's sub-issues, nested ones included, and moves every `MVP` ticket above the others. Pass the system nodes in a second run with `--after` the last item, so they stay at the bottom. Then run `scripts/reorder.sh 310 301` on its own, which puts the home lab models back on top.
 
 The rings (2026-12-12), with parents in the order to pass them:
 
+0. **Above MVP (2026-12-13), its own run:** #310 models, #301 tunnel.
 1. **Foundations:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #289 monorepo layout, #177 migrations, #185 tenancy, #198 ADRs, #189 API contracts.
 2. **Core services:** #4 workflows service, #266, #11 lifecycle, #213 object storage, #340 admin service.
 3. **Business flow:** #321 lead service, #9 email, #19 intake and scheduling, #20 pricing, #435 business model, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #18 client operations team, #28 login, #31 customer portal, #438 client request pipeline, #3 website, #14 video calls.
 4. **Cloud runtime and operations:** #10 sanity, end-to-end and Playwright tests, #194 images in CI, #29 Cloud Run, #294 edge routing decision (load balancer cost, gateway), #27 IAP and IAM, #206 gateway hardening, #21 production deployment, #201 observability, #220 backups, #210 audit logging.
 5. **Delivery:** #12 onboarding and kickoff, #26 access, #8 infra split and client projects, #2 multi-cloud access, #38 agentic delivery, #36 release, #162 handoff and export, #32 documents and IP, #39 managed support.
 6. **Growth and tooling:** #325 outreach, #330 social content, #217 dependency updates and releases, #17 feature flags.
-7. **Home lab:** #301 tunnel, #305 home lab service, #310 models, #317 IoT.
+7. **Home lab:** #305 home lab service, #317 IoT.
 8. **AI agents and plugins:** #313 agents service and review, #15 lead research agent, #100 AI assessment, #223 LLM options.
 9. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
 
-Todo holds the business flow work that runs locally. A cloud-only sub-issue (a Terraform, deploy or bucket ticket) stays in Backlog even when its parent is in Todo.
+Todo holds the business flow work that runs locally. A cloud-only sub-issue (a Terraform, deploy or bucket ticket) stays in Backlog even when its parent is in Todo. The exception is the home lab tunnel (#302 relay VM, #303 tunnel), which is in Todo with the models; Cloud Run egress (#304) and the dev agents' tunnel route (#538) wait for the first Cloud Run deploy (#29).
 
 ### Bug label
 `bug` marks a defect in a feature that already works, or did: a regression, or something that never met its acceptance criteria. It tells bugs apart from new work on the board and in `gh issue list --label bug`.

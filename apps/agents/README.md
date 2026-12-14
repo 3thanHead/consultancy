@@ -70,7 +70,7 @@ The output lists the `leads` (each with `name`, `website`, `domain`, `service`, 
 Every agent uses the same model, picked by `AGENTS_MODEL`:
 
 - `fake` (the default): answers without a key or network. It repeats your message to `hello`. It never calls tools, so a `leads` run finds nothing and says so. `make dev` and `make ci` use it, and the tests use it or a scripted model.
-- `gemini`: Gemini through the Gemini API, with `GEMINI_API_KEY` (a secret) and `GEMINI_MODEL` (default `gemini-3.1-flash-lite`). Use a key from `consultancy-agents-960073`, the agents' project with **no billing account**, so it can't leave the free tier: the root README's "Gemini API key" section says how to create one.
+- `gemini`: Gemini through the Gemini API, with `GEMINI_API_KEY` (a secret) and `GEMINI_MODEL` (default `gemini-3.1-flash-lite`). There's no key project for now: the agents use local models first (#310), and the unbilled Gemini project was removed (#539). Never use a key from the admin, dev or prod project, which have billing; see the root README's "Gemini API key".
 
 ```sh
 AGENTS_MODEL=gemini GEMINI_API_KEY=... make run-agents
