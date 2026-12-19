@@ -44,7 +44,7 @@ Several Claude Code windows often work on this repo at once. The session board s
    - a declared path overlaps another claim's. Pass `--force` only when your edits there are small and you've told that session, with `board.sh log`.
 
    If the claim goes through, the script:
-   - creates the worktree `.claude/worktrees/<name>`, on the branch `feature/<name>` from `origin/develop`. It reuses the ticket's branch if one already exists;
+   - creates the worktree `.claude/worktrees/<name>`, on the branch `feature/<name>` from `origin/develop`. It reuses the ticket's branch only if that branch hasn't merged yet;
    - links `.env` from the main checkout into the worktree;
    - moves the ticket to In Progress on GitHub if it was in Backlog or Todo.
 4. **Enter the worktree:** call EnterWorktree with `path` set to the worktree the claim printed. From then on, every read, edit and command happens inside it. If the tool `mcp__claude-vscode__renameSession` is available, rename the session to the claim's name, so other sessions can find it in ListAgents.
@@ -69,7 +69,7 @@ Several Claude Code windows often work on this repo at once. The session board s
 - **Talk to other sessions:**
   - `board.sh log "message"` puts a line on the board that every session sees, for example "renamed the `web-test` target; rebase after PR #560 merges".
   - If ListAgents and SendMessage are available, you can message a session directly by its claim name.
-  - Never release, unlock or adopt another session's claim or lock without the owner's OK. A stale claim belongs to the owner to reassign.
+  - Never release, unlock or adopt another session's claim or lock without the owner's OK. A stale claim or lock (no heartbeat, or held, for 4 hours) is the owner's to reassign or unlock.
 
 ## 4. Keep conflicts small
 
@@ -87,7 +87,7 @@ Several Claude Code windows often work on this repo at once. The session board s
 
 ## 5. No stacked PRs
 
-- Every branch starts from `origin/develop`, and `claim` enforces it. Never branch from another feature branch, and never set a PR's base to anything but `develop`. `board.sh pr` refuses any other base.
+- Every branch starts from `origin/develop`. `claim` creates new branches there. It reuses the ticket's existing branch only if that branch hasn't merged yet, and then says how far behind develop it is, so bring develop in first. Never branch from another feature branch, and never set a PR's base to anything but `develop`. `board.sh pr` refuses any other base.
 - If your ticket needs code that's still in another claim's open PR:
   - pick other work until it merges;
   - or, if the dependency is small, move that piece into the earlier ticket and say so to its session.

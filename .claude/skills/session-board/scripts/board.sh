@@ -82,7 +82,7 @@ render() {
     "## Locks",
     "",
     (if (.locks|length) == 0 then "None." else
-      (.locks | to_entries[] | "- **\(.key)**: `\(.value.name)` (\(.value.session[0:8])), \(.value.since|ago)\(if .value.reason != "" then ": \(.value.reason)" else "" end)")
+      (.locks | to_entries[] | "- **\(.key)**: `\(.value.name)` (\(.value.session[0:8])), \(.value.since|ago)\(if (.value.since|age) > $stale then " ⚠️ STALE" else "" end)\(if .value.reason != "" then ": \(.value.reason)" else "" end)")
     end),
     "",
     "## Log",
@@ -215,9 +215,22 @@ case $cmd in
     done
     slug=$(slugify <<<"$title")
     name="$n-$slug"
-    branch=$(git -C "$ROOT" for-each-ref --format='%(refname:short)' "refs/heads/feature/$n-*" "refs/heads/fix/$n-*" | head -1)
-    [[ -n $branch ]] || branch="feature/$name"
+    git -C "$ROOT" fetch -q origin develop || echo "board: couldn't fetch develop; using the last fetch" >&2
+    # Reuse the ticket's unmerged branch. One already merged into develop is finished work: start fresh.
+    branch="" reused=""
+    while read -r b; do
+      [[ -n $b ]] || continue
+      git -C "$ROOT" merge-base --is-ancestor "$b" origin/develop || { branch=$b; reused=1; break; }
+    done < <(git -C "$ROOT" for-each-ref --format='%(refname:short)' "refs/heads/feature/$n-*" "refs/heads/fix/$n-*")
+    if [[ -z $branch ]]; then
+      branch="feature/$name"
+      git -C "$ROOT" rev-parse --verify -q "refs/heads/$branch" >/dev/null && branch="feature/$name-$(date +%Y%m%d%H%M)"
+    fi
     wt="$WT_DIR/$name"
+    # A worktree left over from finished work (on a merged branch) isn't reused either.
+    if [[ -d $wt && $(git -C "$wt" branch --show-current 2>/dev/null) != "$branch" ]]; then
+      wt="$wt-$(date +%Y%m%d%H%M)"
+    fi
     mutate '
       ($t|tostring) as $t | ($anc|map(tostring)) as $anc |
       if .claims[$t] then error("#\($t) is already claimed by `\(.claims[$t].name)` (\(.claims[$t].session[0:8])), \(.claims[$t].status)") else . end |
@@ -234,8 +247,7 @@ case $cmd in
       --argjson force "$( ((force)) && echo true || echo false)"
     # The worktree, outside the lock: a branch off origin/develop, never off another feature branch.
     if [[ ! -d $wt ]]; then
-      if ! { git -C "$ROOT" fetch -q origin develop &&
-             if git -C "$ROOT" rev-parse --verify -q "refs/heads/$branch" >/dev/null; then
+      if ! { if git -C "$ROOT" rev-parse --verify -q "refs/heads/$branch" >/dev/null; then
                git -C "$ROOT" worktree add -q "$wt" "$branch"
              elif git -C "$ROOT" rev-parse --verify -q "refs/remotes/origin/$branch" >/dev/null; then
                git -C "$ROOT" worktree add -q --track -b "$branch" "$wt" "origin/$branch"
@@ -251,7 +263,13 @@ case $cmd in
     board_status "$n" "In Progress" Backlog Todo "" || true
     echo "Claimed #$n $title"
     echo "Worktree: $wt"
-    echo "Branch:   $branch (from origin/develop)"
+    if [[ -n $reused ]]; then
+      behind=$(git -C "$ROOT" rev-list --count "$(git -C "$ROOT" merge-base "$branch" origin/develop)..origin/develop")
+      echo "Branch:   $branch (existing and unmerged; $behind commits behind develop)"
+      ((behind == 0)) || echo "Bring develop in before you work: git merge origin/develop (or rebase, if it was never pushed)"
+    else
+      echo "Branch:   $branch (from origin/develop)"
+    fi
     echo "Next: enter the worktree (EnterWorktree with path $wt), and work only there."
     ;;
 
@@ -354,10 +372,10 @@ case $cmd in
     [[ " ${RESOURCES[*]} " == *" $res "* ]] || die "resource must be one of: ${RESOURCES[*]}"
     who=$(jq -r --arg s "$SESSION" '[.claims[] | select(.session == $s) | .name] | first // empty' "$STATE")
     mutate '
-      if .locks[$res] and .locks[$res].session != $session then error("\($res) is held by `\(.locks[$res].name)` since \(.locks[$res].since): \(.locks[$res].reason). Wait, or ask that session") else . end |
+      if .locks[$res] and .locks[$res].session != $session then error("\($res) is held by `\(.locks[$res].name)` since \(.locks[$res].since): \(.locks[$res].reason)." + (if (($now|fromdate) - (.locks[$res].since|fromdate)) / 3600 > $stale then " It looks STALE: ask the owner whether to run unlock --force." else " Wait, or ask that session." end)) else . end |
       .locks[$res] = {session: $session, name: $who, reason: $reason, since: (.locks[$res].since // $now)} |
       logmsg($who; "took \($res)" + (if $reason != "" then ": \($reason)" else "" end))
-    ' --arg res "$res" --arg reason "$*" --arg who "${who:-${SESSION:0:8}}"
+    ' --arg res "$res" --arg reason "$*" --arg who "${who:-${SESSION:0:8}}" --argjson stale "$STALE_HOURS"
     echo "Holding $res. Unlock it as soon as you're done: board.sh unlock $res"
     ;;
 
