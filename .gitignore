@@ -36,6 +36,9 @@ override.tf.json
 # Claude Code worktrees (local checkouts of other branches)
 .claude/worktrees/
 
+# Session board: which session holds which ticket (session-board skill)
+.claude/board/
+
 # Playwright (make web-e2e)
 playwright-report/
 test-results/

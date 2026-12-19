@@ -27,11 +27,13 @@ This file holds the standards to follow. Where work stands lives on the project 
 - `docs/services.md`: what we sell, who each service is for, and the signs a business needs it; the leads agent reads it on every run, and each `##` heading is a service a lead can match. Update it when what we sell changes.
 - `docs/decisions.md`: why the platform is built the way it is; one short entry per decision, newest first. Add one when a major choice is made.
 - `infra/terraform/`: Google Cloud infrastructure on the **free tier**; `projects/` (per-environment projects and the billing budget), `environments/dev` and `environments/prod` roots, and `modules/environment` (what each environment has). Minimal: only resources in real use, no placeholders.
-- `.claude/skills/`: project skills (add-agent, add-go-service, add-web-page, github-project, github-review, infra, playwright-tests, run-checks)
+- `.claude/skills/`: project skills (add-agent, add-go-service, add-web-page, github-project, github-review, infra, playwright-tests, run-checks, session-board)
 
 ## Tickets
 
 Work is tracked on the "Consultancy" GitHub project board (project 9). Use the `github-project` skill for any ticket, epic or board work. Priority is the board order, with the home lab models and tunnel (#310, #301) on top so development uses free local models, then `MVP` work: foundations, core services and the business flow, then the complex GCP work, then delivery, with growth tooling, the rest of the home lab and AI agents last (the order is in the `github-project` skill). To see where things stand, read the board (In Progress, In Review and QA) and recent merges, not this file; don't add status here. When you mention a ticket or PR, give its number, its title and a few words on the work, never the number alone (see "Talking about tickets" in the skill). Answer "what's next?" with the status report format in that skill.
+
+Several Claude Code sessions often work at once. Before changing code, every session claims its ticket with the `session-board` skill and works only in that claim's worktree (`.claude/worktrees/`), on a branch from `origin/develop`, one PR per claim, never stacked on another branch. It takes the `stack` lock before `make dev`, `make up` or `make web-e2e`. The session board (`.claude/board/board.md`, local) says who is doing what right now; the GitHub board stays the source of what to build and its status.
 
 ## Pull requests
 

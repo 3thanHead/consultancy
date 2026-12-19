@@ -169,7 +169,7 @@ For example: "`0002_track_stages.sql` adds the lead stage history. Do you want m
 - **Run only what the owner picks**, then run that environment's check again and report the result. A yes covers the migrations you named, so ask again for later ones.
 - **Why dev waits for the merge:** an applied file never runs again, so a fix made in review wouldn't reach a database that already has it. Before the merge, offer local only, and say you'll ask about dev afterwards. If a file changes after it ran locally, tell the owner the local database needs it redone.
 - **Never offer prod here.** The owner asks for it, after dev has been checked.
-- **Connection strings hold passwords.** Make reads them from `.env`; never `source`, print or paste them. A git worktree has no `.env`, so run the target where the owner's `.env` is, or give them the command.
+- **Connection strings hold passwords.** Make reads them from `.env`; never `source`, print or paste them. A claim's worktree links `.env` from the main checkout (`session-board` skill); another worktree may have no `.env`, so run the target where the owner's `.env` is, or give them the command.
 
 ## Gotchas
 

@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-18: Coordinate parallel Claude Code sessions with a local session board
+
+**Decision:** before changing code, each Claude Code session claims its ticket on a session board (`.claude/board/board.md` in the main checkout, gitignored), through `.claude/skills/session-board/scripts/board.sh`. A claim gets its own worktree in `.claude/worktrees/` on a branch from `origin/develop`, and one PR into `develop`. Claims record the paths each session changes, and locks cover what the sessions share on the machine: the local stack, bulk board edits and the release. (#541)
+
+**Why:** the owner runs several Claude Code windows at once. Without a shared record they can take the same ticket, edit the same files in one checkout, or base a branch on unmerged work. We looked at a committed `board.md`, but every claim would then be a commit, and the file would conflict between branches. We also looked at using only the GitHub board, but its statuses say how far a ticket has got, not which session holds it, and GitHub can't give an atomic claim. A local file under `flock` is atomic, needs no network, and is shared by every worktree on the machine.
+
+**What it means:** the GitHub board stays the source of what to build, its order and its status, and `claim` only moves a ticket from Backlog or Todo to In Progress. The session board only says who is doing what right now. A ticket and its parent or sub-issues can't be claimed by two sessions at once, and overlapping paths are refused, except for shared files (`Makefile`, lockfiles, `README.md`, `docs/decisions.md` and the like), which only warn. `board.sh check` runs before every push. PRs never stack: every branch starts from `origin/develop`, and a ticket that needs another claim's unmerged code waits. The board covers the sessions on one machine; a session on another machine, or in the cloud, coordinates through GitHub alone.
+
 ## 2026-12-13: Remove the agents' Gemini project while the agents use local models
 
 **Decision:** `consultancy-agents-960073`, the unbilled project for the Gemini API key, is removed: Terraform stops managing it with `removed` blocks, and the owner deletes it by hand. This replaces "Keep the agents' AI API keys in their own project, with no billing" (2026-12-13). There is no Gemini key for now. (#539)
