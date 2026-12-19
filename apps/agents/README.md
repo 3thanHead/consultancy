@@ -53,7 +53,7 @@ The agent is an ADK `llmagent` with three tools, in [`harness.go`](internal/agen
 
 | Tool | Does |
 |---|---|
-| `search_web` | Searches Google through Gemini's built-in search tool ([`search`](internal/search/search.go)), and returns the businesses it found and the pages they came from |
+| `search_web` | Searches for one kind of business in one place ("accountants in Bristol") with the searcher `AGENTS_SEARCH` picks (see "Web search"), and returns the businesses it found and their websites |
 | `read_website` | Reads one page of a company's site as text, with emails and phone numbers removed, and says if the company is already a lead (then it doesn't read the page at all) |
 | `save_lead` | Saves a company as a lead with source `research_agent`, stage `new`, and the service, the reasons, the evidence and the brief in its notes. Staff accept or decline it on the lead dashboard |
 
@@ -78,6 +78,19 @@ AGENTS_MODEL=gemini GEMINI_API_KEY=... make run-agents
 
 `AGENTS_MAX_REQUESTS_PER_MINUTE` (default 10) and `AGENTS_MAX_REQUESTS_PER_DAY` (default 400) cap model calls from all agents together; keep them below the project's limits in AI Studio. A call over the minute cap waits for a slot; over the day cap it fails until midnight Pacific, and a leads run stops, keeping the leads it saved. The counts are per instance and start again on restart; shared caps come with #521. A leads run makes up to 35 model calls (30 of its own and 5 searches), so the defaults allow about 11 full runs a day.
 
+## Web search
+
+The leads agent's `search_web` tool uses the searcher `AGENTS_SEARCH` picks:
+
+- `model` (the default): the model's own search, Gemini's Google Search ([`search.go`](internal/search/search.go)). The fake model answers it locally. Search grounding isn't on Gemini's free tier, and there's no Gemini key project for now.
+- `osm`: OpenStreetMap ([`osm.go`](internal/search/osm.go)), free and with no key (#529). A query is a kind of business and a place, "accountants in Bristol" or "plumbers near Austin, Texas". Nominatim finds the place, and Overpass lists that kind of business with a website in the place's bounding box, up to 20, each website once. A box is much faster for Overpass than the place's boundary, so results can include a neighbouring town. A place bigger than a large city (a state or a country) is refused, and the model is asked for a town or city in it. Kinds of business map to OpenStreetMap tags in `osmKinds`; an unknown kind or place gets an error that tells the model how to fix the query. Only a minority of businesses list a website on OpenStreetMap, so it finds fewer than a web search, but each one is real. It sends only the business's name, domain and town to the model, never the phone numbers or emails OpenStreetMap holds.
+
+Both OpenStreetMap services are run by volunteers, with usage policies: OSM keeps to one Nominatim request a second, caches each place, names itself with `AGENTS_USER_AGENT`, and tries each Overpass server in `AGENTS_OSM_OVERPASS_URLS` in turn (the main instance, then a mirror), twice round, when one is busy or down; then it tells the model to carry on without it. Overpass is often overloaded: on 2026-12-19 the main instance timed out and two other public mirrors were broken, while the mail.ru mirror answered a bounding-box search in about 11 seconds. A search took 30 to 40 seconds end to end, and gives up after 90. A leads run makes at most 5 searches. `AGENTS_SEARCH_TIMEOUT` (default 45s) bounds each request; `AGENTS_OSM_NOMINATIM_URL` points at another Nominatim. Results are © OpenStreetMap contributors, under the ODbL. The tests use a fake server and never reach OpenStreetMap.
+
+```sh
+AGENTS_SEARCH=osm make run-agents
+```
+
 ## Layout
 
 Shared code sits at the root of `internal/`, one package per job; each agent's package holds only what is its own.
@@ -90,7 +103,7 @@ Shared code sits at the root of `internal/`, one package per job; each agent's p
 | [`agentkit`](internal/agentkit/) | kit | The `Agent` contract, input decoding, prompts, the ADK runner, `ModelBudget` and `LogToolErrors` |
 | [`lead`](internal/lead/) | repository | Leads through the lead service (`Store`, `Client`, `MemoryStore`) |
 | [`llm`](internal/llm/) | integration | The model: fake or Gemini, with the request caps |
-| [`search`](internal/search/) | integration | Web search: `Gemini` and the `Static` fake |
+| [`search`](internal/search/) | integration | Web search: `Gemini`, `OSM` (OpenStreetMap) and the `Static` fake |
 | [`web`](internal/web/) | integration | Reading pages safely: robots.txt, no private addresses, `Redact` |
 | [`knowledge`](internal/knowledge/) | integration | The consultancy's docs, with the services from `services.md` |
 
