@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os/signal"
@@ -31,7 +30,7 @@ func Run(cfg config.Config, log *slog.Logger, handler http.Handler, checks ...Ch
 	defer stop()
 
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
+		Addr:              cfg.Addr(),
 		Handler:           withHealth(log, withLogging(log, handler), checks),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
