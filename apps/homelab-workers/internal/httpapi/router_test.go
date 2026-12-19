@@ -299,6 +299,38 @@ func TestAnswersOutlastTheServerWriteTimeout(t *testing.T) {
 	}
 }
 
+// A large body over a slow tunnel may take longer to arrive than the
+// server's read timeout (15s in server.Run); the call's own timeout applies
+// instead.
+func TestSlowBodiesOutlastTheServerReadTimeout(t *testing.T) {
+	ollama := newFakeOllama(t, nil)
+	srv := httptest.NewUnstartedServer(NewRouter(settings(t, ollama.URL, token, 5*time.Second), slog.New(slog.DiscardHandler)))
+	srv.Config.ReadTimeout = 200 * time.Millisecond
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	body, slow := io.Pipe()
+	go func() {
+		_, _ = io.WriteString(slow, `{"model":"gemma3:12b",`)
+		time.Sleep(600 * time.Millisecond) // the rest is still on its way
+		_, _ = io.WriteString(slow, `"messages":[]}`)
+		_ = slow.Close()
+	}()
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/chat", body)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want 200", resp.StatusCode)
+	}
+	if got := *ollama.body.Load(); got != `{"model":"gemma3:12b","messages":[]}` {
+		t.Errorf("Ollama got body %q, want all of it", got)
+	}
+}
+
 func TestRefusesLargeBodies(t *testing.T) {
 	ollama := newFakeOllama(t, nil)
 	srv := newWorker(t, settings(t, ollama.URL, token, time.Minute))

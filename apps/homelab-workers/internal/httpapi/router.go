@@ -94,10 +94,15 @@ func NewRouter(s worker.Settings, log *slog.Logger) http.Handler {
 		}
 
 		// A model's answer can take minutes, past the server's write
-		// timeout, so each call gets its own deadline instead.
+		// timeout, and a large body over a slow tunnel can take longer than
+		// its read timeout, so each call gets its own deadlines instead.
 		ctx, cancel := context.WithTimeout(r.Context(), s.Timeout)
 		defer cancel()
-		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(s.Timeout + 5*time.Second)); err != nil {
+		rc := http.NewResponseController(w)
+		if err := rc.SetReadDeadline(time.Now().Add(s.Timeout)); err != nil {
+			log.Warn("can't extend the read deadline; large requests may be cut off", "err", err)
+		}
+		if err := rc.SetWriteDeadline(time.Now().Add(s.Timeout + 5*time.Second)); err != nil {
 			log.Warn("can't extend the write deadline; long answers may be cut off", "err", err)
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
