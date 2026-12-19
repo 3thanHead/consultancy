@@ -64,10 +64,9 @@ if ((${#open[@]})); then printf '  %s\n' "${open[@]}"; else echo "  none (the wo
 
 if ((dry)); then echo "Dry run: nothing changed."; exit 0; fi
 
-jq -n --argjson f "$field_id" --arg o "$qa_option" '{fields: [{id: $f, value: $o}]}' |
-  gh api -X PATCH "users/$OWNER/projectsV2/$PROJECT/items/$item" --input - >/dev/null
-
-body="<!-- parent-qa -->
+# Comment first, then move: a re-run after a failed move finds the comment and only moves.
+marker="<!-- parent-qa $(date -u +%F) -->"
+body="$marker
 Moved from $current to QA by hand: the main part of this ticket is done and ready for QA."
 if ((${#open[@]})); then
   body+="
@@ -77,5 +76,12 @@ $(printf '%s\n' "${open[@]}")
 
 After QA passes, move this ticket to Done by hand; a release won't, while these are open."
 fi
-gh api "repos/$REPO/issues/$n/comments" -f body="$body" >/dev/null
+if gh api --paginate "repos/$REPO/issues/$n/comments" --jq '.[].body' | grep -F "$marker" >/dev/null; then
+  echo "#$n already has today's parent-qa comment; not posting it again."
+else
+  gh api "repos/$REPO/issues/$n/comments" -f body="$body" >/dev/null
+fi
+
+jq -n --argjson f "$field_id" --arg o "$qa_option" '{fields: [{id: $f, value: $o}]}' |
+  gh api -X PATCH "users/$OWNER/projectsV2/$PROJECT/items/$item" --input - >/dev/null
 echo "Moved #$n to QA, and commented the open sub-issues on it."
