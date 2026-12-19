@@ -34,7 +34,7 @@ A bare number is fine only where GitHub or a script needs one: `Closes #N` and `
 ### Status reports ("what's next?")
 When the owner asks "what's next?", "where are we?" or anything else about status, reply with this report and nothing else. Keep the same sections, in the same order, with the same bullets in each item every time, so the owner always knows where to look.
 
-**Gather first** (fresh, never from memory): the board snapshot above, `gh pr list --state open`, the checks and review state of each open PR, and `git status -sb` with the current branch.
+**Gather first** (fresh, never from memory): the board snapshot above, `gh pr list --state open`, the checks and review state of each open PR, and `git status -sb` with the current branch. Also run `.claude/skills/session-board/scripts/board.sh sync` then `show`, for the sessions working right now.
 
 **The report:** each item is a bullet with the ticket or PR in bold, and each of its fields is a nested bullet underneath, in the order shown. The last nested bullet is the action or what it waits on. No tables.
 
@@ -73,7 +73,7 @@ Finish #293 Update the scaffolding skills: test it, then open its PR. Should I s
 **Rules for each section:**
 - **Branch:** the current branch, then whether it's clean (or how many files are uncommitted) and whether it's pushed.
 - **Needs you:** everything waiting on the owner: open PRs to review or merge, tickets in QA, and approvals such as cost or `cost approved`. For QA, list only top-level parents, with the number of sub-issues in QA; never one item per sub-issue. If nothing is waiting on the owner, write "Nothing."
-- **In progress:** In Progress and In Review tickets, plus work that exists only on a branch or in an unmerged PR. Flag a ticket whose board status is wrong (say, Backlog while work is under way) in its "Left" bullet.
+- **In progress:** In Progress and In Review tickets, plus work that exists only on a branch or in an unmerged PR. For a ticket claimed on the session board, add "Session: `<claim name>`" (and "stale" if it is) as its first nested bullet, and list claims whose ticket isn't In Progress or In Review too. Flag a ticket whose board status is wrong (say, Backlog while work is under way) in its "Left" bullet.
 - **Up next:** the top three Todo tickets in board order, numbered. A parent counts as one item, with its sub-issues summarised in its first nested bullet.
 - **Recommendation:** one sentence naming the next step, then one question asking to go ahead.
 - **Items:** first, what it is or the work, as a plain nested bullet; then, in "In progress", "Done:"; last, the action ("To do:", "Left:" or "Waits on:"). Bold the ticket line, which follows "Talking about tickets" (number plus title, shortened if long). Keep every nested bullet to a short phrase of about 12 words or fewer. Write "None" rather than leaving a bullet or section blank.
@@ -164,6 +164,8 @@ Todo holds the business flow work that runs locally. A cloud-only sub-issue (a T
 - The QA checklist depends on the kind of work (`app`, `infra`, `ci`, `docs` or `research`). Use `research` for investigation tickets: the deliverable is a written recommendation, and any spend to run it needs approval. It is defined in `scripts/apply_plan.sh`, and #10 and #345 implement the QA flow it relies on.
 
 ## Bulk ticket creation (the process)
+
+Take the session board's `github-board` lock (`session-board` skill) before a bulk change or a reorder, and release it after, so two sessions never reorder or bulk-edit the board at once.
 
 1. **Snapshot** the board and all issue titles. Map the request (or the flowchart) to existing tickets, and list the gaps.
 2. **Write a JSON plan file** in the scratchpad, not the repo. The scripts are Bash with `jq`; don't add Python to this project.
