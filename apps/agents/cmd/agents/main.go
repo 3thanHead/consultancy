@@ -68,6 +68,25 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	log.Info("agents docs", "dir", docsDir, "services", docs.Services)
 	leadStore := lead.NewClient(config.String("LEAD_URL", "http://localhost:8082"))
+	// AGENTS_SEARCH picks web search: "model" uses the model's own search
+	// (Gemini's Google Search; the fake model answers locally), "osm" searches
+	// OpenStreetMap, which is free and needs no key (#529).
+	searchKind := config.String("AGENTS_SEARCH", "model")
+	var searcher search.Searcher
+	switch searchKind {
+	case "model":
+		searcher = search.NewGemini(model)
+	case "osm":
+		searcher = search.NewOSM(search.OSMConfig{
+			NominatimURL: config.String("AGENTS_OSM_NOMINATIM_URL", search.DefaultNominatimURL),
+			OverpassURLs: strings.Split(config.String("AGENTS_OSM_OVERPASS_URLS", strings.Join(search.DefaultOverpassURLs, ",")), ","),
+			UserAgent:    config.String("AGENTS_USER_AGENT", "ConsultancyBot/0.1"),
+			Timeout:      config.Duration("AGENTS_SEARCH_TIMEOUT", 45*time.Second),
+		})
+	default:
+		return fmt.Errorf("AGENTS_SEARCH=%q: use model or osm", searchKind)
+	}
+	log.Info("agents search", "search", searchKind)
 
 	helloAgent, err := hello.New(model)
 	if err != nil {
@@ -75,7 +94,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	leadsAgent, err := leads.New(leads.Config{
 		Model:     model,
-		Search:    search.NewGemini(model),
+		Search:    searcher,
 		Fetch:     fetcher,
 		Leads:     leadStore,
 		Knowledge: docs,

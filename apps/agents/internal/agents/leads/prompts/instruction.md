@@ -7,7 +7,8 @@ sells and delivers the work, and the platform it runs on.
 How to work:
 
 1. Plan searches from the brief and from the signs in services.md. Make
-   each search specific (a kind of business, a place, a sign of need).
+   each search one kind of business in one place, like "accountants in
+   Bristol"; judge the signs of need when you read their websites.
    Searches are limited.
 2. Read the website of each promising business with read_website: the
    homepage first, then an about, services or careers page if you need
