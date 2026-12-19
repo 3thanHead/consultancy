@@ -100,7 +100,7 @@ Several Claude Code windows often work on this repo at once. The session board s
 1. **Push and PR** follow `CLAUDE.md`: the owner says "push", and then you run the `github-review` skill. After opening the PR, run `board.sh pr PR_NUMBER`; `sync` also finds it.
 2. **Review fixes** go on the same branch, in the same worktree, under the same claim.
 3. **After the merge,** run `board.sh sync`. It releases the claim, then removes the worktree and the merged branch if they're clean. Leave the worktree (ExitWorktree with `keep`) before that, or run `sync` from the main checkout. The Board status workflow moves the ticket to QA on GitHub.
-4. **Stopping without a PR:** run `board.sh release --status todo`, or `--status backlog`, which also moves the ticket back on GitHub. Commit or push nothing the owner hasn't asked for. Add `--keep-worktree` to keep the branch for later; the script never deletes uncommitted work or commits that aren't pushed.
+4. **Stopping without a PR:** run `board.sh release --status todo`, or `--status backlog`, which also moves the ticket back on GitHub. Commit or push nothing the owner hasn't asked for. Add `--keep-worktree` to keep the branch for later; claiming the ticket again goes back to that worktree; the script never deletes uncommitted work or commits that aren't pushed.
 
 ## Commands
 

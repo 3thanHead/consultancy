@@ -227,8 +227,14 @@ case $cmd in
       git -C "$ROOT" rev-parse --verify -q "refs/heads/$branch" >/dev/null && branch="feature/$name-$(date +%Y%m%d%H%M)"
     fi
     wt="$WT_DIR/$name"
+    # A branch already checked out somewhere: reuse its worktree if it's a claim worktree
+    # (one released with --keep-worktree), else say where it is.
+    held=$(git -C "$ROOT" worktree list --porcelain | awk -v b="refs/heads/$branch" '/^worktree /{w=substr($0,10)} $0=="branch " b{print w; exit}')
+    if [[ -n $held ]]; then
+      [[ $held == "$WT_DIR"/* ]] || die "$branch is checked out in $held; switch that checkout to another branch first"
+      wt=$held
     # A worktree left over from finished work (on a merged branch) isn't reused either.
-    if [[ -d $wt && $(git -C "$wt" branch --show-current 2>/dev/null) != "$branch" ]]; then
+    elif [[ -d $wt ]]; then
       wt="$wt-$(date +%Y%m%d%H%M)"
     fi
     mutate '
