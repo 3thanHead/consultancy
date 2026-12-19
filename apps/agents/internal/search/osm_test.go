@@ -278,3 +278,13 @@ func TestOSMPadsATownMappedAsAPoint(t *testing.T) {
 		t.Errorf("query %q, want a box 0.1° across around the point", f.overpass[0])
 	}
 }
+
+func TestNewOSMCleansTheOverpassList(t *testing.T) {
+	s := NewOSM(OSMConfig{OverpassURLs: []string{" https://a.test ", "", "https://b.test", " "}})
+	if got := strings.Join(s.cfg.OverpassURLs, "|"); got != "https://a.test|https://b.test" {
+		t.Errorf("servers = %q", got)
+	}
+	if s = NewOSM(OSMConfig{OverpassURLs: []string{"", " "}}); len(s.cfg.OverpassURLs) != len(DefaultOverpassURLs) {
+		t.Errorf("servers = %q, want the defaults", s.cfg.OverpassURLs)
+	}
+}

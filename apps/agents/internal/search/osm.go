@@ -63,9 +63,17 @@ func NewOSM(cfg OSMConfig) *OSM {
 	if cfg.NominatimURL == "" {
 		cfg.NominatimURL = DefaultNominatimURL
 	}
-	if len(cfg.OverpassURLs) == 0 {
-		cfg.OverpassURLs = DefaultOverpassURLs
+	// A list from an env var may have spaces or empty entries ("a, b,").
+	var servers []string
+	for _, u := range cfg.OverpassURLs {
+		if u = strings.TrimSpace(u); u != "" {
+			servers = append(servers, u)
+		}
 	}
+	if len(servers) == 0 {
+		servers = DefaultOverpassURLs
+	}
+	cfg.OverpassURLs = servers
 	if cfg.UserAgent == "" {
 		cfg.UserAgent = "ConsultancyBot/0.1"
 	}
