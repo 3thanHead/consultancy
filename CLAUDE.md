@@ -56,6 +56,7 @@ Use the Makefile for everything (`make help`). Key ones:
 ## Conventions
 
 - Go: service code lives in `internal/`; HTTP handlers in `internal/httpapi`, domain logic in `internal/<domain>`. Routes are versioned (`/v1/...`). Configuration comes only from env vars via `packages/go/config`. Log with `log/slog`.
+- `.env.example` lists every setting, set to its local default. A setting with other values (`AGENTS_MODEL`, `LEAD_STORE`) lists each one on a commented line right under it, so switching is commenting one line and uncommenting another.
 - Secrets: never in git. Each one is an env var: in `.env` locally, and a Secret Manager reference on the Cloud Run service in the cloud. Load it with `config.SecretString`, which returns a `config.Secret` that never prints, logs or encodes its value; call `Reveal()` only where the value is used. Add it to `.env.example` with a local value, never a real one. CI's Security scan checks for committed secrets and vulnerable dependencies (`make security`). Only a committed secret fails the check (follow "Leaked secrets" in the README); a vulnerable dependency gets a "## Security scan" review requesting changes on the PR. Fix it in that PR, or reply in the PR saying why not.
 - Shared Go code goes in `packages/go` only when two or more services need it.
 - Web: each app talks to the backend only through its `src/api/client.ts`; use the `@/` alias for `src/` imports.
