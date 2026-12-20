@@ -248,7 +248,7 @@ The free tier covers 6 active secret versions across the billing account, so aft
 
 ### Gemini API key
 
-There is none for now. The agents use open-weight models on Ollama, locally and later on the home lab (#310), so the unbilled project that held the Gemini key, `consultancy-agents-960073`, was removed (#539). `AGENTS_MODEL=gemini` is still in the code, but unused: there's no key for it, and **never create a Gemini key in the admin, dev or prod project**: Gemini bills the project a key comes from, and those three have billing, so their keys would be charged. To bring Gemini back on the free tier, create a new project with no billing account in Terraform (a deleted project's ID can't be reused) and take the key from there; see decisions.md (2026-12-13) for how the old one worked.
+There is none, and the agents no longer support Gemini: it was removed from the code on 2026-12-20, and the hosted model for customer work is OpenAI's `gpt-6-luna` (agents README, "The model"). The unbilled project that held the old key, `consultancy-agents-960073`, was removed (#539). **Never create a Gemini key in the admin, dev or prod project**: Gemini bills the project a key comes from, and those three have billing. See decisions.md (2026-12-13) for how the old setup worked.
 
 ### Domain and DNS
 

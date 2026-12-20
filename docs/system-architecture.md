@@ -208,7 +208,7 @@ flowchart LR
         CAL["Calendar and video meetings"]
         SOC["Social media, LinkedIn and paid ads"]
         CLAUDE["Claude API"]
-        GEMINI["Gemini API (no key for now, #539)"]
+        OPENAI["OpenAI API (gpt-6-luna)"]
     end
 
     SOC -->|visitors, through the website| WSVC
@@ -233,7 +233,7 @@ flowchart LR
     WP --> AG1
     AG1 -->|unreviewed leads| LSVC
     AG2 -->|after approval| SOC
-    AGENTS -.->|"not in use (#539)"| GEMINI
+    AGENTS -.->|"customer chatbots and automations, paid, owner-approved"| OPENAI
     AG3 -->|open-source models| LLM
 ```
 
@@ -353,7 +353,7 @@ Each flow, traced through the nodes it uses. Steps done by a person are marked "
 5. **Managed service or offboarding.** A managed-hosting client's services run in their prod project as a managed service, with uptime checks and support billed monthly. Each month a scheduled workflow sends the client a report (requests delivered, allowance used, uptime and their project's cloud costs from the client cost data) by email and in the portal. A client can run the data export job at any time to get their code and data. At offboarding the repos and projects are transferred to the client and our access is removed.
 6. **Platform deployment.** A merge to `develop` deploys consultancy-dev, and a merged release PR to `main` deploys consultancy-prod, through Workload Identity Federation and Terraform, with images from Artifact Registry. Terraform state lives in consultancy-admin.
 7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run the open-source models; the LLM gateway uses them, or the Claude API, by config. Until the gateway exists, the agents service reaches the workers' Ollama directly through the relay and the tunnel (#538).
-8. **Agent runs.** Every agent runs in the agents service on Cloud Run, built with ADK for Go, on open-weight models on Ollama: locally, and through the tunnel to the home lab (#536, #538). Gemini is in the code but unused: there's no key for it until an unbilled project brings it back (#539). Staff start a run, or a scheduled workflow in the integrations service does. An agent that needs an open-source model, such as the image generation agent, reaches it through the LLM gateway. What an agent produces (leads, posts, images, research notes) goes to the service that owns it as a draft, and a person approves it before it is sent or published.
+8. **Agent runs.** Every agent runs in the agents service on Cloud Run, built with ADK for Go, on open-weight models on Ollama (`gpt-oss:20b`): locally, and through the tunnel to the home lab (#536, #538). Customer chatbots and automations will use OpenAI's `gpt-6-luna`, which costs money per call, so the owner approves it first. Staff start a run, or a scheduled workflow in the integrations service does. An agent that needs an open-source model, such as the image generation agent, reaches it through the LLM gateway. What an agent produces (leads, posts, images, research notes) goes to the service that owns it as a draft, and a person approves it before it is sent or published.
 9. **Monitoring.** Every service logs to Cloud Logging. Uptime, error and budget alerts reach the owner, and the system monitor dashboard shows the health of every node.
 
 ## Node catalog

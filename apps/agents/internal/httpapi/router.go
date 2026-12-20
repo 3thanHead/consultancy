@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
@@ -60,11 +61,24 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	streaming := false
+	if v := r.URL.Query().Get("stream"); v != "" {
+		if streaming, err = strconv.ParseBool(v); err != nil {
+			writeError(w, http.StatusBadRequest, "stream must be true or false")
+			return
+		}
+	}
+
 	deadline := time.Now().Add(runTimeout)
 	_ = http.NewResponseController(w).SetWriteDeadline(deadline.Add(5 * time.Second))
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 
+	var stream *streamWriter
+	if streaming {
+		stream = &streamWriter{w: w}
+		ctx = agentkit.WithStream(ctx, stream.event)
+	}
 	out, err := h.agents.Run(ctx, name, body)
 	var inputErr *agentkit.InputError
 	switch {
@@ -74,7 +88,13 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, inputErr.Error())
 	case err != nil:
 		h.log.Error("agent run failed", "agent", name, "err", err)
+		if stream != nil && stream.started {
+			stream.fail("the agent couldn't finish the run")
+			return
+		}
 		writeError(w, http.StatusBadGateway, "the agent couldn't finish the run")
+	case stream != nil:
+		stream.output(out)
 	default:
 		server.WriteJSON(w, http.StatusOK, runResponse{Agent: name, Output: out})
 	}

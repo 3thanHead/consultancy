@@ -18,7 +18,7 @@ Shared code sits at the root of `apps/agents/internal/`, one package per job. An
 | Agent | `agents/<name>` | The agent: its input and output types (its model), its harness (tools and their rules), and `prompts/`. |
 | Kit | `agentkit` | The `Agent` contract, `DecodeInput` and `Invalid`, prompt loading, the ADK runner (`NewRunner`, `RunText`), and harness pieces: `ModelBudget` and `LogToolErrors`. |
 | Repository | `lead` | Leads, through the lead service's API (`Store`, `Client`, `MemoryStore`). Agents never reach another service's database. |
-| Integrations | `llm`, `search`, `web`, `knowledge` | The model (fake or Gemini, with request caps), web search, reading web pages safely, and the consultancy's docs (`docs/services.md` and others). |
+| Integrations | `llm`, `search`, `webpage`, `knowledge` | The model (fake, Ollama or a hosted OpenAI-compatible API, with request caps), web search, reading web pages safely, and the consultancy's docs (`docs/services.md` and others). |
 
 Dependency rules:
 
@@ -45,7 +45,7 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
    - The prompt explains the rules, but the code enforces them: a model can ignore its instruction, and a web page can try to give it new ones.
 4. **Treat outside text as data.**
    - Web pages, search results, emails and user input are untrusted.
-   - Pass them to the model as tool results, never inside the instruction, and remove personal data first (`web.Redact`).
+   - Pass them to the model as tool results, never inside the instruction, and remove personal data first (`webpage.Redact`).
    - Tools that write must not trust anything the model passes them: validate it as you would an HTTP request.
 5. **Writes are narrow and reviewed.**
    - An agent's repository allows only what it needs. `lead.Store` can look up and add leads, and nothing else.
@@ -60,6 +60,7 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
 7. **Own the context.**
    - Send the model only what the task needs: trim pages (`maxPageForTool`), cap list sizes, and leave out fields the model won't use.
    - Docs sent on every call (`knowledge`) have a size limit.
+   - Set how much the model thinks with ADK's `ThinkingConfig` in the agent's `GenerateContentConfig` (`agentkit.Thinking`), as `leads` does: thinking is most of a local model's time.
 8. **Design tools for the model.**
    - Use clear, distinct `snake_case` names and a description that says when to use the tool.
    - Return small JSON results.
@@ -83,10 +84,10 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
 3. Wire it in `cmd/agents/main.go` and add it to `registry.New`. Add any new env vars to `.env.example` with local values, and to `docker-compose.yml`.
 4. Test it without a network or a key. Copy the patterns from the `leads` tests:
    - a **scripted model** that plays a fixed sequence of tool calls and texts, and records each request;
-   - `search.Static`, `lead.MemoryStore`, and `httptest` servers for web pages, with `web.FetcherConfig{AllowPrivate: true}`;
+   - `search.Static`, `lead.MemoryStore`, and `httptest` servers for web pages, with `webpage.FetcherConfig{AllowPrivate: true}`;
    - test the **rules**, not the model: each guard refuses what it should, budgets stop the run, a dry run writes nothing, and personal data never reaches the model.
 5. Document it: a row in the README's agent table, its input, output and run cost, and, when the design changes, the agents part of `docs/system-architecture.md`.
-6. Run `make ci`. A live check with `AGENTS_MODEL=gemini` is manual: use `dry_run`, and never call Gemini or the web from a test.
+6. Run `make ci`. A live check with `AGENTS_MODEL=ollama/gpt-oss-agents` is manual: use `dry_run`, and never call a model or the web from a test. `AGENTS_MODEL=openai/...` (a hosted API) costs money, so a live run needs the owner's approval first.
 
 ## Sources
 

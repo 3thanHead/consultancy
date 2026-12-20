@@ -2,6 +2,30 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-20: Test agents on gpt-oss-20b locally, and use GPT-6 Luna for customers
+
+**Decision:** the owner tests agents on `gpt-oss:20b` in local Ollama, so testing costs nothing, and plain `AGENTS_MODEL=ollama` runs it. Customer chatbots, automations and agentic workflows will use OpenAI's `gpt-6-luna` through `AGENTS_MODEL=openai/gpt-6-luna`, bought from OpenAI itself, not through a reseller. Social media content (#555) is made on the laptop with FLUX 3 Image Klein (images) and FramePack (video) in ComfyUI. This replaces the Qwen3 14B default in the entry below; the adapter itself is unchanged. (#536)
+
+**Why:** hosted models had to be cheap and sold by the company that makes them. On 2026-12-20, `gpt-6-luna` cost $0.10 per 1M input tokens and $0.50 per 1M output; Gemini 3.5 Flash-Lite, the closest rival, $0.30 and $2.50, so 3 to 4 times as much for our mostly-input work. Luna also scored higher on the closest public tests of agent work (Artificial Analysis: 46% against 34% on automating business tasks, though at its highest thinking level). OpenAI doesn't host its open models, and Google hosts them only in a billed Cloud project. Locally, nothing as good as Luna fits a 12 GB GPU: Qwen4 35B matches it on paper but is a 37 GB download. On the same leads briefs, Gemma 4 26B stopped with an empty answer in 2 of 5 runs, and `gpt-oss-20b` found the right Portland plumber in both runs, crashed in 2 of 7 on tool calls Ollama couldn't read, and scores above `qwen3:14b` on every published test the two share.
+
+**What it means:** `AGENTS_MODEL` names the provider and the model in one setting (`ollama/gpt-oss-agents`, `openai/gpt-6-luna`), so switching is uncommenting one line in `.env`; the owner asked for this in review, replacing the separate model, URL and provider settings, and Gemini support was removed from the agents, since it had no key project (#539) and isn't in the plan. A fresh setup pulls `gpt-oss:20b` (13 GB) and makes the 24K-context variant in the agents README. A Luna key is the owner's, kept in `.env`, and a paid run needs the owner's approval; it hasn't been tested with our agents yet. Prompts tuned on `gpt-oss-20b` may behave differently on Luna, so check them on Luna before customers use them. Known follow-ups: retry a tool call Ollama can't read, and turn on OpenAI's strict tool calls. FLUX 3 Image Klein's license allows commercial use only under US$5M revenue, and FramePack's model carries Tencent's HunyuanVideo license, which excludes the EU, UK and South Korea.
+
+## 2026-12-20: Run the agents on Qwen3 14B, with a hosted API as a separate choice
+
+**Decision:** `AGENTS_MODEL=ollama` uses `qwen3:14b` by default. `AGENTS_MODEL=openai` points the same adapter at a hosted OpenAI-compatible API, by URL, model name and key. It's off by default, nothing falls back to it, and the owner approves the provider and its cost before a real key is used. (#536)
+
+**Why:** Qwen3 14B (9.3 GB) is the largest Qwen3 that mostly fits the laptop's 12 GB GPU: the next size up, 30B, is 18.6 GB, and there is no 20B. A hosted API runs the same kind of open-weight model when the laptop is off or too slow, but it costs money per call and sends the prompts and the pages the agents read to the provider. So switching is a setting someone changes, not something the code does when Ollama is down.
+
+**What it means:** the service refuses to start on `openai` without its URL, model and key, and says which is missing. The request caps apply to every model. With `AGENTS_SEARCH=osm` (#529), any model can search for companies; with the default search, only Gemini can, and the others check the companies in the brief. With a context long enough for a leads run, part of the model runs on the CPU: the agents README has the Ollama settings that took it from 2 to 20 tokens a second on the laptop. #537 still compares Qwen3 14B with other models.
+
+## 2026-12-18: Reach Ollama through our own OpenAI-compatible model adapter
+
+**Decision:** `AGENTS_MODEL=ollama` uses `llm.OpenAI`, our own `model.LLM` for OpenAI-compatible chat completions with tool calling, pointed at Ollama's `/v1`. (#536)
+
+**Why:** ADK for Go ships only Gemini and Apigee models, not the OpenAI-compatible adapter the Python ADK has, which "Build every AI agent with ADK for Go" (2026-12-13) expected. Ollama's native `/api/chat` could set the context length per request, but the OpenAI format is the one hosted providers of open-weight models and the coming LLM gateway (#227) also speak, so the same model can later run hosted through the same adapter, by URL and key.
+
+**What it means:** the context length is set on the Ollama side (`OLLAMA_CONTEXT_LENGTH`), not per request, and the adapter fails a call whose prompt filled the context instead of letting Ollama cut it silently. Only Gemini has web search built in; with Ollama, the leads agent searches OpenStreetMap (#529) or checks the companies in its brief.
+
 ## 2026-12-18: Coordinate parallel Claude Code sessions with a local session board
 
 **Decision:** before changing code, each Claude Code session claims its ticket on a session board (`.claude/board/board.md` in the main checkout, gitignored), through `.claude/skills/session-board/scripts/board.sh`. A claim gets its own worktree in `.claude/worktrees/` on a branch from `origin/develop`, and one PR into `develop`. Claims record the paths each session changes, and locks cover what the sessions share on the machine: the local stack, bulk board edits and the release. (#541)

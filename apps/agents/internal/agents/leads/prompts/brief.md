@@ -20,3 +20,6 @@ Check these companies first:
 {{- if not (or .Criteria .Location .Industries .Companies)}}
 No other brief: find the businesses that fit services.md best.
 {{- end}}
+
+Save only companies that match all of this. Fewer leads, or none, is better
+than a wrong one.

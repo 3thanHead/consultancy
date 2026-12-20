@@ -1,16 +1,13 @@
 // Package search finds businesses on the web for agents. Searcher is the
-// interface; Gemini searches with Gemini's built-in Google Search tool, and
-// Static answers from memory, for local runs and tests.
+// interface; OSM searches OpenStreetMap, Unavailable stands in when there is
+// no search (AGENTS_SEARCH=none), and Static answers from memory, for local
+// runs and tests.
 package search
 
 import (
 	"context"
-	"fmt"
-	"strings"
+	"errors"
 	"sync"
-
-	"google.golang.org/adk/model"
-	"google.golang.org/genai"
 )
 
 // Searcher searches the web for businesses.
@@ -32,58 +29,17 @@ type Source struct {
 	URL   string `json:"url"`
 }
 
-// Gemini searches with Gemini's built-in Google Search tool, through m.
-// It's a separate request from the agent's own, because Gemini runs the
-// search itself and the agent's other tools are ours. Search grounding isn't
-// on Gemini's free tier: a free-tier key gets 429 (#529).
-type Gemini struct{ m model.LLM }
+// ErrUnavailable is what Unavailable answers. An agent gets it as the
+// tool's error, so its wording tells the model what to do instead.
+var ErrUnavailable = errors.New("web search isn't turned on: check the companies in the brief, or finish")
 
-// NewGemini returns a Searcher that asks m to search.
-func NewGemini(m model.LLM) *Gemini { return &Gemini{m: m} }
+// Unavailable is the Searcher when there is no web search: every search
+// fails with ErrUnavailable.
+type Unavailable struct{}
 
 // Search implements Searcher.
-func (s *Gemini) Search(ctx context.Context, query string) (Result, error) {
-	prompt, err := prompts.Render("search.md", struct{ Query string }{query})
-	if err != nil {
-		return Result{}, err
-	}
-	req := &model.LLMRequest{
-		Model:    s.m.Name(),
-		Contents: []*genai.Content{genai.NewContentFromText(prompt, genai.RoleUser)},
-		Config: &genai.GenerateContentConfig{
-			Tools:       []*genai.Tool{{GoogleSearch: &genai.GoogleSearch{}}},
-			Temperature: genai.Ptr[float32](0.2),
-		},
-	}
-	var res Result
-	var answer strings.Builder
-	for resp, err := range s.m.GenerateContent(ctx, req, false) {
-		if err != nil {
-			return Result{}, err
-		}
-		if resp.ErrorCode != "" {
-			return Result{}, fmt.Errorf("search failed: %s %s", resp.ErrorCode, resp.ErrorMessage)
-		}
-		if resp.Content != nil {
-			for _, p := range resp.Content.Parts {
-				if p != nil && p.Text != "" && !p.Thought {
-					answer.WriteString(p.Text)
-				}
-			}
-		}
-		if g := resp.GroundingMetadata; g != nil {
-			for _, c := range g.GroundingChunks {
-				if c != nil && c.Web != nil && c.Web.URI != "" {
-					res.Sources = append(res.Sources, Source{Title: c.Web.Title, URL: c.Web.URI})
-				}
-			}
-		}
-	}
-	res.Answer = strings.TrimSpace(answer.String())
-	if res.Answer == "" {
-		return Result{}, fmt.Errorf("the search found nothing")
-	}
-	return res, nil
+func (Unavailable) Search(context.Context, string) (Result, error) {
+	return Result{}, ErrUnavailable
 }
 
 // Static is a Searcher that always gives Result. Use it in tests, and
