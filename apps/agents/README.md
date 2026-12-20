@@ -64,9 +64,9 @@ curl -s localhost:8083/v1/agents/leads/runs -d '{
 | `max_leads` | 1 to 10, default 5 |
 | `companies` | Up to 10 to check first, each a `name` and a `website` |
 | `dry_run` | Find and report leads, but save none and leave the lead service alone |
-| `thinking` | How much the model thinks before each step: `off` (the default), `low`, `medium` or `high`. Qwen3 has only on and off: every level but `off` is on |
+| `thinking` | How much the model thinks before each step: `off` (the default), `low`, `medium` or `high`. `gpt-oss-20b` can't turn thinking fully off: with `off` it still writes a short note before each step. `gpt-6-luna` takes every level |
 
-Thinking is off by default because on a local model it's most of a run's time: one search in Boise took about 5 minutes with it. The tools make up for it by asking for the decision in steps (the quote, what goes against the brief, then the service), which the code checks. Checked by hand on 2026-12-20 with `qwen3:14b` and the brief "plumbers that still book by phone": in Portland, Oregon, it saved the one plumber whose site only says to call, in both runs, and passed on the four with online booking and one with an empty site. Results still vary between runs: in Denver, Colorado, one run saved nobody and another saved two HVAC companies on quotes that show no need ("We Design, Build & Optimize HVAC/R Systems"). Read the quote before you act on a lead.
+Thinking is off by default because on a local model it's most of a run's time: one search in Boise took about 5 minutes with it. The tools make up for it by asking for the decision in steps (the quote, what goes against the brief, then the service), which the code checks. Checked by hand on 2026-12-20 with `qwen3:14b` and the brief "plumbers that still book by phone": in Portland, Oregon, it saved the one plumber whose site only says to call, in both runs, and passed on the four with online booking and one with an empty site. Results still vary between runs: in Denver, Colorado, one run saved nobody and another saved two HVAC companies on quotes that show no need ("We Design, Build & Optimize HVAC/R Systems"). With `gpt-oss-20b` (the same brief, 7 runs on 2026-12-20), it saved the same Portland plumber in both runs and rightly saved nobody in one Boise run, but saved a Denver company whose quote says "Schedule Here", and 2 runs stopped on a tool call Ollama couldn't read (see "The model"). Read the quote before you act on a lead.
 
 ### What it works from
 
@@ -98,14 +98,14 @@ The output lists the `leads` (each with `name`, `website`, `domain`, `service`, 
 Every agent uses the same model, picked by `AGENTS_MODEL`:
 
 - `fake` (the default): answers without a key or network. It repeats your message to `hello`. It never calls tools, so a `leads` run finds nothing and says so. `make dev` and `make ci` use it, and the tests use it or a scripted model.
-- `ollama`: an open-weight model on [Ollama](https://ollama.com), through its OpenAI-compatible API (`/v1/chat/completions`) with tool calling ([`openai.go`](internal/llm/openai.go)). `AGENTS_OLLAMA_URL` is Ollama's address (default `http://localhost:11434`), `AGENTS_OLLAMA_MODEL` the model (default `qwen3:14b`, a 9.3 GB download; #537 compares it with others), `AGENTS_OLLAMA_TIMEOUT` caps one call (default `3m`), and `AGENTS_OLLAMA_API_KEY`, if set, is sent as a bearer token, for the token proxy in front of a home lab worker (#311). When Ollama isn't running, a run fails within seconds with "ollama isn't reachable … is it running?".
-- `openai`: the same adapter pointed at a hosted OpenAI-compatible API, such as DeepInfra, Groq or OpenRouter. Set `AGENTS_OPENAI_URL` (the API's root, usually ending in `/v1`), `AGENTS_OPENAI_MODEL` (the provider's name for the model) and `AGENTS_OPENAI_API_KEY` (a secret); none has a default, and the service refuses to start without all three. `AGENTS_OPENAI_TIMEOUT` caps one call (default `2m`). **It can cost money on every call, and it sends the prompts, the docs and the pages the agent reads to that provider, so the owner approves the provider and its cost before a real key is used.** Nothing switches to it by itself: when Ollama is down, a run fails.
+- `ollama`: an open-weight model on [Ollama](https://ollama.com), through its OpenAI-compatible API (`/v1/chat/completions`) with tool calling ([`openai.go`](internal/llm/openai.go)). `AGENTS_OLLAMA_URL` is Ollama's address (default `http://localhost:11434`), `AGENTS_OLLAMA_MODEL` the model (default `gpt-oss:20b`, a 13 GB download, the model the owner tests agents on locally so it costs nothing), `AGENTS_OLLAMA_TIMEOUT` caps one call (default `3m`), and `AGENTS_OLLAMA_API_KEY`, if set, is sent as a bearer token, for the token proxy in front of a home lab worker (#311). When Ollama isn't running, a run fails within seconds with "ollama isn't reachable … is it running?". `gpt-oss-20b` now and then writes a tool call Ollama can't read; the run then stops with "error parsing tool call" (2 of 7 leads runs on 2026-12-20).
+- `openai`: the same adapter pointed at a hosted OpenAI-compatible API. For customer chatbots and automations we use OpenAI's `gpt-6-luna` ($0.10 per 1M input tokens, $0.50 per 1M output, on 2026-12-20), straight from OpenAI rather than through a reseller: `AGENTS_OPENAI_URL=https://api.openai.com/v1` and `AGENTS_OPENAI_MODEL=gpt-6-luna`. A leads run used about 59,000 tokens on average, about 0.6¢ on Luna. Set `AGENTS_OPENAI_URL` (the API's root, usually ending in `/v1`), `AGENTS_OPENAI_MODEL` (the provider's name for the model) and `AGENTS_OPENAI_API_KEY` (a secret); none has a default, and the service refuses to start without all three. `AGENTS_OPENAI_TIMEOUT` caps one call (default `2m`). **It can cost money on every call, and it sends the prompts, the docs and the pages the agent reads to that provider, so the owner approves the provider and its cost before a real key is used.** Nothing switches to it by itself: when Ollama is down, a run fails.
 - `gemini`: Gemini through the Gemini API, with `GEMINI_API_KEY` (a secret) and `GEMINI_MODEL` (default `gemini-3.1-flash-lite`). There's no key project for now: the agents use local models first (#310), and the unbilled Gemini project was removed (#539). Never use a key from the admin, dev or prod project, which have billing; see the root README's "Gemini API key".
 
 ```sh
-ollama pull qwen3:14b      # then give it a longer context, below
+ollama pull gpt-oss:20b    # then give it a longer context, below
 make run-agents AGENTS_MODEL=ollama AGENTS_SEARCH=osm
-make run-agents AGENTS_MODEL=gemini GEMINI_API_KEY=...
+make run-agents AGENTS_MODEL=openai AGENTS_OPENAI_URL=https://api.openai.com/v1 AGENTS_OPENAI_MODEL=gpt-6-luna AGENTS_SEARCH=osm   # key in .env
 ```
 
 Put the settings after `make run-agents`: in front of it, a value in `.env` overrides them.
@@ -113,14 +113,14 @@ Put the settings after `make run-agents`: in front of it, a value in `.env` over
 **Set up Ollama for the agents.** Ollama runs a model with a 4096-token context unless told otherwise, and cuts a longer prompt down without an error. With all three docs the leads agent's instruction alone was about 11,000 tokens, and every page it reads adds more: a run that read 5 pages reached 16,430. The OpenAI-compatible API can't ask for a longer context per request, so make a variant of the model that has it:
 
 ```sh
-printf 'FROM qwen3:14b\nPARAMETER num_ctx 24576\nPARAMETER num_thread 8\n' > /tmp/qwen3-agents.Modelfile
-ollama create qwen3-agents -f /tmp/qwen3-agents.Modelfile
-make run-agents AGENTS_MODEL=ollama AGENTS_OLLAMA_MODEL=qwen3-agents AGENTS_SEARCH=osm
+printf 'FROM gpt-oss:20b\nPARAMETER num_ctx 24576\nPARAMETER num_thread 8\n' > /tmp/gpt-oss-agents.Modelfile
+ollama create gpt-oss-agents -f /tmp/gpt-oss-agents.Modelfile
+make run-agents AGENTS_MODEL=ollama AGENTS_OLLAMA_MODEL=gpt-oss-agents AGENTS_SEARCH=osm
 ```
 
 The variant shares the model's files, so it takes no extra disk. Setting `OLLAMA_CONTEXT_LENGTH` where Ollama runs works too, but leaves the thread count alone. The adapter checks Ollama's `/api/ps` when a prompt is long, and fails the call if the prompt filled the context, so a run stops with that advice instead of answering from half an instruction.
 
-Both settings matter when the model doesn't fit the GPU. `qwen3:14b` with a long context needs more than 12 GB, so some layers run on the CPU, and Ollama's default of one thread per core is slow there on a laptop with fast and slow cores. Measured on 2026-12-20 on the owner's laptop (RTX 5070 Ti 12 GB, Core Ultra 9 275HX, WSL), with a prompt of 9,961 tokens, one run each:
+Both settings matter when the model doesn't fit the GPU. `gpt-oss-agents` at 24K takes 15 GB, so 38% of it runs on the CPU, and Ollama's default of one thread per core is slow there on a laptop with fast and slow cores. With it (24K, `f16`, 8 threads), a leads dry run took 72 to 199 seconds and 9 to 19 model calls on 2026-12-20. The table below was measured the same day with `qwen3:14b`, the earlier default, on the owner's laptop (RTX 5070 Ti 12 GB, Core Ultra 9 275HX, WSL), with a prompt of 9,961 tokens, one run each:
 
 | Context | Context memory | Threads | On the GPU | Answer, tokens a second |
 |---|---|---|---|---|

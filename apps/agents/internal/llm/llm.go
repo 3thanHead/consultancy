@@ -21,11 +21,11 @@ import (
 // DefaultGeminiModel is the free-tier Flash-Lite model (#521).
 const DefaultGeminiModel = "gemini-3.1-flash-lite"
 
-// Ollama's defaults: its own address, and the largest Qwen3 that mostly fits
-// a 12 GB GPU. #537 compares it with other models.
+// Ollama's defaults: its own address, and gpt-oss-20b, the model the owner
+// tests agents on locally (it runs on a 12 GB GPU, partly on the CPU).
 const (
 	DefaultOllamaURL     = "http://localhost:11434"
-	DefaultOllamaModel   = "qwen3:14b"
+	DefaultOllamaModel   = "gpt-oss:20b"
 	DefaultOllamaTimeout = 3 * time.Minute
 )
 

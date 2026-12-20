@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-20: Test agents on gpt-oss-20b locally, and use GPT-6 Luna for customers
+
+**Decision:** the owner tests agents on `gpt-oss:20b` in local Ollama, so testing costs nothing, and it is the default `AGENTS_OLLAMA_MODEL`. Customer chatbots, automations and agentic workflows will use OpenAI's `gpt-6-luna` through `AGENTS_MODEL=openai`, bought from OpenAI itself, not through a reseller. Social media content (#555) is made on the laptop with FLUX 3 Image Klein (images) and FramePack (video) in ComfyUI. This replaces the Qwen3 14B default in the entry below; the adapter itself is unchanged. (#536)
+
+**Why:** hosted models had to be cheap and sold by the company that makes them. On 2026-12-20, `gpt-6-luna` cost $0.10 per 1M input tokens and $0.50 per 1M output; Gemini 3.5 Flash-Lite, the closest rival, $0.30 and $2.50, so 3 to 4 times as much for our mostly-input work. Luna also scored higher on the closest public tests of agent work (Artificial Analysis: 46% against 34% on automating business tasks, though at its highest thinking level). OpenAI doesn't host its open models, and Google hosts them only in a billed Cloud project. Locally, nothing as good as Luna fits a 12 GB GPU: Qwen4 35B matches it on paper but is a 37 GB download. On the same leads briefs, Gemma 4 26B stopped with an empty answer in 2 of 5 runs, and `gpt-oss-20b` found the right Portland plumber in both runs, crashed in 2 of 7 on tool calls Ollama couldn't read, and scores above `qwen3:14b` on every published test the two share.
+
+**What it means:** a fresh setup pulls `gpt-oss:20b` (13 GB) and makes the 24K-context variant in the agents README. A Luna key is the owner's, kept in `.env`, and a paid run needs the owner's approval; it hasn't been tested with our agents yet. Prompts tuned on `gpt-oss-20b` may behave differently on Luna, so check them on Luna before customers use them. Known follow-ups: retry a tool call Ollama can't read, and turn on OpenAI's strict tool calls. FLUX 3 Image Klein's license allows commercial use only under US$5M revenue, and FramePack's model carries Tencent's HunyuanVideo license, which excludes the EU, UK and South Korea.
+
 ## 2026-12-20: Run the agents on Qwen3 14B, with a hosted API as a separate choice
 
 **Decision:** `AGENTS_MODEL=ollama` uses `qwen3:14b` by default. `AGENTS_MODEL=openai` points the same adapter at a hosted OpenAI-compatible API, by URL, model name and key. It's off by default, nothing falls back to it, and the owner approves the provider and its cost before a real key is used. (#536)
