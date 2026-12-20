@@ -14,7 +14,7 @@ const minOllamaContext = 2048
 
 // checkOllamaContext fails a call whose prompt filled the model's context.
 // Ollama keeps a prompt that's too long to its context length (4096 tokens
-// unless OLLAMA_CONTEXT_LENGTH says otherwise) by dropping part of it, with
+// unless OLLAMA_CONTEXT_LENGTH or the model says otherwise) by dropping part of it, with
 // no error: an agent would lose its instruction and answer nonsense. The
 // OpenAI-compatible API can't ask for a longer context, so the fix is on
 // the Ollama side. If Ollama can't say what the context is (an older
@@ -28,7 +28,7 @@ func (m *OpenAI) checkOllamaContext(ctx context.Context, promptTokens int32) err
 		return nil
 	}
 	return fmt.Errorf("the prompt filled the model's context of %d tokens, so Ollama cut part of it off: "+
-		"give Ollama a longer context, such as OLLAMA_CONTEXT_LENGTH=32768 (see the agents README, \"The model\")", limit)
+		"give it a longer context, with a model variant or OLLAMA_CONTEXT_LENGTH (see \"Set up Ollama for the agents\" in the agents README)", limit)
 }
 
 // ollamaContextLength asks Ollama for the context length the model is

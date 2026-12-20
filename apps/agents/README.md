@@ -75,12 +75,34 @@ Every agent uses the same model, picked by `AGENTS_MODEL`:
 - `gemini`: Gemini through the Gemini API, with `GEMINI_API_KEY` (a secret) and `GEMINI_MODEL` (default `gemini-3.1-flash-lite`). There's no key project for now: the agents use local models first (#310), and the unbilled Gemini project was removed (#539). Never use a key from the admin, dev or prod project, which have billing; see the root README's "Gemini API key".
 
 ```sh
-ollama pull qwen3:14b
+ollama pull qwen3:14b      # then give it a longer context, below
 AGENTS_MODEL=ollama AGENTS_SEARCH=osm make run-agents
 AGENTS_MODEL=gemini GEMINI_API_KEY=... make run-agents
 ```
 
-**Give Ollama a longer context.** Ollama runs a model with a 4096-token context unless told otherwise, and cuts a longer prompt down without an error. The leads agent's instruction alone, with the docs, is about 10,000 tokens, and every page it reads adds more, so set `OLLAMA_CONTEXT_LENGTH=32768` where Ollama runs (with the systemd service, `sudo systemctl edit ollama`, add `Environment="OLLAMA_CONTEXT_LENGTH=32768"` under `[Service]`, then `sudo systemctl restart ollama`). The OpenAI-compatible API can't ask for it per request. The adapter checks Ollama's `/api/ps` when a prompt is that long, and fails the call if the prompt filled the context, so a run stops with that advice instead of answering from half an instruction.
+**Set up Ollama for the agents.** Ollama runs a model with a 4096-token context unless told otherwise, and cuts a longer prompt down without an error. The leads agent's instruction alone, with the docs, is about 11,000 tokens, and every page it reads adds more: a run that read 5 pages reached 16,430. The OpenAI-compatible API can't ask for a longer context per request, so make a variant of the model that has it:
+
+```sh
+printf 'FROM qwen3:14b\nPARAMETER num_ctx 24576\nPARAMETER num_thread 8\n' > /tmp/qwen3-agents.Modelfile
+ollama create qwen3-agents -f /tmp/qwen3-agents.Modelfile
+AGENTS_MODEL=ollama AGENTS_OLLAMA_MODEL=qwen3-agents AGENTS_SEARCH=osm make run-agents
+```
+
+The variant shares the model's files, so it takes no extra disk. Setting `OLLAMA_CONTEXT_LENGTH` where Ollama runs works too, but leaves the thread count alone. The adapter checks Ollama's `/api/ps` when a prompt is long, and fails the call if the prompt filled the context, so a run stops with that advice instead of answering from half an instruction.
+
+Both settings matter when the model doesn't fit the GPU. `qwen3:14b` with a long context needs more than 12 GB, so some layers run on the CPU, and Ollama's default of one thread per core is slow there on a laptop with fast and slow cores. Measured on 2026-12-20 on the owner's laptop (RTX 5070 Ti 12 GB, Core Ultra 9 275HX, WSL), with a prompt of 9,961 tokens, one run each:
+
+| Context | Context memory | Threads | On the GPU | Answer, tokens a second |
+|---|---|---|---|---|
+| 32K | `f16` (default) | 24 (default) | 69% | 2.1 |
+| 32K | `f16` | 8 | 69% | 8.6 |
+| 32K | `q8_0` | 8 | 82% | 13.2 |
+| 24K | `f16` | 8 | 76% | 10.6 |
+| 24K | `q8_0` | 24 (default) | 89% | 5.8 |
+| **24K** | **`q8_0`** | **8** | **89%** | **20.1** |
+| 16K | `q8_0` | 24 (default) | 100% | 34.3 |
+
+At 2 tokens a second a leads run's first call takes longer than `AGENTS_OLLAMA_TIMEOUT` and the run stops. `q8_0` compresses the context's memory and about doubles the speed at 24K; it's a setting of the Ollama server, not the model: `sudo systemctl edit ollama`, add `Environment="OLLAMA_FLASH_ATTENTION=1" "OLLAMA_KV_CACHE_TYPE=q8_0"` under `[Service]`, then `sudo systemctl restart ollama`. 16K fits the GPU whole but is too short for a leads run. With the 24K `q8_0` setup, a leads dry run (2 leads, 3 searches, 5 pages, 5 model calls) took 3 minutes 52 seconds.
 
 `AGENTS_MAX_REQUESTS_PER_MINUTE` (default 10) and `AGENTS_MAX_REQUESTS_PER_DAY` (default 400) cap model calls from all agents together, whichever model they use; with Gemini, keep them below the project's limits in AI Studio. A call over the minute cap waits for a slot; over the day cap it fails until midnight Pacific, and a leads run stops, keeping the leads it saved. The counts are per instance and start again on restart; shared caps come with #521. A leads run makes up to 35 model calls (30 of its own and 5 searches), so the defaults allow about 11 full runs a day.
 

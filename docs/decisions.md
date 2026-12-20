@@ -8,7 +8,7 @@ Why the platform is built the way it is. Each entry records one decision: what w
 
 **Why:** Qwen3 14B (9.3 GB) is the largest Qwen3 that mostly fits the laptop's 12 GB GPU: the next size up, 30B, is 18.6 GB, and there is no 20B. A hosted API runs the same kind of open-weight model when the laptop is off or too slow, but it costs money per call and sends the prompts and the pages the agents read to the provider. So switching is a setting someone changes, not something the code does when Ollama is down.
 
-**What it means:** the service refuses to start on `openai` without its URL, model and key, and says which is missing. The request caps apply to every model. With `AGENTS_SEARCH=osm` (#529), any model can search for companies; with the default search, only Gemini can, and the others check the companies in the brief. #537 still compares Qwen3 14B with other models.
+**What it means:** the service refuses to start on `openai` without its URL, model and key, and says which is missing. The request caps apply to every model. With `AGENTS_SEARCH=osm` (#529), any model can search for companies; with the default search, only Gemini can, and the others check the companies in the brief. With a context long enough for a leads run, part of the model runs on the CPU: the agents README has the Ollama settings that took it from 2 to 20 tokens a second on the laptop. #537 still compares Qwen3 14B with other models.
 
 ## 2026-12-18: Reach Ollama through our own OpenAI-compatible model adapter
 
