@@ -1,10 +1,12 @@
 // Package search finds businesses on the web for agents. Searcher is the
-// interface; Gemini searches with Gemini's built-in Google Search tool, and
-// Static answers from memory, for local runs and tests.
+// interface; Gemini searches with Gemini's built-in Google Search tool,
+// Unavailable stands in for models that have no search of their own (such as
+// those on Ollama), and Static answers from memory, for local runs and tests.
 package search
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -84,6 +86,19 @@ func (s *Gemini) Search(ctx context.Context, query string) (Result, error) {
 		return Result{}, fmt.Errorf("the search found nothing")
 	}
 	return res, nil
+}
+
+// ErrUnavailable is what Unavailable answers. An agent gets it as the
+// tool's error, so its wording tells the model what to do instead.
+var ErrUnavailable = errors.New("web search isn't available with this model: check the companies in the brief, or finish")
+
+// Unavailable is a Searcher for models with no web search: every search
+// fails with ErrUnavailable. A search provider for them is still to come.
+type Unavailable struct{}
+
+// Search implements Searcher.
+func (Unavailable) Search(context.Context, string) (Result, error) {
+	return Result{}, ErrUnavailable
 }
 
 // Static is a Searcher that always gives Result. Use it in tests, and

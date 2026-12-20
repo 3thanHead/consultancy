@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-18: Reach Ollama through our own OpenAI-compatible model adapter
+
+**Decision:** `AGENTS_MODEL=ollama` uses `llm.OpenAI`, our own `model.LLM` for OpenAI-compatible chat completions with tool calling, pointed at Ollama's `/v1`. (#536)
+
+**Why:** ADK for Go ships only Gemini and Apigee models, not the OpenAI-compatible adapter the Python ADK has, which "Build every AI agent with ADK for Go" (2026-12-13) expected. Ollama's native `/api/chat` could set the context length per request, but the OpenAI format is the one hosted providers of open-weight models and the coming LLM gateway (#227) also speak, so the same model can later run hosted through the same adapter, by URL and key.
+
+**What it means:** the context length is set on the Ollama side (`OLLAMA_CONTEXT_LENGTH`), not per request, and the adapter fails a call whose prompt filled the context instead of letting Ollama cut it silently. The adapter doesn't stream. Only Gemini has web search built in, so with Ollama the leads agent checks the companies in its brief until a search provider is added.
+
 ## 2026-12-18: Coordinate parallel Claude Code sessions with a local session board
 
 **Decision:** before changing code, each Claude Code session claims its ticket on a session board (`.claude/board/board.md` in the main checkout, gitignored), through `.claude/skills/session-board/scripts/board.sh`. A claim gets its own worktree in `.claude/worktrees/` on a branch from `origin/develop`, and one PR into `develop`. Claims record the paths each session changes, and locks cover what the sessions share on the machine: the local stack, bulk board edits and the release. (#541)

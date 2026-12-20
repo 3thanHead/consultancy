@@ -39,10 +39,15 @@ func main() {
 // web, search, the consultancy's docs and the lead service), then each
 // agent from those, then the registry that runs them.
 func run(cfg config.Config, log *slog.Logger) error {
+	kind := config.String("AGENTS_MODEL", "fake")
 	base, err := llm.New(context.Background(), llm.Config{
-		Kind:         config.String("AGENTS_MODEL", "fake"),
-		GeminiModel:  config.String("GEMINI_MODEL", llm.DefaultGeminiModel),
-		GeminiAPIKey: config.SecretString("GEMINI_API_KEY", ""),
+		Kind:          kind,
+		GeminiModel:   config.String("GEMINI_MODEL", llm.DefaultGeminiModel),
+		GeminiAPIKey:  config.SecretString("GEMINI_API_KEY", ""),
+		OllamaURL:     config.String("AGENTS_OLLAMA_URL", llm.DefaultOllamaURL),
+		OllamaModel:   config.String("AGENTS_OLLAMA_MODEL", llm.DefaultOllamaModel),
+		OllamaAPIKey:  config.SecretString("AGENTS_OLLAMA_API_KEY", ""),
+		OllamaTimeout: config.Duration("AGENTS_OLLAMA_TIMEOUT", llm.DefaultOllamaTimeout),
 	})
 	if err != nil {
 		return fmt.Errorf("model: %w", err)
@@ -68,6 +73,12 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	log.Info("agents docs", "dir", docsDir, "services", docs.Services)
 	leadStore := lead.NewClient(config.String("LEAD_URL", "http://localhost:8082"))
+	// Only Gemini can search the web (with its own Google Search tool);
+	// with any other model, a leads run checks the companies in its brief.
+	var searcher search.Searcher = search.Unavailable{}
+	if kind == "gemini" {
+		searcher = search.NewGemini(model)
+	}
 
 	helloAgent, err := hello.New(model)
 	if err != nil {
@@ -75,7 +86,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	leadsAgent, err := leads.New(leads.Config{
 		Model:     model,
-		Search:    search.NewGemini(model),
+		Search:    searcher,
 		Fetch:     fetcher,
 		Leads:     leadStore,
 		Knowledge: docs,

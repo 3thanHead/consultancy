@@ -53,7 +53,7 @@ The agent is an ADK `llmagent` with three tools, in [`harness.go`](internal/agen
 
 | Tool | Does |
 |---|---|
-| `search_web` | Searches Google through Gemini's built-in search tool ([`search`](internal/search/search.go)), and returns the businesses it found and the pages they came from |
+| `search_web` | Searches Google through Gemini's built-in search tool ([`search`](internal/search/search.go)), and returns the businesses it found and the pages they came from. Other models have no search of their own, so with them it tells the model to check the companies in the brief instead: give an Ollama run its `companies` |
 | `read_website` | Reads one page of a company's site as text, with emails and phone numbers removed, and says if the company is already a lead (then it doesn't read the page at all) |
 | `save_lead` | Saves a company as a lead with source `research_agent`, stage `new`, and the service, the reasons, the evidence and the brief in its notes. Staff accept or decline it on the lead dashboard |
 
@@ -70,13 +70,18 @@ The output lists the `leads` (each with `name`, `website`, `domain`, `service`, 
 Every agent uses the same model, picked by `AGENTS_MODEL`:
 
 - `fake` (the default): answers without a key or network. It repeats your message to `hello`. It never calls tools, so a `leads` run finds nothing and says so. `make dev` and `make ci` use it, and the tests use it or a scripted model.
+- `ollama`: an open-weight model on [Ollama](https://ollama.com), through its OpenAI-compatible API (`/v1/chat/completions`) with tool calling ([`openai.go`](internal/llm/openai.go)). `AGENTS_OLLAMA_URL` is Ollama's address (default `http://localhost:11434`), `AGENTS_OLLAMA_MODEL` the model (default `llama3.2:3b`; #537 picks the real ones), `AGENTS_OLLAMA_TIMEOUT` caps one call (default `3m`), and `AGENTS_OLLAMA_API_KEY`, if set, is sent as a bearer token, for the token proxy in front of a home lab worker (#311). The adapter speaks plain OpenAI chat completions, so other compatible APIs work by URL and key too. When Ollama isn't running, a run fails within seconds with "ollama isn't reachable … is it running?".
 - `gemini`: Gemini through the Gemini API, with `GEMINI_API_KEY` (a secret) and `GEMINI_MODEL` (default `gemini-3.1-flash-lite`). There's no key project for now: the agents use local models first (#310), and the unbilled Gemini project was removed (#539). Never use a key from the admin, dev or prod project, which have billing; see the root README's "Gemini API key".
 
 ```sh
+ollama pull llama3.2:3b
+AGENTS_MODEL=ollama make run-agents
 AGENTS_MODEL=gemini GEMINI_API_KEY=... make run-agents
 ```
 
-`AGENTS_MAX_REQUESTS_PER_MINUTE` (default 10) and `AGENTS_MAX_REQUESTS_PER_DAY` (default 400) cap model calls from all agents together; keep them below the project's limits in AI Studio. A call over the minute cap waits for a slot; over the day cap it fails until midnight Pacific, and a leads run stops, keeping the leads it saved. The counts are per instance and start again on restart; shared caps come with #521. A leads run makes up to 35 model calls (30 of its own and 5 searches), so the defaults allow about 11 full runs a day.
+**Give Ollama a longer context.** Ollama runs a model with a 4096-token context unless told otherwise, and cuts a longer prompt down without an error. The leads agent's instruction alone, with the docs, is about 10,000 tokens, and every page it reads adds more, so set `OLLAMA_CONTEXT_LENGTH=32768` where Ollama runs (with the systemd service, `sudo systemctl edit ollama`, add `Environment="OLLAMA_CONTEXT_LENGTH=32768"` under `[Service]`, then `sudo systemctl restart ollama`). The OpenAI-compatible API can't ask for it per request. The adapter checks Ollama's `/api/ps` when a prompt is that long, and fails the call if the prompt filled the context, so a run stops with that advice instead of answering from half an instruction.
+
+`AGENTS_MAX_REQUESTS_PER_MINUTE` (default 10) and `AGENTS_MAX_REQUESTS_PER_DAY` (default 400) cap model calls from all agents together, whichever model they use; with Gemini, keep them below the project's limits in AI Studio. A call over the minute cap waits for a slot; over the day cap it fails until midnight Pacific, and a leads run stops, keeping the leads it saved. The counts are per instance and start again on restart; shared caps come with #521. A leads run makes up to 35 model calls (30 of its own and 5 searches), so the defaults allow about 11 full runs a day.
 
 ## Layout
 
@@ -89,8 +94,8 @@ Shared code sits at the root of `internal/`, one package per job; each agent's p
 | [`agents/<name>`](internal/agents/) | agent | One agent: input and output types, harness (tools and rules), `prompts/` |
 | [`agentkit`](internal/agentkit/) | kit | The `Agent` contract, input decoding, prompts, the ADK runner, `ModelBudget` and `LogToolErrors` |
 | [`lead`](internal/lead/) | repository | Leads through the lead service (`Store`, `Client`, `MemoryStore`) |
-| [`llm`](internal/llm/) | integration | The model: fake or Gemini, with the request caps |
-| [`search`](internal/search/) | integration | Web search: `Gemini` and the `Static` fake |
+| [`llm`](internal/llm/) | integration | The model: fake, Ollama (any OpenAI-compatible API) or Gemini, with the request caps |
+| [`search`](internal/search/) | integration | Web search: `Gemini`, `Unavailable` for other models, and the `Static` fake |
 | [`web`](internal/web/) | integration | Reading pages safely: robots.txt, no private addresses, `Redact` |
 | [`knowledge`](internal/knowledge/) | integration | The consultancy's docs, with the services from `services.md` |
 

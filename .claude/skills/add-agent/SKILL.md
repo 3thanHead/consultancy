@@ -18,7 +18,7 @@ Shared code sits at the root of `apps/agents/internal/`, one package per job. An
 | Agent | `agents/<name>` | The agent: its input and output types (its model), its harness (tools and their rules), and `prompts/`. |
 | Kit | `agentkit` | The `Agent` contract, `DecodeInput` and `Invalid`, prompt loading, the ADK runner (`NewRunner`, `RunText`), and harness pieces: `ModelBudget` and `LogToolErrors`. |
 | Repository | `lead` | Leads, through the lead service's API (`Store`, `Client`, `MemoryStore`). Agents never reach another service's database. |
-| Integrations | `llm`, `search`, `web`, `knowledge` | The model (fake or Gemini, with request caps), web search, reading web pages safely, and the consultancy's docs (`docs/services.md` and others). |
+| Integrations | `llm`, `search`, `web`, `knowledge` | The model (fake, Ollama or Gemini, with request caps), web search, reading web pages safely, and the consultancy's docs (`docs/services.md` and others). |
 
 Dependency rules:
 
@@ -86,7 +86,7 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
    - `search.Static`, `lead.MemoryStore`, and `httptest` servers for web pages, with `web.FetcherConfig{AllowPrivate: true}`;
    - test the **rules**, not the model: each guard refuses what it should, budgets stop the run, a dry run writes nothing, and personal data never reaches the model.
 5. Document it: a row in the README's agent table, its input, output and run cost, and, when the design changes, the agents part of `docs/system-architecture.md`.
-6. Run `make ci`. A live check with `AGENTS_MODEL=gemini` is manual: use `dry_run`, and never call Gemini or the web from a test.
+6. Run `make ci`. A live check with `AGENTS_MODEL=ollama` (or `gemini`) is manual: use `dry_run`, and never call a model or the web from a test.
 
 ## Sources
 
