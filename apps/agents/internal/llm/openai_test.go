@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -389,5 +390,59 @@ func TestLimitCapsTheOpenAIModel(t *testing.T) {
 	}
 	if len(cs.requests) != 1 {
 		t.Errorf("the API got %d requests, want 1", len(cs.requests))
+	}
+}
+
+func TestNewHostedOpenAI(t *testing.T) {
+	cs, srv := newChatServer(t, textAnswer("ok"))
+	key := config.NewSecret("hosted-key")
+	m, err := New(context.Background(), Config{
+		Kind: "openai", OpenAIURL: srv.URL + "/v1/", OpenAIModel: "qwen/qwen3-14b", OpenAIAPIKey: key, OpenAITimeout: DefaultOpenAITimeout,
+		// Ollama's settings are always there (they have defaults) and must not be used.
+		OllamaURL: "http://127.0.0.1:1", OllamaModel: DefaultOllamaModel,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := generate(t, m, &model.LLMRequest{
+		Contents: []*genai.Content{genai.NewContentFromText("hi", genai.RoleUser)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := cs.request(0)["model"]; got != "qwen/qwen3-14b" {
+		t.Errorf("model = %v", got)
+	}
+	if h := cs.headers[0].Get("Authorization"); h != "Bearer hosted-key" {
+		t.Errorf("Authorization = %q", h)
+	}
+}
+
+func TestNewHostedOpenAINamesWhatIsMissing(t *testing.T) {
+	full := Config{Kind: "openai", OpenAIURL: "https://api.example.com/v1", OpenAIModel: "m", OpenAIAPIKey: config.NewSecret("hosted-key")}
+	tests := map[string]struct {
+		change func(*Config)
+		want   []string
+	}{
+		"no url":   {func(c *Config) { c.OpenAIURL = "" }, []string{"AGENTS_OPENAI_URL"}},
+		"no model": {func(c *Config) { c.OpenAIModel = "" }, []string{"AGENTS_OPENAI_MODEL"}},
+		"no key":   {func(c *Config) { c.OpenAIAPIKey = config.Secret{} }, []string{"AGENTS_OPENAI_API_KEY"}},
+		"nothing":  {func(c *Config) { *c = Config{Kind: "openai"} }, []string{"AGENTS_OPENAI_URL", "AGENTS_OPENAI_MODEL", "AGENTS_OPENAI_API_KEY"}},
+	}
+	for name, tt := range tests {
+		cfg := full
+		tt.change(&cfg)
+		_, err := New(context.Background(), cfg)
+		if err == nil {
+			t.Errorf("%s: got no error", name)
+			continue
+		}
+		for _, setting := range []string{"AGENTS_OPENAI_URL", "AGENTS_OPENAI_MODEL", "AGENTS_OPENAI_API_KEY"} {
+			if got := strings.Contains(err.Error(), setting); got != slices.Contains(tt.want, setting) {
+				t.Errorf("%s: error %q, names %s = %v", name, err, setting, got)
+			}
+		}
+		if strings.Contains(err.Error(), "hosted-key") {
+			t.Errorf("%s: the error shows the key: %v", name, err)
+		}
 	}
 }

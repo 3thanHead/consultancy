@@ -48,6 +48,10 @@ func run(cfg config.Config, log *slog.Logger) error {
 		OllamaModel:   config.String("AGENTS_OLLAMA_MODEL", llm.DefaultOllamaModel),
 		OllamaAPIKey:  config.SecretString("AGENTS_OLLAMA_API_KEY", ""),
 		OllamaTimeout: config.Duration("AGENTS_OLLAMA_TIMEOUT", llm.DefaultOllamaTimeout),
+		OpenAIURL:     config.String("AGENTS_OPENAI_URL", ""),
+		OpenAIModel:   config.String("AGENTS_OPENAI_MODEL", ""),
+		OpenAIAPIKey:  config.SecretString("AGENTS_OPENAI_API_KEY", ""),
+		OpenAITimeout: config.Duration("AGENTS_OPENAI_TIMEOUT", llm.DefaultOpenAITimeout),
 	})
 	if err != nil {
 		return fmt.Errorf("model: %w", err)
@@ -55,7 +59,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	perMinute := config.Int("AGENTS_MAX_REQUESTS_PER_MINUTE", 10)
 	perDay := config.Int("AGENTS_MAX_REQUESTS_PER_DAY", 400)
 	model := llm.Limit(base, perMinute, perDay)
-	log.Info("agents model", "model", model.Name(), "max_per_minute", perMinute, "max_per_day", perDay)
+	log.Info("agents model", "kind", kind, "model", model.Name(), "max_per_minute", perMinute, "max_per_day", perDay)
 
 	fetcher := web.NewFetcher(web.FetcherConfig{
 		UserAgent: config.String("AGENTS_USER_AGENT", "ConsultancyBot/0.1"),
@@ -73,12 +77,29 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	log.Info("agents docs", "dir", docsDir, "services", docs.Services)
 	leadStore := lead.NewClient(config.String("LEAD_URL", "http://localhost:8082"))
-	// Only Gemini can search the web (with its own Google Search tool);
-	// with any other model, a leads run checks the companies in its brief.
-	var searcher search.Searcher = search.Unavailable{}
-	if kind == "gemini" {
-		searcher = search.NewGemini(model)
+	// AGENTS_SEARCH picks web search: "model" uses the model's own search, which
+	// only Gemini has (Google Search), and "osm" searches OpenStreetMap, which
+	// is free, needs no key and works with any model (#529). Without a search,
+	// a leads run checks the companies in its brief.
+	searchKind := config.String("AGENTS_SEARCH", "model")
+	var searcher search.Searcher
+	switch searchKind {
+	case "model":
+		searcher = search.Unavailable{}
+		if kind == "gemini" {
+			searcher = search.NewGemini(model)
+		}
+	case "osm":
+		searcher = search.NewOSM(search.OSMConfig{
+			NominatimURL: config.String("AGENTS_OSM_NOMINATIM_URL", search.DefaultNominatimURL),
+			OverpassURLs: strings.Split(config.String("AGENTS_OSM_OVERPASS_URLS", strings.Join(search.DefaultOverpassURLs, ",")), ","),
+			UserAgent:    config.String("AGENTS_USER_AGENT", "ConsultancyBot/0.1"),
+			Timeout:      config.Duration("AGENTS_SEARCH_TIMEOUT", 45*time.Second),
+		})
+	default:
+		return fmt.Errorf("AGENTS_SEARCH=%q: use model or osm", searchKind)
 	}
+	log.Info("agents search", "search", searchKind)
 
 	helloAgent, err := hello.New(model)
 	if err != nil {

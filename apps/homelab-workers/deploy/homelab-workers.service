@@ -1,0 +1,33 @@
+# The home lab worker's proxy in front of Ollama (apps/homelab-workers).
+# Install: see apps/homelab-workers/README.md, "Set up a worker".
+[Unit]
+Description=Home lab worker: Ollama behind a token, for the tunnel
+Wants=ollama.service
+After=network.target ollama.service
+
+[Service]
+ExecStart=/usr/local/bin/homelab-workers
+EnvironmentFile=/etc/homelab-workers.env
+Restart=always
+RestartSec=5
+
+# It needs no files, no privileges and no other machine.
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Talk only to this machine: Ollama, and the tunnel's end of the connection.
+# Where the kernel can't enforce this, systemd logs a warning and goes on;
+# LISTEN_HOST and the Ollama URL are checked for loopback either way.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

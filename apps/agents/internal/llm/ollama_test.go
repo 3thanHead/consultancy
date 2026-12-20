@@ -25,7 +25,7 @@ func ollamaServer(t *testing.T, promptTokens, contextLength int) *httptest.Serve
 		mux.HandleFunc("GET /api/ps", func(w http.ResponseWriter, _ *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"models": []any{
 				map[string]any{"name": "other:1b", "model": "other:1b", "context_length": 999999},
-				map[string]any{"name": "llama3.2:3b", "model": "llama3.2:3b", "context_length": contextLength},
+				map[string]any{"name": "qwen3:14b", "model": "qwen3:14b", "context_length": contextLength},
 			}})
 		})
 	}
@@ -47,7 +47,7 @@ func TestOllamaFailsAPromptThatFilledTheContext(t *testing.T) {
 	}
 	for _, tt := range tests {
 		srv := ollamaServer(t, tt.promptTokens, tt.context)
-		m, err := New(context.Background(), Config{Kind: "ollama", OllamaURL: srv.URL, OllamaModel: "llama3.2:3b", OllamaTimeout: DefaultOllamaTimeout})
+		m, err := New(context.Background(), Config{Kind: "ollama", OllamaURL: srv.URL, OllamaModel: "qwen3:14b", OllamaTimeout: DefaultOllamaTimeout})
 		if err != nil {
 			t.Fatal(err)
 		}

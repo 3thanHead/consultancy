@@ -2,13 +2,21 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-20: Run the agents on Qwen3 14B, with a hosted API as a separate choice
+
+**Decision:** `AGENTS_MODEL=ollama` uses `qwen3:14b` by default. `AGENTS_MODEL=openai` points the same adapter at a hosted OpenAI-compatible API, by URL, model name and key. It's off by default, nothing falls back to it, and the owner approves the provider and its cost before a real key is used. (#536)
+
+**Why:** Qwen3 14B (9.3 GB) is the largest Qwen3 that mostly fits the laptop's 12 GB GPU: the next size up, 30B, is 18.6 GB, and there is no 20B. A hosted API runs the same kind of open-weight model when the laptop is off or too slow, but it costs money per call and sends the prompts and the pages the agents read to the provider. So switching is a setting someone changes, not something the code does when Ollama is down.
+
+**What it means:** the service refuses to start on `openai` without its URL, model and key, and says which is missing. The request caps apply to every model. With `AGENTS_SEARCH=osm` (#529), any model can search for companies; with the default search, only Gemini can, and the others check the companies in the brief. #537 still compares Qwen3 14B with other models.
+
 ## 2026-12-18: Reach Ollama through our own OpenAI-compatible model adapter
 
 **Decision:** `AGENTS_MODEL=ollama` uses `llm.OpenAI`, our own `model.LLM` for OpenAI-compatible chat completions with tool calling, pointed at Ollama's `/v1`. (#536)
 
 **Why:** ADK for Go ships only Gemini and Apigee models, not the OpenAI-compatible adapter the Python ADK has, which "Build every AI agent with ADK for Go" (2026-12-13) expected. Ollama's native `/api/chat` could set the context length per request, but the OpenAI format is the one hosted providers of open-weight models and the coming LLM gateway (#227) also speak, so the same model can later run hosted through the same adapter, by URL and key.
 
-**What it means:** the context length is set on the Ollama side (`OLLAMA_CONTEXT_LENGTH`), not per request, and the adapter fails a call whose prompt filled the context instead of letting Ollama cut it silently. The adapter doesn't stream. Only Gemini has web search built in, so with Ollama the leads agent checks the companies in its brief until a search provider is added.
+**What it means:** the context length is set on the Ollama side (`OLLAMA_CONTEXT_LENGTH`), not per request, and the adapter fails a call whose prompt filled the context instead of letting Ollama cut it silently. The adapter doesn't stream. Only Gemini has web search built in; with Ollama, the leads agent searches OpenStreetMap (#529) or checks the companies in its brief.
 
 ## 2026-12-18: Coordinate parallel Claude Code sessions with a local session board
 

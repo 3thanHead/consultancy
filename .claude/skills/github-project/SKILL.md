@@ -88,6 +88,7 @@ Finish #293 Update the scaffolding skills: test it, then open its PR. Should I s
   - a release PR into `main` merged: each open ticket the released PRs close gets a comment naming the release. If its Release QA check (the Playwright suite) passed on the merged commit, tickets in QA move to Done, and parents in QA whose open sub-issues are all Done follow; otherwise nothing moves.
 
   A PR that closes a ticket in QA (a fix after QA fails, say) moves it back to In Review. When a merge leaves every sub-issue of a parent in QA or Done (or closed), the parent moves to QA too, and so on up; it moves to Done with a release whose Release QA passed, or by hand after its end-to-end QA. Done tickets never move. Move the rest by hand: Backlog → Todo → In Progress as work starts (In Progress only while someone is working on it; take the next ticket from the top of Todo), back to Todo or Backlog when work stops, and QA → Done once the ticket has passed QA outside a release (the board then closes the issue); a release moves it only when its Release QA check passed. To catch a PR up by hand, run `REPO=3thanHead/consultancy .github/scripts/board-status.sh PR` (add `--dry-run` to only print the moves).
+- **A parent can go to QA before all its sub-issues.** When a parent's main part is done but some sub-issues are still open, because they're people work (handing leads to the closer, say) or can follow later, the workflow keeps the parent waiting. When the owner says the main part is done, run `scripts/parent-qa.sh N` (`--dry-run` first). It moves the parent to QA and leaves each open sub-issue at its status. It also comments on the parent listing those sub-issues, so its QA pass skips them. Such a parent reaches Done by hand after its QA, because a release only moves a parent whose open sub-issues are all Done. Don't use it on a parent whose open sub-issues are part of what it promises; finish or split those first.
 - **Failing tests move their tickets too.** The Nightly sanity workflow (`.github/workflows/sanity.yml`) runs every Playwright test against `develop` each night. A failing test's ticket (its `@ticket-N` tag) moves from QA back to In Progress with a comment; if the ticket is Done, a `BUG: <test title>` ticket opens in Todo, labelled `bug` and the feature's epic. Treat a `BUG:` ticket like any other: it takes its place in the board order by its epic.
 
 ### Titles
@@ -208,6 +209,9 @@ Take the session board's `github-board` lock (`session-board` skill) before a bu
 ## Single operations
 
 ```bash
+# Move a parent to QA while some sub-issues stay open (see "A parent can go to QA before all its sub-issues")
+.claude/skills/github-project/scripts/parent-qa.sh N --dry-run
+
 # Status (look up IDs; don't hard-code them)
 gh project view 9 --owner 3thanHead --format json --jq .id
 gh project field-list 9 --owner 3thanHead --format json --jq '.fields[] | select(.name=="Status")'

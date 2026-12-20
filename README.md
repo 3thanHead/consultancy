@@ -19,6 +19,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ├── apps/                # everything that runs: one folder per project
 │   ├── agents/          # Go: every AI agent, built with ADK
 │   ├── gateway/         # Go: public API, proxies to internal services
+│   ├── homelab-workers/ # Go: on a home lab worker, Ollama behind a token
 │   ├── lead/            # Go: leads: source, stage, company and contact
 │   ├── workflows/       # Go: business process state machine
 │   ├── site/            # web: the public website

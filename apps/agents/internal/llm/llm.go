@@ -1,6 +1,7 @@
 // Package llm picks the language model every agent uses: a fake one by
 // default, so the agents run locally and in tests with no key or network,
-// an open-weight model on Ollama (local or on the home lab), or Gemini.
+// an open-weight model on Ollama (local or on the home lab), one from a hosted
+// OpenAI-compatible API, or Gemini. Nothing switches between them by itself.
 package llm
 
 import (
@@ -20,17 +21,21 @@ import (
 // DefaultGeminiModel is the free-tier Flash-Lite model (#521).
 const DefaultGeminiModel = "gemini-3.1-flash-lite"
 
-// Ollama's defaults: its own address, and a small model that can call
-// tools. #537 picks the models the agents use.
+// Ollama's defaults: its own address, and the largest Qwen3 that mostly fits
+// a 12 GB GPU. #537 compares it with other models.
 const (
 	DefaultOllamaURL     = "http://localhost:11434"
-	DefaultOllamaModel   = "llama3.2:3b"
+	DefaultOllamaModel   = "qwen3:14b"
 	DefaultOllamaTimeout = 3 * time.Minute
 )
 
+// DefaultOpenAITimeout caps one call to a hosted API. Its URL, model and key
+// have no defaults: calls can cost money, so each is set on purpose.
+const DefaultOpenAITimeout = 2 * time.Minute
+
 // Config chooses the model.
 type Config struct {
-	// Kind is "fake" (the default), "ollama" or "gemini".
+	// Kind is "fake" (the default), "ollama", "openai" or "gemini".
 	Kind         string
 	GeminiModel  string
 	GeminiAPIKey config.Secret
@@ -41,6 +46,12 @@ type Config struct {
 	OllamaAPIKey config.Secret
 	// OllamaTimeout caps one model call.
 	OllamaTimeout time.Duration
+	// OpenAIURL is a hosted OpenAI-compatible API's root, usually ending in /v1.
+	OpenAIURL    string
+	OpenAIModel  string
+	OpenAIAPIKey config.Secret
+	// OpenAITimeout caps one model call.
+	OpenAITimeout time.Duration
 }
 
 // New returns the model that cfg.Kind names.
@@ -76,6 +87,27 @@ func New(ctx context.Context, cfg Config) (model.LLM, error) {
 			APIKey:     cfg.OllamaAPIKey,
 			Timeout:    cfg.OllamaTimeout,
 		})
+	case "openai":
+		var missing []string
+		if cfg.OpenAIURL == "" {
+			missing = append(missing, "AGENTS_OPENAI_URL")
+		}
+		if cfg.OpenAIModel == "" {
+			missing = append(missing, "AGENTS_OPENAI_MODEL")
+		}
+		if !cfg.OpenAIAPIKey.IsSet() {
+			missing = append(missing, "AGENTS_OPENAI_API_KEY")
+		}
+		if len(missing) > 0 {
+			return nil, fmt.Errorf("AGENTS_MODEL is openai but these are not set: %s", strings.Join(missing, ", "))
+		}
+		return NewOpenAI(OpenAIConfig{
+			Provider: "openai",
+			BaseURL:  cfg.OpenAIURL,
+			Model:    cfg.OpenAIModel,
+			APIKey:   cfg.OpenAIAPIKey,
+			Timeout:  cfg.OpenAITimeout,
+		})
 	}
-	return nil, fmt.Errorf(`AGENTS_MODEL is %q: use "fake", "ollama" or "gemini"`, cfg.Kind)
+	return nil, fmt.Errorf(`AGENTS_MODEL is %q: use "fake", "ollama", "openai" or "gemini"`, cfg.Kind)
 }

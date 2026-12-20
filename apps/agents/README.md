@@ -53,7 +53,7 @@ The agent is an ADK `llmagent` with three tools, in [`harness.go`](internal/agen
 
 | Tool | Does |
 |---|---|
-| `search_web` | Searches Google through Gemini's built-in search tool ([`search`](internal/search/search.go)), and returns the businesses it found and the pages they came from. Other models have no search of their own, so with them it tells the model to check the companies in the brief instead: give an Ollama run its `companies` |
+| `search_web` | Searches for one kind of business in one place ("accountants in Bristol") with the searcher `AGENTS_SEARCH` picks (see "Web search"), and returns the businesses it found and their websites |
 | `read_website` | Reads one page of a company's site as text, with emails and phone numbers removed, and says if the company is already a lead (then it doesn't read the page at all) |
 | `save_lead` | Saves a company as a lead with source `research_agent`, stage `new`, and the service, the reasons, the evidence and the brief in its notes. Staff accept or decline it on the lead dashboard |
 
@@ -70,18 +70,32 @@ The output lists the `leads` (each with `name`, `website`, `domain`, `service`, 
 Every agent uses the same model, picked by `AGENTS_MODEL`:
 
 - `fake` (the default): answers without a key or network. It repeats your message to `hello`. It never calls tools, so a `leads` run finds nothing and says so. `make dev` and `make ci` use it, and the tests use it or a scripted model.
-- `ollama`: an open-weight model on [Ollama](https://ollama.com), through its OpenAI-compatible API (`/v1/chat/completions`) with tool calling ([`openai.go`](internal/llm/openai.go)). `AGENTS_OLLAMA_URL` is Ollama's address (default `http://localhost:11434`), `AGENTS_OLLAMA_MODEL` the model (default `llama3.2:3b`; #537 picks the real ones), `AGENTS_OLLAMA_TIMEOUT` caps one call (default `3m`), and `AGENTS_OLLAMA_API_KEY`, if set, is sent as a bearer token, for the token proxy in front of a home lab worker (#311). The adapter speaks plain OpenAI chat completions, so other compatible APIs work by URL and key too. When Ollama isn't running, a run fails within seconds with "ollama isn't reachable … is it running?".
+- `ollama`: an open-weight model on [Ollama](https://ollama.com), through its OpenAI-compatible API (`/v1/chat/completions`) with tool calling ([`openai.go`](internal/llm/openai.go)). `AGENTS_OLLAMA_URL` is Ollama's address (default `http://localhost:11434`), `AGENTS_OLLAMA_MODEL` the model (default `qwen3:14b`, a 9.3 GB download; #537 compares it with others), `AGENTS_OLLAMA_TIMEOUT` caps one call (default `3m`), and `AGENTS_OLLAMA_API_KEY`, if set, is sent as a bearer token, for the token proxy in front of a home lab worker (#311). When Ollama isn't running, a run fails within seconds with "ollama isn't reachable … is it running?".
+- `openai`: the same adapter pointed at a hosted OpenAI-compatible API, such as DeepInfra, Groq or OpenRouter. Set `AGENTS_OPENAI_URL` (the API's root, usually ending in `/v1`), `AGENTS_OPENAI_MODEL` (the provider's name for the model) and `AGENTS_OPENAI_API_KEY` (a secret); none has a default, and the service refuses to start without all three. `AGENTS_OPENAI_TIMEOUT` caps one call (default `2m`). **It can cost money on every call, and it sends the prompts, the docs and the pages the agent reads to that provider, so the owner approves the provider and its cost before a real key is used.** Nothing switches to it by itself: when Ollama is down, a run fails.
 - `gemini`: Gemini through the Gemini API, with `GEMINI_API_KEY` (a secret) and `GEMINI_MODEL` (default `gemini-3.1-flash-lite`). There's no key project for now: the agents use local models first (#310), and the unbilled Gemini project was removed (#539). Never use a key from the admin, dev or prod project, which have billing; see the root README's "Gemini API key".
 
 ```sh
-ollama pull llama3.2:3b
-AGENTS_MODEL=ollama make run-agents
+ollama pull qwen3:14b
+AGENTS_MODEL=ollama AGENTS_SEARCH=osm make run-agents
 AGENTS_MODEL=gemini GEMINI_API_KEY=... make run-agents
 ```
 
 **Give Ollama a longer context.** Ollama runs a model with a 4096-token context unless told otherwise, and cuts a longer prompt down without an error. The leads agent's instruction alone, with the docs, is about 10,000 tokens, and every page it reads adds more, so set `OLLAMA_CONTEXT_LENGTH=32768` where Ollama runs (with the systemd service, `sudo systemctl edit ollama`, add `Environment="OLLAMA_CONTEXT_LENGTH=32768"` under `[Service]`, then `sudo systemctl restart ollama`). The OpenAI-compatible API can't ask for it per request. The adapter checks Ollama's `/api/ps` when a prompt is that long, and fails the call if the prompt filled the context, so a run stops with that advice instead of answering from half an instruction.
 
 `AGENTS_MAX_REQUESTS_PER_MINUTE` (default 10) and `AGENTS_MAX_REQUESTS_PER_DAY` (default 400) cap model calls from all agents together, whichever model they use; with Gemini, keep them below the project's limits in AI Studio. A call over the minute cap waits for a slot; over the day cap it fails until midnight Pacific, and a leads run stops, keeping the leads it saved. The counts are per instance and start again on restart; shared caps come with #521. A leads run makes up to 35 model calls (30 of its own and 5 searches), so the defaults allow about 11 full runs a day.
+
+## Web search
+
+The leads agent's `search_web` tool uses the searcher `AGENTS_SEARCH` picks:
+
+- `model` (the default): the model's own search, which only Gemini has (Google Search, [`search.go`](internal/search/search.go)). With any other model, `search_web` tells the agent to check the companies in the brief instead, so give the run its `companies` or use `osm`. Search grounding isn't on Gemini's free tier, and there's no Gemini key project for now.
+- `osm`: OpenStreetMap ([`osm.go`](internal/search/osm.go)), free and with no key (#529). A query is a kind of business and a place, "accountants in Bristol" or "plumbers near Austin, Texas". Nominatim finds the place, and Overpass lists that kind of business with a website in the place's bounding box, up to 20, each website once. A box is much faster for Overpass than the place's boundary, so results can include a neighbouring town. A place bigger than a large city (a state or a country) is refused, and the model is asked for a town or city in it. Kinds of business map to OpenStreetMap tags in `osmKinds`; an unknown kind or place gets an error that tells the model how to fix the query. Only a minority of businesses list a website on OpenStreetMap, so it finds fewer than a web search, but each one is real. It sends only the business's name, domain and town to the model, never the phone numbers or emails OpenStreetMap holds.
+
+Both OpenStreetMap services are run by volunteers, with usage policies: OSM keeps to one Nominatim request a second, caches each place, names itself with `AGENTS_USER_AGENT`, and tries each Overpass server in `AGENTS_OSM_OVERPASS_URLS` in turn (the main instance, then a mirror), twice round, when one is busy or down; then it tells the model to carry on without it. Overpass is often overloaded: on 2026-12-19 the main instance timed out and two other public mirrors were broken, while the mail.ru mirror answered a bounding-box search in about 11 seconds. A search took 30 to 40 seconds end to end, and gives up after 90. A leads run makes at most 5 searches. `AGENTS_SEARCH_TIMEOUT` (default 45s) bounds each request; `AGENTS_OSM_NOMINATIM_URL` points at another Nominatim. Results are © OpenStreetMap contributors, under the ODbL. The tests use a fake server and never reach OpenStreetMap.
+
+```sh
+AGENTS_SEARCH=osm make run-agents
+```
 
 ## Layout
 
@@ -94,8 +108,8 @@ Shared code sits at the root of `internal/`, one package per job; each agent's p
 | [`agents/<name>`](internal/agents/) | agent | One agent: input and output types, harness (tools and rules), `prompts/` |
 | [`agentkit`](internal/agentkit/) | kit | The `Agent` contract, input decoding, prompts, the ADK runner, `ModelBudget` and `LogToolErrors` |
 | [`lead`](internal/lead/) | repository | Leads through the lead service (`Store`, `Client`, `MemoryStore`) |
-| [`llm`](internal/llm/) | integration | The model: fake, Ollama (any OpenAI-compatible API) or Gemini, with the request caps |
-| [`search`](internal/search/) | integration | Web search: `Gemini`, `Unavailable` for other models, and the `Static` fake |
+| [`llm`](internal/llm/) | integration | The model: fake, Ollama, a hosted OpenAI-compatible API or Gemini, with the request caps |
+| [`search`](internal/search/) | integration | Web search: `Gemini`, `OSM` (OpenStreetMap), `Unavailable` for models with no search of their own, and the `Static` fake |
 | [`web`](internal/web/) | integration | Reading pages safely: robots.txt, no private addresses, `Redact` |
 | [`knowledge`](internal/knowledge/) | integration | The consultancy's docs, with the services from `services.md` |
 

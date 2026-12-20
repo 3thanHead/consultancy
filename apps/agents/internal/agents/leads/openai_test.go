@@ -67,7 +67,7 @@ func TestDryRunWithAnOpenAICompatibleModel(t *testing.T) {
 		save(site.URL, "Custom business apps"),
 		say("Acme Plumbing fits."),
 	})
-	m, err := llm.NewOpenAI(llm.OpenAIConfig{Provider: "ollama", BaseURL: api.URL + "/v1", Model: "llama3.2:3b", Timeout: 5 * time.Second})
+	m, err := llm.NewOpenAI(llm.OpenAIConfig{Provider: "ollama", BaseURL: api.URL + "/v1", Model: "qwen3:14b", Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
