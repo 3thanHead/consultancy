@@ -76,16 +76,18 @@ Every agent uses the same model, picked by `AGENTS_MODEL`:
 
 ```sh
 ollama pull qwen3:14b      # then give it a longer context, below
-AGENTS_MODEL=ollama AGENTS_SEARCH=osm make run-agents
-AGENTS_MODEL=gemini GEMINI_API_KEY=... make run-agents
+make run-agents AGENTS_MODEL=ollama AGENTS_SEARCH=osm
+make run-agents AGENTS_MODEL=gemini GEMINI_API_KEY=...
 ```
+
+Put the settings after `make run-agents`: in front of it, a value in `.env` overrides them.
 
 **Set up Ollama for the agents.** Ollama runs a model with a 4096-token context unless told otherwise, and cuts a longer prompt down without an error. The leads agent's instruction alone, with the docs, is about 11,000 tokens, and every page it reads adds more: a run that read 5 pages reached 16,430. The OpenAI-compatible API can't ask for a longer context per request, so make a variant of the model that has it:
 
 ```sh
 printf 'FROM qwen3:14b\nPARAMETER num_ctx 24576\nPARAMETER num_thread 8\n' > /tmp/qwen3-agents.Modelfile
 ollama create qwen3-agents -f /tmp/qwen3-agents.Modelfile
-AGENTS_MODEL=ollama AGENTS_OLLAMA_MODEL=qwen3-agents AGENTS_SEARCH=osm make run-agents
+make run-agents AGENTS_MODEL=ollama AGENTS_OLLAMA_MODEL=qwen3-agents AGENTS_SEARCH=osm
 ```
 
 The variant shares the model's files, so it takes no extra disk. Setting `OLLAMA_CONTEXT_LENGTH` where Ollama runs works too, but leaves the thread count alone. The adapter checks Ollama's `/api/ps` when a prompt is long, and fails the call if the prompt filled the context, so a run stops with that advice instead of answering from half an instruction.
@@ -102,7 +104,7 @@ Both settings matter when the model doesn't fit the GPU. `qwen3:14b` with a long
 | **24K** | **`q8_0`** | **8** | **89%** | **20.1** |
 | 16K | `q8_0` | 24 (default) | 100% | 34.3 |
 
-At 2 tokens a second a leads run's first call takes longer than `AGENTS_OLLAMA_TIMEOUT` and the run stops. `q8_0` compresses the context's memory and about doubles the speed at 24K; it's a setting of the Ollama server, not the model: `sudo systemctl edit ollama`, add `Environment="OLLAMA_FLASH_ATTENTION=1" "OLLAMA_KV_CACHE_TYPE=q8_0"` under `[Service]`, then `sudo systemctl restart ollama`. 16K fits the GPU whole but is too short for a leads run. With the 24K `q8_0` setup, a leads dry run (2 leads, 3 searches, 5 pages, 5 model calls) took 3 minutes 52 seconds.
+At 2 tokens a second a leads run's first call takes longer than `AGENTS_OLLAMA_TIMEOUT` and the run stops. `q8_0` compresses the context's memory and about doubles the speed at 24K; it's a setting of the Ollama server, not the model: `sudo systemctl edit ollama`, add `Environment="OLLAMA_FLASH_ATTENTION=1" "OLLAMA_KV_CACHE_TYPE=q8_0"` under `[Service]`, then `sudo systemctl restart ollama`. 16K fits the GPU whole but is too short for a leads run. With the 24K `q8_0` setup, a leads dry run (2 leads, 3 searches, 5 pages, 5 model calls) took 3 minutes 52 seconds. With 24K `f16`, which needs no change to the Ollama server, one took 5 minutes 12 seconds (2 leads, 1 search, 2 pages, 4 model calls).
 
 `AGENTS_MAX_REQUESTS_PER_MINUTE` (default 10) and `AGENTS_MAX_REQUESTS_PER_DAY` (default 400) cap model calls from all agents together, whichever model they use; with Gemini, keep them below the project's limits in AI Studio. A call over the minute cap waits for a slot; over the day cap it fails until midnight Pacific, and a leads run stops, keeping the leads it saved. The counts are per instance and start again on restart; shared caps come with #521. A leads run makes up to 35 model calls (30 of its own and 5 searches), so the defaults allow about 11 full runs a day.
 
@@ -116,7 +118,7 @@ The leads agent's `search_web` tool uses the searcher `AGENTS_SEARCH` picks:
 Both OpenStreetMap services are run by volunteers, with usage policies: OSM keeps to one Nominatim request a second, caches each place, names itself with `AGENTS_USER_AGENT`, and tries each Overpass server in `AGENTS_OSM_OVERPASS_URLS` in turn (the main instance, then a mirror), twice round, when one is busy or down; then it tells the model to carry on without it. Overpass is often overloaded: on 2026-12-19 the main instance timed out and two other public mirrors were broken, while the mail.ru mirror answered a bounding-box search in about 11 seconds. A search took 30 to 40 seconds end to end, and gives up after 90. A leads run makes at most 5 searches. `AGENTS_SEARCH_TIMEOUT` (default 45s) bounds each request; `AGENTS_OSM_NOMINATIM_URL` points at another Nominatim. Results are © OpenStreetMap contributors, under the ODbL. The tests use a fake server and never reach OpenStreetMap.
 
 ```sh
-AGENTS_SEARCH=osm make run-agents
+make run-agents AGENTS_SEARCH=osm
 ```
 
 ## Layout
