@@ -46,8 +46,8 @@ type OpenAIConfig struct {
 }
 
 // OpenAI is a model.LLM that talks to an OpenAI-compatible
-// /chat/completions API, with tool calling. It doesn't stream: every call
-// returns one complete answer.
+// /chat/completions API, with tool calling. Asked to stream, it gives the
+// answer a piece at a time, then whole (see openai_stream.go).
 type OpenAI struct {
 	cfg    OpenAIConfig
 	client *http.Client
@@ -77,8 +77,12 @@ func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 func (m *OpenAI) Name() string { return m.cfg.Model }
 
 // GenerateContent implements model.LLM.
-func (m *OpenAI) GenerateContent(ctx context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
+func (m *OpenAI) GenerateContent(ctx context.Context, req *model.LLMRequest, stream bool) iter.Seq2[*model.LLMResponse, error] {
 	return func(yield func(*model.LLMResponse, error) bool) {
+		if stream {
+			m.stream(ctx, req, yield)
+			return
+		}
 		resp, err := m.generate(ctx, req)
 		yield(resp, err)
 	}
@@ -89,33 +93,14 @@ func (m *OpenAI) generate(ctx context.Context, req *model.LLMRequest) (*model.LL
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
 	}
-	payload, err := json.Marshal(body)
+	resp, err := m.post(ctx, body)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
+		return nil, err
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, m.cfg.BaseURL+"/chat/completions", bytes.NewReader(payload))
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	if m.cfg.APIKey.IsSet() {
-		httpReq.Header.Set("Authorization", "Bearer "+m.cfg.APIKey.Reveal())
-	}
-	httpResp, err := m.client.Do(httpReq)
-	if err != nil {
-		var opErr *net.OpError
-		if errors.As(err, &opErr) && opErr.Op == "dial" {
-			return nil, fmt.Errorf("%s isn't reachable at %s: is it running? (%w)", m.cfg.Provider, m.cfg.BaseURL, err)
-		}
-		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
-	}
-	defer httpResp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(httpResp.Body, maxAnswerBytes))
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes))
 	if err != nil {
 		return nil, fmt.Errorf("%s: reading the answer: %w", m.cfg.Provider, err)
-	}
-	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: HTTP %d: %s", m.cfg.Provider, httpResp.StatusCode, errorMessage(data))
 	}
 	var answer chatResponse
 	if err := json.Unmarshal(data, &answer); err != nil {
@@ -124,6 +109,45 @@ func (m *OpenAI) generate(ctx context.Context, req *model.LLMRequest) (*model.LL
 	if answer.Error != nil {
 		return nil, fmt.Errorf("%s: %s", m.cfg.Provider, answer.Error.Message)
 	}
+	return m.finish(ctx, answer)
+}
+
+// post sends a request, and returns the API's response if it's a 200. The
+// caller closes its body.
+func (m *OpenAI) post(ctx context.Context, body *chatRequest) (*http.Response, error) {
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.cfg.BaseURL+"/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if m.cfg.APIKey.IsSet() {
+		req.Header.Set("Authorization", "Bearer "+m.cfg.APIKey.Reveal())
+	}
+	resp, err := m.client.Do(req)
+	if err != nil {
+		var opErr *net.OpError
+		if errors.As(err, &opErr) && opErr.Op == "dial" {
+			return nil, fmt.Errorf("%s isn't reachable at %s: is it running? (%w)", m.cfg.Provider, m.cfg.BaseURL, err)
+		}
+		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes))
+		if err != nil {
+			return nil, fmt.Errorf("%s: reading the answer: %w", m.cfg.Provider, err)
+		}
+		return nil, fmt.Errorf("%s: HTTP %d: %s", m.cfg.Provider, resp.StatusCode, errorMessage(data))
+	}
+	return resp, nil
+}
+
+// finish checks a whole answer and turns it into ADK's response.
+func (m *OpenAI) finish(ctx context.Context, answer chatResponse) (*model.LLMResponse, error) {
 	if len(answer.Choices) == 0 {
 		return nil, fmt.Errorf("%s: the answer has no choices", m.cfg.Provider)
 	}
@@ -148,6 +172,11 @@ type chatRequest struct {
 	Seed           *int32          `json:"seed,omitempty"`
 	ResponseFormat *responseFormat `json:"response_format,omitempty"`
 	Stream         bool            `json:"stream"`
+	StreamOptions  *streamOptions  `json:"stream_options,omitempty"`
+}
+
+type streamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
 }
 
 type chatMessage struct {
@@ -190,17 +219,21 @@ type jsonSchema struct {
 }
 
 type chatResponse struct {
-	Choices []struct {
-		Message      chatMessage `json:"message"`
-		FinishReason string      `json:"finish_reason"`
-	} `json:"choices"`
-	Usage *struct {
-		PromptTokens     int32 `json:"prompt_tokens"`
-		CompletionTokens int32 `json:"completion_tokens"`
-		TotalTokens      int32 `json:"total_tokens"`
-	} `json:"usage"`
-	Model string    `json:"model"`
-	Error *apiError `json:"error"`
+	Choices []chatChoice `json:"choices"`
+	Usage   *chatUsage   `json:"usage"`
+	Model   string       `json:"model"`
+	Error   *apiError    `json:"error"`
+}
+
+type chatChoice struct {
+	Message      chatMessage `json:"message"`
+	FinishReason string      `json:"finish_reason"`
+}
+
+type chatUsage struct {
+	PromptTokens     int32 `json:"prompt_tokens"`
+	CompletionTokens int32 `json:"completion_tokens"`
+	TotalTokens      int32 `json:"total_tokens"`
 }
 
 type apiError struct {

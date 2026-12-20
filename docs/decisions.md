@@ -16,7 +16,7 @@ Why the platform is built the way it is. Each entry records one decision: what w
 
 **Why:** ADK for Go ships only Gemini and Apigee models, not the OpenAI-compatible adapter the Python ADK has, which "Build every AI agent with ADK for Go" (2026-12-13) expected. Ollama's native `/api/chat` could set the context length per request, but the OpenAI format is the one hosted providers of open-weight models and the coming LLM gateway (#227) also speak, so the same model can later run hosted through the same adapter, by URL and key.
 
-**What it means:** the context length is set on the Ollama side (`OLLAMA_CONTEXT_LENGTH`), not per request, and the adapter fails a call whose prompt filled the context instead of letting Ollama cut it silently. The adapter doesn't stream. Only Gemini has web search built in; with Ollama, the leads agent searches OpenStreetMap (#529) or checks the companies in its brief.
+**What it means:** the context length is set on the Ollama side (`OLLAMA_CONTEXT_LENGTH`), not per request, and the adapter fails a call whose prompt filled the context instead of letting Ollama cut it silently. Only Gemini has web search built in; with Ollama, the leads agent searches OpenStreetMap (#529) or checks the companies in its brief.
 
 ## 2026-12-18: Coordinate parallel Claude Code sessions with a local session board
 

@@ -19,6 +19,28 @@ curl -s localhost:8083/v1/agents/hello/runs -d '{"message": "Hi, I am Ada"}'
 |---|---|
 | `GET /v1/agents` | Lists the agents: `{"agents": [{"name", "description"}]}` |
 | `POST /v1/agents/{name}/runs` | Runs one agent. The body is the agent's input, a JSON object; the reply is `{"agent", "output"}`. 404 for an unknown agent, 400 for bad input, 502 if the run fails. A run may take up to 10 minutes. |
+| `POST /v1/agents/{name}/runs?stream=true` | The same run, as plain text while it happens (see "Watch a run") |
+
+### Watch a run
+
+A local model can take minutes, so add `?stream=true` to see the run as it happens, and `-N` so curl doesn't hold the text back:
+
+```sh
+curl -sSN "localhost:8083/v1/agents/leads/runs?stream=true" -d '{"criteria": "Plumbers who book by phone", "location": "Boise, Idaho", "max_leads": 1, "dry_run": true}'
+```
+
+```
+[thinking]
+First, perform the search for plumbing and HVAC companies in Boise. ...
+[search_web] {"query":"plumbing companies in Boise, Idaho"}
+[search_web] done
+[answer]
+**Summary for Staff:** ...
+[output]
+{ the run's output, as JSON }
+```
+
+Tokens are sent as the model writes them: its thinking (if the model shows it), each tool call, its answer, then the output. It's for reading in a terminal; a program should leave `stream` out and get JSON with a status code. Once text has been sent the status is already 200, so a run that fails after that ends with an `[error]` line. Control characters are removed, because the model can repeat what a web page says.
 
 ## The leads agent
 
