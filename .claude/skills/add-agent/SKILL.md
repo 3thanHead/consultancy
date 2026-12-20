@@ -60,6 +60,7 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
 7. **Own the context.**
    - Send the model only what the task needs: trim pages (`maxPageForTool`), cap list sizes, and leave out fields the model won't use.
    - Docs sent on every call (`knowledge`) have a size limit.
+   - Set how much the model thinks with ADK's `ThinkingConfig` in the agent's `GenerateContentConfig` (`agentkit.Thinking`), as `leads` does: thinking is most of a local model's time.
 8. **Design tools for the model.**
    - Use clear, distinct `snake_case` names and a description that says when to use the tool.
    - Return small JSON results.

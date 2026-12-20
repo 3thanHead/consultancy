@@ -3,6 +3,8 @@ package leads
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -40,6 +42,7 @@ var DefaultLimits = Limits{ModelCalls: 30, Searches: 5, PagesRead: 25}
 
 const (
 	maxWhyLen      = 1000
+	maxQuoteLen    = 500
 	maxQueryLen    = 300
 	maxEvidence    = 5
 	maxPageForTool = 6000 // runes of page text the model gets per page
@@ -57,8 +60,13 @@ type run struct {
 
 	mu       sync.Mutex
 	read     map[string]string // domain → first page read on it
+	text     map[string]string // domain → the text of its pages, as the model got it
+	booking  map[string]string // domain → its signs of online booking, until save_lead has asked about them
+	tried    map[string]bool   // page address → whether reading it failed
 	existing map[string]bool   // domains already in the lead service
 	saved    map[string]bool
+	pending  string // the domain that waits for a decision (decide.go)
+	passed   []Passed
 	leads    []Lead
 	usage    Usage
 	stopped  string
@@ -67,7 +75,7 @@ type run struct {
 func newRun(in Input, a *Agent) *run {
 	return &run{
 		in: in, know: a.know, limits: a.limits, search: a.search, fetch: a.fetch, store: a.leads,
-		read: map[string]string{}, existing: map[string]bool{}, saved: map[string]bool{},
+		read: map[string]string{}, text: map[string]string{}, tried: map[string]bool{}, booking: map[string]string{}, existing: map[string]bool{}, saved: map[string]bool{},
 		budget: agentkit.NewModelBudget(a.limits.ModelCalls),
 	}
 }
@@ -76,7 +84,7 @@ func newRun(in Input, a *Agent) *run {
 // harness's tools.
 func (r *run) agent(m model.LLM, instruction string) (agent.Agent, error) {
 	desc := map[string]string{}
-	for _, name := range []string{"search_web", "read_website", "save_lead"} {
+	for _, name := range []string{"search_web", "read_website", "save_lead", "pass_company"} {
 		d, err := prompts.Text("tools/" + name + ".md")
 		if err != nil {
 			return nil, err
@@ -104,6 +112,17 @@ func (r *run) agent(m model.LLM, instruction string) (agent.Agent, error) {
 	if err != nil {
 		return nil, err
 	}
+	pass, err := functiontool.New(functiontool.Config{
+		Name:        "pass_company",
+		Description: desc["pass_company"],
+	}, r.passCompany)
+	if err != nil {
+		return nil, err
+	}
+	thinking, err := agentkit.Thinking(r.in.Thinking)
+	if err != nil {
+		return nil, err
+	}
 	return llmagent.New(llmagent.Config{
 		Name:        "leads",
 		Description: "Finds companies that would buy the consultancy's services.",
@@ -111,10 +130,10 @@ func (r *run) agent(m model.LLM, instruction string) (agent.Agent, error) {
 		// A provider, not Instruction: ADK fills {placeholders} in an
 		// Instruction from session state, and the docs have braces in them.
 		InstructionProvider:   func(agent.ReadonlyContext) (string, error) { return instruction, nil },
-		Tools:                 []tool.Tool{search, read, save},
+		Tools:                 []tool.Tool{search, read, save, pass},
 		BeforeModelCallbacks:  []llmagent.BeforeModelCallback{r.budget.BeforeModel},
 		AfterToolCallbacks:    []llmagent.AfterToolCallback{agentkit.LogToolErrors},
-		GenerateContentConfig: &genai.GenerateContentConfig{Temperature: genai.Ptr[float32](0.3)},
+		GenerateContentConfig: &genai.GenerateContentConfig{Temperature: genai.Ptr[float32](0.3), ThinkingConfig: thinking},
 	})
 }
 
@@ -125,7 +144,7 @@ func (r *run) stopf(format string, args ...any) {
 }
 
 type searchArgs struct {
-	Query string `json:"query" jsonschema:"What to search for, such as: family-owned HVAC companies in Boise, Idaho"`
+	Query string `json:"query" jsonschema:"What to search for, one kind of business in one place, such as: HVAC companies in Boise, Idaho"`
 }
 
 func (r *run) searchWeb(ctx agent.ToolContext, args searchArgs) (search.Result, error) {
@@ -148,12 +167,19 @@ type readArgs struct {
 }
 
 type readResult struct {
-	URL          string `json:"url"`
-	Domain       string `json:"domain"`
-	AlreadyLead  bool   `json:"already_a_lead"`
-	Text         string `json:"text,omitempty"`
-	PagesLeft    int    `json:"pages_left"`
-	AlreadySaved bool   `json:"saved_in_this_run,omitempty"`
+	URL         string `json:"url"`
+	Domain      string `json:"domain"`
+	AlreadyLead bool   `json:"already_a_lead"`
+	// OnlineBooking says in words if customers can book online: a small model
+	// reads a sentence more reliably than a list that may be empty.
+	OnlineBooking string `json:"online_booking,omitempty"`
+	Text          string `json:"text,omitempty"`
+	PagesLeft     int    `json:"pages_left"`
+	AlreadySaved  bool   `json:"saved_in_this_run,omitempty"`
+	// Next reminds the model to decide on this company now. Without it, a
+	// model that isn't thinking reads every site, then finishes without
+	// saving the ones that fit.
+	Next string `json:"next,omitempty"`
 }
 
 func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, error) {
@@ -163,20 +189,43 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 	}
 	domain := web.Domain(u)
 	r.mu.Lock()
+	// A model can ask for the same page over and over, above all one that
+	// fails. It doesn't cost a page read, but it isn't read again.
+	if failed, tried := r.tried[u.String()]; tried {
+		r.mu.Unlock()
+		if failed {
+			return readResult{}, errors.New("this page already failed and won't work: go on to the next company or finish")
+		}
+		return readResult{}, errors.New("you already read this page: judge the company from it, then go on to the next company or finish")
+	}
+	if err := r.decideFirst(domain); err != nil {
+		r.mu.Unlock()
+		return readResult{}, err
+	}
 	if r.usage.PagesRead >= r.limits.PagesRead {
 		r.mu.Unlock()
 		return readResult{}, fmt.Errorf("no page reads left in this run (%d used): save the fits you found, then finish", r.limits.PagesRead)
 	}
 	r.usage.PagesRead++
+	r.tried[u.String()] = false
+
+	wasPending := r.pending
+	r.pending = domain // now, so parallel reads wait for this one
 	left := r.limits.PagesRead - r.usage.PagesRead
 	known, existing := r.existing[domain]
 	r.mu.Unlock()
+	release := func() { // nothing to decide after all
+		r.mu.Lock()
+		r.pending = wasPending
+		r.mu.Unlock()
+	}
 
 	// A company already in the lead service isn't read at all: nothing to
 	// gain, and one less request to its site.
 	if !known && !r.in.DryRun {
 		existing, err = r.store.Exists(ctx, domain)
 		if err != nil {
+			release()
 			return readResult{}, fmt.Errorf("couldn't check the lead service: %w", err)
 		}
 		r.mu.Lock()
@@ -184,34 +233,53 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 		r.mu.Unlock()
 	}
 	if existing {
+		release()
 		return readResult{URL: u.String(), Domain: domain, AlreadyLead: true, PagesLeft: left}, nil
 	}
 
 	page, err := r.fetch.Read(ctx, u.String())
 	if err != nil {
+		r.mu.Lock()
+		r.tried[u.String()] = true
+		r.pending = wasPending
+		if _, read := r.read[domain]; !read {
+			r.pass(domain, u.String(), "Couldn't read it: "+err.Error())
+		}
+		r.mu.Unlock()
 		return readResult{}, err
 	}
 	text := truncate(web.Redact(page.Text), maxPageForTool)
 	if strings.TrimSpace(text) == "" {
+		release()
 		return readResult{}, errors.New("the page has no text")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// Redirects can land on another domain (acme.com → acmeinc.com):
 	// count both as read.
-	for _, d := range []string{domain, page.Domain} {
+	for _, d := range slices.Compact([]string{domain, page.Domain}) {
 		if _, ok := r.read[d]; !ok {
 			r.read[d] = page.URL
 		}
+		r.text[d] += "\n" + text
+		if len(page.OnlineBooking) > 0 {
+			r.booking[d] = strings.Join(page.OnlineBooking, ", ")
+		}
 	}
-	return readResult{URL: page.URL, Domain: page.Domain, Text: text, PagesLeft: left, AlreadySaved: r.saved[page.Domain]}, nil
+	r.pending = wasPending
+	if !r.saved[page.Domain] {
+		r.pending = page.Domain
+	}
+	return readResult{URL: page.URL, Domain: page.Domain, Text: text, OnlineBooking: onlineBooking(page.OnlineBooking), PagesLeft: left, AlreadySaved: r.saved[page.Domain], Next: judgeNow}, nil
 }
 
 type saveArgs struct {
 	Name     string   `json:"name" jsonschema:"The company's name"`
 	Website  string   `json:"website" jsonschema:"The company's website, as you read it"`
+	Quote    string   `json:"quote" jsonschema:"The words on its page that show it needs the service, copied exactly: one passage, 3 to 40 words"`
+	Against  string   `json:"against_brief" jsonschema:"What on its page goes against the brief, such as online booking when the brief wants businesses that book by phone, or work in another place or trade. Write none only if nothing does"`
 	Service  string   `json:"service" jsonschema:"The one service of ours it would most likely buy, exactly as named in services.md"`
-	Why      string   `json:"why_it_fits" jsonschema:"Two or three sentences for a salesperson: what the company does, the signs it needs the service, and what to open with"`
+	Why      string   `json:"why_it_fits" jsonschema:"Two short sentences for a salesperson: what the quote shows, and what to open with. Only facts from the page, no guesses about how it works inside"`
 	Evidence []string `json:"evidence,omitempty" jsonschema:"Addresses of the pages that show it, up to 5"`
 }
 
@@ -230,6 +298,10 @@ func (r *run) saveLead(ctx agent.ToolContext, args saveArgs) (saveResult, error)
 	if why == "" || len(why) > maxWhyLen {
 		return saveResult{}, fmt.Errorf("why_it_fits must be 1 to %d characters", maxWhyLen)
 	}
+	quote := strings.TrimSpace(args.Quote)
+	if len(quote) > maxQuoteLen {
+		return saveResult{}, fmt.Errorf("quote must be at most %d characters", maxQuoteLen)
+	}
 	service, ok := r.know.Service(args.Service)
 	if !ok {
 		return saveResult{}, fmt.Errorf("service must be one of: %s", strings.Join(r.allowedServices(), "; "))
@@ -242,6 +314,8 @@ func (r *run) saveLead(ctx agent.ToolContext, args saveArgs) (saveResult, error)
 		return saveResult{}, err
 	}
 	domain := web.Domain(u)
+
+	against := truncate(strings.TrimSpace(args.Against), maxReasonLen)
 
 	r.mu.Lock()
 	switch {
@@ -260,12 +334,28 @@ func (r *run) saveLead(ctx agent.ToolContext, args saveArgs) (saveResult, error)
 		r.mu.Unlock()
 		return saveResult{}, errors.New("read the company's website with read_website first: a lead needs evidence from its own site")
 	}
+	if !saysNone(against) {
+		r.pass(domain, page, against)
+		r.mu.Unlock()
+		return saveResult{}, fmt.Errorf("not saved, because it goes against the brief (%s): go on to the next company", against)
+	}
+	// Asked once, because online booking only matters for some briefs: the
+	// model can miss it on a long page, or take a booking button for a sign.
+	if signs := r.booking[domain]; signs != "" {
+		delete(r.booking, domain)
+		r.mu.Unlock()
+		return saveResult{}, fmt.Errorf("not saved yet: its site has online booking (%s). If the brief wants businesses that book by phone, or the need you found is that customers can't book online, call pass_company. Otherwise call save_lead again", signs)
+	}
+	if !quoted(r.text[domain], quote) {
+		r.mu.Unlock()
+		return saveResult{}, errors.New("the quote isn't on the pages you read: copy one passage exactly as the page has it, or don't save this company")
+	}
 	// Hold the domain while the lead service is called, so a parallel save
 	// of the same company can't add it twice.
 	r.saved[domain] = true
 	r.mu.Unlock()
 
-	found := Lead{Name: name, Website: page, Domain: domain, Service: service, Why: why, Evidence: r.evidence(args.Evidence, page)}
+	found := Lead{Name: name, Website: page, Domain: domain, Service: service, Quote: quote, Why: why, Evidence: r.evidence(args.Evidence, page)}
 	if r.in.DryRun {
 		found.Outcome = outcomeCandidate
 	} else {
@@ -282,7 +372,40 @@ func (r *run) saveLead(ctx agent.ToolContext, args saveArgs) (saveResult, error)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.leads = append(r.leads, found)
+	r.decided(domain)
+	r.passed = slices.DeleteFunc(r.passed, func(p Passed) bool { return p.domain == r.landed(domain) })
 	return saveResult{Saved: true, LeadID: found.LeadID, DryRun: r.in.DryRun, LeadsLeft: r.in.MaxLeads - len(r.leads)}, nil
+}
+
+const judgeNow = "Decide on this company now: save_lead if it passes the three questions, or pass_company with the reason."
+
+// onlineBooking puts a page's signs of online booking in a sentence.
+func onlineBooking(signs []string) string {
+	if len(signs) == 0 {
+		return "none seen on this page"
+	}
+	return "YES, customers can book online: " + strings.Join(signs, ", ")
+}
+
+// saysNone says if the model found nothing against a company.
+func saysNone(s string) bool {
+	switch strings.ToLower(strings.Trim(s, " .\n\"'")) {
+	case "", "none", "nothing", "no", "n/a":
+		return true
+	}
+	return false
+}
+
+var notWords = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+
+// quoted says if quote is in text. Only the words count, not the case,
+// spacing or punctuation, which models don't copy faithfully.
+func quoted(text, quote string) bool {
+	words := func(s string) string {
+		return " " + strings.TrimSpace(notWords.ReplaceAllString(strings.ToLower(s), " ")) + " "
+	}
+	q := words(quote)
+	return strings.TrimSpace(q) != "" && strings.Contains(words(text), q)
 }
 
 func (r *run) allowedServices() []string {
@@ -335,7 +458,10 @@ func (r *run) result(summary string) Output {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.pending != "" {
+		r.pass(r.pending, r.read[r.pending], undecided)
+	}
 	usage := r.usage
 	usage.ModelCalls = r.budget.Used()
-	return Output{Leads: append([]Lead{}, r.leads...), Summary: summary, Stopped: r.stopped, Usage: usage}
+	return Output{Leads: append([]Lead{}, r.leads...), PassedOver: append([]Passed{}, r.passed...), Summary: summary, Stopped: r.stopped, Usage: usage}
 }

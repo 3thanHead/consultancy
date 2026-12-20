@@ -99,6 +99,9 @@ type Input struct {
 	// DryRun finds and reports leads but saves none, and doesn't use the
 	// lead service at all.
 	DryRun bool `json:"dry_run"`
+	// Thinking is how much the model thinks before each step: off (the
+	// default), low, medium or high.
+	Thinking string `json:"thinking"`
 }
 
 // Company is a company to check.
@@ -110,8 +113,9 @@ type Company struct {
 // Output is a run's output.
 type Output struct {
 	Leads []Lead `json:"leads"`
-	// Summary is the agent's own summary for staff: what it searched, and
-	// the companies it passed over and why.
+	// PassedOver is every company the agent looked at and didn't save.
+	PassedOver []Passed `json:"passed_over"`
+	// Summary is the agent's own short summary for staff.
 	Summary string `json:"summary"`
 	// Stopped says why the run stopped before the agent finished, if it did.
 	Stopped string `json:"stopped,omitempty"`
@@ -120,10 +124,13 @@ type Output struct {
 
 // Lead is a company the agent found.
 type Lead struct {
-	Name     string   `json:"name"`
-	Website  string   `json:"website"`
-	Domain   string   `json:"domain"`
-	Service  string   `json:"service"`
+	Name    string `json:"name"`
+	Website string `json:"website"`
+	Domain  string `json:"domain"`
+	Service string `json:"service"`
+	// Quote is the words on its site that show it needs the service. They
+	// were checked against the pages the agent read.
+	Quote    string   `json:"quote"`
 	Why      string   `json:"why_it_fits"`
 	Evidence []string `json:"evidence"`
 	// Outcome is added (saved to the lead service) or candidate (dry run).
@@ -193,8 +200,8 @@ func stopReason(err error) string {
 
 func notes(in Input, l Lead) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Found by the leads agent (AI-drafted, not reviewed).\nService: %s\nWhy it fits: %s\nEvidence: %s",
-		l.Service, l.Why, strings.Join(l.Evidence, " "))
+	fmt.Fprintf(&b, "Found by the leads agent (AI-drafted, not reviewed).\nService: %s\nIts site says: \"%s\"\nWhy it fits: %s\nEvidence: %s",
+		l.Service, l.Quote, l.Why, strings.Join(l.Evidence, " "))
 	if in.Criteria != "" {
 		fmt.Fprintf(&b, "\nBrief: %s", in.Criteria)
 	}
@@ -206,7 +213,7 @@ func notes(in Input, l Lead) string {
 
 func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 	var in Input
-	shape := `{"criteria": "...", "location": "...", "industries": ["..."], "services": ["..."], "max_leads": 5, "companies": [{"name": "...", "website": "..."}], "dry_run": false}`
+	shape := `{"criteria": "...", "location": "...", "industries": ["..."], "services": ["..."], "max_leads": 5, "companies": [{"name": "...", "website": "..."}], "dry_run": false, "thinking": "off"}`
 	if len(raw) == 0 || string(raw) == "null" {
 		raw = json.RawMessage(`{}`)
 	}
@@ -221,6 +228,12 @@ func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 		return in, agentkit.Invalid("location must be at most %d characters", maxLocationLen)
 	}
 	var err error
+	if in.Thinking == "" {
+		in.Thinking = "off"
+	}
+	if _, err = agentkit.Thinking(in.Thinking); err != nil {
+		return in, err
+	}
 	if in.Industries, err = cleanList("industries", in.Industries); err != nil {
 		return in, err
 	}

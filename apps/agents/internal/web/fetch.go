@@ -4,6 +4,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -35,6 +36,8 @@ type Page struct {
 	URL    string // after redirects
 	Domain string // the site's host, lower case, without www.
 	Text   string
+	// OnlineBooking lists the signs that customers can book online.
+	OnlineBooking []string
 }
 
 // Fetcher reads web pages politely: it names itself, obeys robots.txt,
@@ -130,11 +133,15 @@ func (f *Fetcher) read(ctx context.Context, u *url.URL) (Page, error) {
 		if mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); mt != "text/html" && mt != "application/xhtml+xml" {
 			return Page{}, fmt.Errorf("the page isn't HTML (%s)", mt)
 		}
-		text, err := ExtractText(io.LimitReader(res.Body, maxPageBytes))
+		body, err := io.ReadAll(io.LimitReader(res.Body, maxPageBytes))
 		if err != nil {
 			return Page{}, fmt.Errorf("read the page: %w", err)
 		}
-		return Page{URL: u.String(), Domain: Domain(u), Text: text}, nil
+		text, err := ExtractText(bytes.NewReader(body))
+		if err != nil {
+			return Page{}, fmt.Errorf("read the page: %w", err)
+		}
+		return Page{URL: u.String(), Domain: Domain(u), Text: text, OnlineBooking: OnlineBooking(body)}, nil
 	}
 }
 

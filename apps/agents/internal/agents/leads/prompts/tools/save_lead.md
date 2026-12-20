@@ -1,1 +1,1 @@
-Save a company as a new lead for staff to review. Only for a company whose website you read in this run, that fits one of our services.
+Save a company as a new lead for staff to review. Only for a company whose website you read in this run, that matches everything in the brief and whose page shows a sign from services.md. If you're not sure, don't save it.

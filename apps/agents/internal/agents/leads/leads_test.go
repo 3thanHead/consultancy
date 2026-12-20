@@ -4,11 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"iter"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -141,6 +146,7 @@ func runAgent(t *testing.T, a *Agent, input string) Output {
 func save(website, service string) step {
 	return call("save_lead", map[string]any{
 		"name": "Acme Plumbing", "website": website, "service": service,
+		"quote": "We schedule our 12 crews on a whiteboard", "against_brief": "none",
 		"why_it_fits": "Schedules 12 crews on a whiteboard.", "evidence": []any{website + "/about", "https://elsewhere.test/"},
 	})
 }
@@ -397,6 +403,7 @@ func TestRunRefusesBadInput(t *testing.T) {
 		"unknown field":     `{"companys": []}`,
 		"too many leads":    `{"max_leads": 11}`,
 		"negative leads":    `{"max_leads": -1}`,
+		"unknown thinking":  `{"thinking": "lots"}`,
 		"unknown service":   `{"services": ["Plumbing"]}`,
 		"empty industry":    `{"industries": [" "]}`,
 		"long criteria":     `{"criteria": "` + strings.Repeat("x", maxCriteriaLen+1) + `"}`,
@@ -414,6 +421,21 @@ func TestRunRefusesBadInput(t *testing.T) {
 	}
 }
 
+func TestThinkingReachesTheModel(t *testing.T) {
+	for input, want := range map[string]*genai.ThinkingConfig{
+		`{}`:                   {ThinkingBudget: genai.Ptr[int32](0)},
+		`{"thinking": "off"}`:  {ThinkingBudget: genai.Ptr[int32](0)},
+		`{"thinking": "high"}`: {ThinkingLevel: genai.ThinkingLevelHigh},
+	} {
+		m := &scripted{}
+		a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+		runAgent(t, a, input)
+		if got := m.reqs[0].Config.ThinkingConfig; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: thinking = %+v, want %+v", input, got, want)
+		}
+	}
+}
+
 func TestNewNeedsServices(t *testing.T) {
 	_, err := New(Config{Model: llm.Fake{}, Search: &search.Static{}, Fetch: testFetcher(), Leads: lead.NewMemoryStore()})
 	if err == nil {
@@ -422,17 +444,221 @@ func TestNewNeedsServices(t *testing.T) {
 }
 
 func TestBrief(t *testing.T) {
+	const last = "\n\nSave only companies that match all of this. Fewer leads, or none, is better\nthan a wrong one."
 	got, err := prompts.Render("brief.md", Input{
 		MaxLeads: 3, Criteria: "trades", Location: "Boise", Industries: []string{"HVAC", "plumbing"},
 		Services: []string{"Customer portals"}, Companies: []Company{{Name: "Acme", Website: "acme.test"}},
 	})
 	want := "Find up to 3 new leads.\nWho to look for: trades\nWhere: Boise\nIndustries: HVAC; plumbing\n" +
-		"Only for these services: Customer portals\nCheck these companies first:\n- Acme (acme.test)"
+		"Only for these services: Customer portals\nCheck these companies first:\n- Acme (acme.test)" + last
 	if err != nil || got != want {
 		t.Errorf("brief =\n%s\nwant\n%s (%v)", got, want, err)
 	}
 	got, _ = prompts.Render("brief.md", Input{MaxLeads: 5})
-	if got != "Find up to 5 new leads.\nNo other brief: find the businesses that fit services.md best." {
+	if got != "Find up to 5 new leads.\nNo other brief: find the businesses that fit services.md best."+last {
 		t.Errorf("empty brief = %q", got)
+	}
+}
+
+func TestSaveNeedsAQuoteAndNothingAgainstTheBrief(t *testing.T) {
+	srv := acme(t)
+	try := func(quote, against string) step {
+		s := save(srv.URL, "Custom business apps")
+		s.args["quote"], s.args["against_brief"] = quote, against
+		return s
+	}
+	m := &scripted{steps: []step{
+		call("read_website", map[string]any{"url": srv.URL}),
+		try("Our crews use spreadsheets", "none"),
+		try("", "none"),
+		try("!?", "none"),
+		try("We schedule our 12 crews on a whiteboard", "It has online booking"),
+		try("we schedule  our 12 crews, on a WHITEBOARD", "None."),
+		say("done"),
+	}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	out := runAgent(t, a, `{}`)
+	if len(out.Leads) != 1 || out.Leads[0].Quote != "we schedule  our 12 crews, on a WHITEBOARD" {
+		t.Fatalf("leads = %+v", out.Leads)
+	}
+	var errs []string
+	for _, r := range m.toolResults() {
+		if e, ok := r["error"]; ok {
+			errs = append(errs, fmt.Sprint(e))
+		}
+	}
+	want := []string{"isn't on the pages you read", "isn't on the pages you read", "isn't on the pages you read", "goes against the brief (It has online booking)"}
+	if len(errs) != len(want) {
+		t.Fatalf("errors = %q", errs)
+	}
+	for i, w := range want {
+		if !strings.Contains(errs[i], w) {
+			t.Errorf("error %d = %q, want %q", i, errs[i], w)
+		}
+	}
+}
+
+func TestAPageIsReadOnce(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			http.NotFound(w, r)
+		case "/blocked":
+			hits.Add(1)
+			http.Error(w, "no", http.StatusForbidden)
+		default:
+			hits.Add(1)
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte(`<p>Plumbers.</p><button>Book An Appointment</button>`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	read := func(path string) step { return call("read_website", map[string]any{"url": srv.URL + path}) }
+	m := &scripted{steps: []step{read("/"), read("/"), read("/blocked"), read("/blocked"), say("done")}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	out := runAgent(t, a, `{"dry_run": true}`)
+	res := m.toolResults()
+	if len(res) < 4 || hits.Load() != 2 || out.Usage.PagesRead != 2 {
+		t.Fatalf("results = %v, hits = %d, usage = %+v", res, hits.Load(), out.Usage)
+	}
+	if got := fmt.Sprint(res[0]["online_booking"]); got != `YES, customers can book online: button "Book An Appointment"` {
+		t.Errorf("online_booking = %q", got)
+	}
+	for i, want := range map[int]string{1: "already read", 2: "403", 3: "already failed"} {
+		if got := fmt.Sprint(res[i]["error"]); !strings.Contains(got, want) {
+			t.Errorf("result %d = %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestEachCompanyNeedsADecision(t *testing.T) {
+	// Each site has its own loopback address, so each is its own company.
+	site := func(ip string, status int, page string) string {
+		l, err := net.Listen("tcp", ip+":0")
+		if err != nil {
+			t.Skipf("needs more than one loopback address: %v", err)
+		}
+		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/robots.txt" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(page))
+		}))
+		_ = srv.Listener.Close()
+		srv.Listener = l
+		srv.Start()
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	read := func(url string) step { return call("read_website", map[string]any{"url": url}) }
+	pass := func(url, reason string) step {
+		return call("pass_company", map[string]any{"website": url, "reason": reason})
+	}
+	blocked := site("127.0.0.2", http.StatusForbidden, "")
+	rentals := site("127.0.0.3", http.StatusOK, "<p>We rent heaters.</p>")
+	booking := site("127.0.0.4", http.StatusOK, "<p>We schedule our 12 crews on a whiteboard.</p>")
+	last := site("127.0.0.5", http.StatusOK, "<p>Plumbers.</p>")
+	acmeSite := acme(t).URL
+
+	against := save(booking, "Custom business apps")
+	against.args["against_brief"] = "It has online booking"
+	m := &scripted{steps: []step{
+		pass(rentals, "too early"), // not read yet
+		read(blocked),              // fails: nothing to decide
+		read(rentals),
+		read(booking), // refused: rentals has no decision
+		pass(rentals, " "),
+		pass(rentals, "Rents equipment"),
+		read(booking),
+		against, // refused, which is the decision
+		read(acmeSite),
+		pass(acmeSite, "Unclear"),
+		read(acmeSite + "/about"),
+		save(acmeSite, "Custom business apps"), // changed its mind
+		read(last),
+		say("Searched nothing."),
+	}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	out := runAgent(t, a, `{}`)
+
+	res := m.toolResults()
+	for i, want := range map[int]string{0: "haven't read", 1: "403", 3: "decide on 127.0.0.3 first", 4: "give the reason", 7: "goes against the brief"} {
+		if got := fmt.Sprint(res[i]["error"]); !strings.Contains(got, want) {
+			t.Errorf("result %d = %v, want %q", i, res[i], want)
+		}
+	}
+	if len(out.Leads) != 1 || out.Leads[0].Name != "Acme Plumbing" {
+		t.Errorf("leads = %+v", out.Leads)
+	}
+	var got []string
+	for _, p := range out.PassedOver {
+		got = append(got, p.domain+": "+p.Reason)
+	}
+	want := []string{
+		"127.0.0.2: Couldn't read it: the page answered 403",
+		"127.0.0.3: Rents equipment",
+		"127.0.0.4: It has online booking",
+		"127.0.0.5: " + undecided,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("passed over = %q\nwant %q", got, want)
+	}
+}
+
+func TestSaveAsksOnceAboutOnlineBooking(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<p>We schedule our 12 crews on a whiteboard.</p><a href="/b">Book Online</a><a href="/s">Schedule Service</a>`))
+	}))
+	t.Cleanup(srv.Close)
+	again := save(srv.URL, "Custom business apps")
+	m := &scripted{steps: []step{call("read_website", map[string]any{"url": srv.URL}), again, again, say("done")}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	out := runAgent(t, a, `{}`)
+	if got := fmt.Sprint(m.toolResults()[1]["error"]); !strings.Contains(got, `its site has online booking (button "Book Online", button "Schedule Service")`) {
+		t.Errorf("first save = %q", got)
+	}
+	if len(out.Leads) != 1 || len(out.PassedOver) != 0 {
+		t.Errorf("out = %+v", out)
+	}
+}
+
+// A company's address can redirect to another domain. A decision that names
+// either one settles it.
+func TestDecisionAfterARedirect(t *testing.T) {
+	target := acme(t).URL // on 127.0.0.1
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
+	}))
+	t.Cleanup(srv.Close)
+	old := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	for name, decide := range map[string]step{
+		"saved":       save(old, "Custom business apps"),
+		"saved, new":  save(target, "Custom business apps"),
+		"passed":      call("pass_company", map[string]any{"website": old, "reason": "No"}),
+		"passed, new": call("pass_company", map[string]any{"website": target, "reason": "No"}),
+	} {
+		m := &scripted{steps: []step{call("read_website", map[string]any{"url": old}), decide, say("done")}}
+		a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+		out := runAgent(t, a, `{}`)
+		leads, passed := 1, 0
+		if strings.HasPrefix(name, "passed") {
+			leads, passed = 0, 1
+		}
+		if len(out.Leads) != leads || len(out.PassedOver) != passed || (passed == 1 && out.PassedOver[0].Reason != "No") {
+			t.Errorf("%s: leads = %+v, passed over = %+v", name, out.Leads, out.PassedOver)
+		}
 	}
 }

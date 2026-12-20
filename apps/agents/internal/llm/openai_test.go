@@ -446,3 +446,28 @@ func TestNewHostedOpenAINamesWhatIsMissing(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAISendsTheThinkingSetting(t *testing.T) {
+	for _, tt := range []struct {
+		cfg  *genai.ThinkingConfig
+		want any
+	}{
+		{nil, nil},
+		{&genai.ThinkingConfig{IncludeThoughts: true}, nil},
+		{&genai.ThinkingConfig{ThinkingBudget: genai.Ptr[int32](0)}, "none"},
+		{&genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelLow}, "low"},
+		{&genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelMedium}, "medium"},
+		{&genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelHigh}, "high"},
+	} {
+		cs, srv := newChatServer(t, textAnswer("ok"))
+		if _, err := generate(t, newTestOpenAI(t, srv.URL, ""), &model.LLMRequest{
+			Contents: []*genai.Content{genai.NewContentFromText("hi", genai.RoleUser)},
+			Config:   &genai.GenerateContentConfig{ThinkingConfig: tt.cfg},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := cs.request(0)["reasoning_effort"]; got != tt.want {
+			t.Errorf("%+v: reasoning_effort = %v, want %v", tt.cfg, got, tt.want)
+		}
+	}
+}

@@ -13,9 +13,10 @@ import (
 )
 
 // DefaultDocs are the docs agents read, from the repo's docs/ folder: what
-// we sell, how we sell it, and the platform we run it on. The services doc
-// comes first and is required; its "##" headings are the services.
-var DefaultDocs = []string{"services.md", "business-process.md", "system-architecture.md"}
+// we sell. The services doc comes first and is required; its "##" headings are
+// the services. Add others with AGENTS_DOCS, but a small model judges worse
+// with more to read: see the README.
+var DefaultDocs = []string{"services.md"}
 
 const (
 	servicesDoc = "services.md"

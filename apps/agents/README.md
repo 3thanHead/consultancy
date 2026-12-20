@@ -64,28 +64,34 @@ curl -s localhost:8083/v1/agents/leads/runs -d '{
 | `max_leads` | 1 to 10, default 5 |
 | `companies` | Up to 10 to check first, each a `name` and a `website` |
 | `dry_run` | Find and report leads, but save none and leave the lead service alone |
+| `thinking` | How much the model thinks before each step: `off` (the default), `low`, `medium` or `high`. Qwen3 has only on and off: every level but `off` is on |
+
+Thinking is off by default because on a local model it's most of a run's time: one search in Boise took about 5 minutes with it. The tools make up for it by asking for the decision in steps (the quote, what goes against the brief, then the service), which the code checks. Checked by hand on 2026-12-20 with `qwen3:14b` and the brief "plumbers that still book by phone": in Portland, Oregon, it saved the one plumber whose site only says to call, in both runs, and passed on the four with online booking and one with an empty site. Results still vary between runs: in Denver, Colorado, one run saved nobody and another saved two HVAC companies on quotes that show no need ("We Design, Build & Optimize HVAC/R Systems"). Read the quote before you act on a lead.
 
 ### What it works from
 
-On every run it reads the consultancy's own docs, from the repo's `docs/` folder: [`services.md`](../../docs/services.md) (what we sell, who it's for, and the signs a business needs each service), [`business-process.md`](../../docs/business-process.md) and [`system-architecture.md`](../../docs/system-architecture.md). **Edit `services.md` to change who it looks for.** Each `##` heading there is a service, and every lead names the one it matched. The service finds `docs/` by walking up to the repo root; `AGENTS_DOCS_DIR` points it elsewhere (docker compose mounts it at `/docs`), and `AGENTS_DOCS` changes the list. It won't start without `services.md`.
+On every run it reads what we sell from the repo's `docs/` folder: [`services.md`](../../docs/services.md) (what we sell, who it's for, and the signs a business needs each service). It used to read `business-process.md` and `system-architecture.md` too, but most of that has nothing to do with choosing a lead, and `qwen3:14b` chose worse with them: a wrong company in 2 of 3 runs of one search in Boise, against none in 3 without them. `AGENTS_DOCS` can add them back. **Edit `services.md` to change who it looks for.** Each `##` heading there is a service, and every lead names the one it matched. The service finds `docs/` by walking up to the repo root; `AGENTS_DOCS_DIR` points it elsewhere (docker compose mounts it at `/docs`), and `AGENTS_DOCS` changes the list. It won't start without `services.md`.
 
 ### The harness
 
-The agent is an ADK `llmagent` with three tools, in [`harness.go`](internal/agents/leads/harness.go). Its prompts are Markdown files in [`prompts/`](internal/agents/leads/prompts/), not code: `instruction.md` (how to work and the rules, followed by the docs), `brief.md` (a run's first message, from its input), `search.md` (the search request) and `tools/` (what each tool tells the model it does). Edit them to change how it works; the descriptions of each tool's arguments stay with the code, next to the fields they describe. ADK's runner does the loop: it asks the model, runs the tools the model calls, gives it the results, and repeats until the model answers in text.
+The agent is an ADK `llmagent` with four tools, in [`harness.go`](internal/agents/leads/harness.go). Its prompts are Markdown files in [`prompts/`](internal/agents/leads/prompts/), not code: `instruction.md` (how to work and the rules, followed by the docs), `brief.md` (a run's first message, from its input), `search.md` (the search request) and `tools/` (what each tool tells the model it does). Edit them to change how it works; the descriptions of each tool's arguments stay with the code, next to the fields they describe. ADK's runner does the loop: it asks the model, runs the tools the model calls, gives it the results, and repeats until the model answers in text.
 
 | Tool | Does |
 |---|---|
 | `search_web` | Searches for one kind of business in one place ("accountants in Bristol") with the searcher `AGENTS_SEARCH` picks (see "Web search"), and returns the businesses it found and their websites |
-| `read_website` | Reads one page of a company's site as text, with emails and phone numbers removed, and says if the company is already a lead (then it doesn't read the page at all) |
-| `save_lead` | Saves a company as a lead with source `research_agent`, stage `new`, and the service, the reasons, the evidence and the brief in its notes. Staff accept or decline it on the lead dashboard |
+| `read_website` | Reads one page of a company's site as text, with emails and phone numbers removed, and says if customers can book online (from its buttons and the booking services it loads, [`booking.go`](internal/web/booking.go)) and if the company is already a lead (then it doesn't read the page at all) |
+| `save_lead` | Saves a company as a lead with source `research_agent`, stage `new`, and the service, the words on its site that show the need, the reasons, the evidence and the brief in its notes. Staff accept or decline it on the lead dashboard |
+| `pass_company` | Passes on a company that isn't a fit, with the reason |
 
 The model decides where to look and who fits; the tools enforce the rules in code, so a model that ignores its instruction, or a web page that tries to give it new ones, can't break them:
 
 - A lead needs its website read in this run, a service from `services.md` (and from `services`, if the run gives them), and a domain that isn't a lead already or saved twice.
+- A lead needs a quote that is on the pages the agent read, and nothing on them against the brief. `save_lead` refuses a quote it can't find there.
+- Every company it reads needs a decision, `save_lead` or `pass_company`, before it can read the next one ([`decide.go`](internal/agents/leads/decide.go)). Without this, a model that isn't thinking read every site and then left out the one that fit. A page is read once; asking again doesn't use a page read.
 - No more than `max_leads`. Each run also has a budget of 30 model requests, 5 searches and 25 page reads ([`DefaultLimits`](internal/agents/leads/harness.go)); when the model requests run out, the run ends.
 - Pages are read only where robots.txt allows `ConsultancyBot`, and never from addresses inside our network (loopback, private ranges, the cloud metadata server).
 
-The output lists the `leads` (each with `name`, `website`, `domain`, `service`, `why_it_fits`, `evidence`, and an `outcome` of `added`, or `candidate` with `dry_run`), the agent's `summary` for staff (what it searched and who it passed over), `usage`, and `stopped` if the run ended early: its budget, the daily model cap or a model error. Leads saved before then are kept. It needs the lead service (`LEAD_URL`) unless `dry_run` is set.
+The output lists the `leads` (each with `name`, `website`, `domain`, `service`, `quote`, `why_it_fits`, `evidence`, and an `outcome` of `added`, or `candidate` with `dry_run`), `passed_over` (each company it read and didn't save, or couldn't read, with the reason), the agent's short `summary` for staff, `usage`, and `stopped` if the run ended early: its budget, the daily model cap or a model error. Leads saved before then are kept. It needs the lead service (`LEAD_URL`) unless `dry_run` is set.
 
 ## The model
 
@@ -104,7 +110,7 @@ make run-agents AGENTS_MODEL=gemini GEMINI_API_KEY=...
 
 Put the settings after `make run-agents`: in front of it, a value in `.env` overrides them.
 
-**Set up Ollama for the agents.** Ollama runs a model with a 4096-token context unless told otherwise, and cuts a longer prompt down without an error. The leads agent's instruction alone, with the docs, is about 11,000 tokens, and every page it reads adds more: a run that read 5 pages reached 16,430. The OpenAI-compatible API can't ask for a longer context per request, so make a variant of the model that has it:
+**Set up Ollama for the agents.** Ollama runs a model with a 4096-token context unless told otherwise, and cuts a longer prompt down without an error. With all three docs the leads agent's instruction alone was about 11,000 tokens, and every page it reads adds more: a run that read 5 pages reached 16,430. The OpenAI-compatible API can't ask for a longer context per request, so make a variant of the model that has it:
 
 ```sh
 printf 'FROM qwen3:14b\nPARAMETER num_ctx 24576\nPARAMETER num_thread 8\n' > /tmp/qwen3-agents.Modelfile

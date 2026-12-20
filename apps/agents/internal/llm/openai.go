@@ -171,8 +171,11 @@ type chatRequest struct {
 	Stop           []string        `json:"stop,omitempty"`
 	Seed           *int32          `json:"seed,omitempty"`
 	ResponseFormat *responseFormat `json:"response_format,omitempty"`
-	Stream         bool            `json:"stream"`
-	StreamOptions  *streamOptions  `json:"stream_options,omitempty"`
+	// ReasoningEffort is how much the model thinks first: none, low, medium or
+	// high. Empty leaves it to the model.
+	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
+	Stream          bool           `json:"stream"`
+	StreamOptions   *streamOptions `json:"stream_options,omitempty"`
 }
 
 type streamOptions struct {
@@ -277,6 +280,7 @@ func (m *OpenAI) chatRequest(req *model.LLMRequest) (*chatRequest, error) {
 		}
 	}
 
+	out.ReasoningEffort = reasoningEffort(cfg.ThinkingConfig)
 	out.Temperature, out.TopP, out.MaxTokens, out.Stop, out.Seed = cfg.Temperature, cfg.TopP, cfg.MaxOutputTokens, cfg.StopSequences, cfg.Seed
 	switch {
 	case cfg.ResponseJsonSchema != nil:
@@ -287,6 +291,26 @@ func (m *OpenAI) chatRequest(req *model.LLMRequest) (*chatRequest, error) {
 		out.ResponseFormat = &responseFormat{Type: "json_object"}
 	}
 	return out, nil
+}
+
+// reasoningEffort is ADK's thinking setting in OpenAI's terms. A budget of 0
+// turns thinking off; any other budget, in tokens, has no equivalent.
+func reasoningEffort(c *genai.ThinkingConfig) string {
+	if c == nil {
+		return ""
+	}
+	if c.ThinkingBudget != nil && *c.ThinkingBudget == 0 {
+		return "none"
+	}
+	switch c.ThinkingLevel {
+	case genai.ThinkingLevelMinimal, genai.ThinkingLevelLow:
+		return "low"
+	case genai.ThinkingLevelMedium:
+		return "medium"
+	case genai.ThinkingLevelHigh, genai.ThinkingLevelXhigh:
+		return "high"
+	}
+	return ""
 }
 
 // toMessages turns ADK's contents into chat messages: text, the model's

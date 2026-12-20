@@ -1,1 +1,1 @@
-Read one page of a company's own website as text (contact details removed). Start with the homepage; an about, services or careers page can tell more. Says whether the company is already a lead. Page reads are limited.
+Read one page of a company's own website as text (contact details removed). Start with the homepage; an about, services or contact page can tell more. online_booking says if customers can book online, from the page's buttons and the booking services it loads, which the text may not show. Says whether the company is already a lead. Page reads are limited.

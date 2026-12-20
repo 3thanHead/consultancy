@@ -1,0 +1,1 @@
+Pass on a company whose website you read and that isn't a fit, or whose page doesn't say enough to tell, with the reason. Staff see the reason. Every company you read needs a decision before you read the next one: save_lead or pass_company.
