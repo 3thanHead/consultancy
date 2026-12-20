@@ -104,7 +104,7 @@ func TestDryRunWithAnOpenAICompatibleModel(t *testing.T) {
 			results[msg["tool_call_id"].(string)] = msg["content"].(string)
 		}
 	}
-	if !strings.Contains(results["call_search_web"], "web search isn't available") {
+	if !strings.Contains(results["call_search_web"], "web search isn't turned on") {
 		t.Errorf("search result = %q", results["call_search_web"])
 	}
 	if !strings.Contains(results["call_read_website"], "whiteboard") {

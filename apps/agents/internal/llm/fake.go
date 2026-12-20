@@ -16,7 +16,7 @@ import (
 type Fake struct{}
 
 // FakeNoTools is the fake model's answer when it's offered tools.
-const FakeNoTools = "The fake model doesn't use tools, so it found nothing. Set AGENTS_MODEL=ollama to run this agent for real."
+const FakeNoTools = "The fake model doesn't use tools, so it found nothing. Set AGENTS_MODEL=ollama/gpt-oss-agents (see the agents README) to run this agent for real."
 
 // Name implements model.LLM.
 func (Fake) Name() string { return "fake" }

@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -102,7 +101,7 @@ func generate(t *testing.T, m model.LLM, req *model.LLMRequest) (*model.LLMRespo
 }
 
 func TestNewOllama(t *testing.T) {
-	m, err := New(context.Background(), Config{Kind: "ollama", OllamaURL: "http://localhost:11434/", OllamaModel: "qwen3:8b"})
+	m, err := New(context.Background(), Config{Model: "ollama/qwen3:8b", OllamaURL: "http://localhost:11434/"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,13 +112,8 @@ func TestNewOllama(t *testing.T) {
 	if o.Name() != "qwen3:8b" || o.cfg.BaseURL != "http://localhost:11434/v1" {
 		t.Errorf("name %q, url %q", o.Name(), o.cfg.BaseURL)
 	}
-	for name, cfg := range map[string]Config{
-		"no url":   {Kind: "ollama", OllamaModel: "qwen3:8b"},
-		"no model": {Kind: "ollama", OllamaURL: DefaultOllamaURL},
-	} {
-		if _, err := New(context.Background(), cfg); err == nil {
-			t.Errorf("%s: got no error", name)
-		}
+	if _, err := New(context.Background(), Config{Model: "ollama/qwen3:8b"}); err == nil {
+		t.Error("no url: got no error")
 	}
 }
 
@@ -224,7 +218,7 @@ func TestOpenAIToolCalls(t *testing.T) {
 	if readFn["name"] != "read_website" || readFn["parameters"].(map[string]any)["required"].([]any)[0] != "url" {
 		t.Errorf("read_website = %v", readFn)
 	}
-	// A Gemini schema becomes a JSON Schema, with lower-case types.
+	// A genai schema becomes a JSON Schema, with lower-case types.
 	saveParams := tools[1].(map[string]any)["function"].(map[string]any)["parameters"].(map[string]any)
 	name := saveParams["properties"].(map[string]any)["name"].(map[string]any)
 	if saveParams["type"] != "object" || name["type"] != "string" || name["description"] != "The company." {
@@ -306,13 +300,13 @@ func TestOpenAIAsksForTheOutputSchema(t *testing.T) {
 	}
 }
 
-func TestOpenAIRefusesGeminiOnlyTools(t *testing.T) {
+func TestOpenAIRefusesBuiltInTools(t *testing.T) {
 	cs, srv := newChatServer(t)
 	_, err := generate(t, newTestOpenAI(t, srv.URL, ""), &model.LLMRequest{
 		Contents: []*genai.Content{genai.NewContentFromText("search", genai.RoleUser)},
 		Config:   &genai.GenerateContentConfig{Tools: []*genai.Tool{{GoogleSearch: &genai.GoogleSearch{}}}},
 	})
-	if err == nil || !strings.Contains(err.Error(), "AGENTS_MODEL=gemini") {
+	if err == nil || !strings.Contains(err.Error(), "only function tools") {
 		t.Errorf("err = %v", err)
 	}
 	if len(cs.requests) != 0 {
@@ -397,9 +391,9 @@ func TestNewHostedOpenAI(t *testing.T) {
 	cs, srv := newChatServer(t, textAnswer("ok"))
 	key := config.NewSecret("hosted-key")
 	m, err := New(context.Background(), Config{
-		Kind: "openai", OpenAIURL: srv.URL + "/v1/", OpenAIModel: "qwen/qwen3-14b", OpenAIAPIKey: key, OpenAITimeout: DefaultOpenAITimeout,
-		// Ollama's settings are always there (they have defaults) and must not be used.
-		OllamaURL: "http://127.0.0.1:1", OllamaModel: DefaultOllamaModel,
+		Model: "openai/qwen/qwen3-14b", OpenAIURL: srv.URL + "/v1/", OpenAIAPIKey: key, OpenAITimeout: DefaultOpenAITimeout,
+		// Ollama's address is always there (it has a default) and must not be used.
+		OllamaURL: "http://127.0.0.1:1",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -417,29 +411,16 @@ func TestNewHostedOpenAI(t *testing.T) {
 	}
 }
 
-func TestNewHostedOpenAINamesWhatIsMissing(t *testing.T) {
-	full := Config{Kind: "openai", OpenAIURL: "https://api.example.com/v1", OpenAIModel: "m", OpenAIAPIKey: config.NewSecret("hosted-key")}
-	tests := map[string]struct {
-		change func(*Config)
-		want   []string
-	}{
-		"no url":   {func(c *Config) { c.OpenAIURL = "" }, []string{"AGENTS_OPENAI_URL"}},
-		"no model": {func(c *Config) { c.OpenAIModel = "" }, []string{"AGENTS_OPENAI_MODEL"}},
-		"no key":   {func(c *Config) { c.OpenAIAPIKey = config.Secret{} }, []string{"AGENTS_OPENAI_API_KEY"}},
-		"nothing":  {func(c *Config) { *c = Config{Kind: "openai"} }, []string{"AGENTS_OPENAI_URL", "AGENTS_OPENAI_MODEL", "AGENTS_OPENAI_API_KEY"}},
-	}
-	for name, tt := range tests {
-		cfg := full
-		tt.change(&cfg)
+func TestNewHostedOpenAINeverShowsTheKey(t *testing.T) {
+	key := config.NewSecret("hosted-key")
+	for name, cfg := range map[string]Config{
+		"no url":   {Model: "openai/gpt-6-luna", OpenAIAPIKey: key},
+		"no model": {Model: "openai", OpenAIURL: DefaultOpenAIURL, OpenAIAPIKey: key},
+	} {
 		_, err := New(context.Background(), cfg)
 		if err == nil {
 			t.Errorf("%s: got no error", name)
 			continue
-		}
-		for _, setting := range []string{"AGENTS_OPENAI_URL", "AGENTS_OPENAI_MODEL", "AGENTS_OPENAI_API_KEY"} {
-			if got := strings.Contains(err.Error(), setting); got != slices.Contains(tt.want, setting) {
-				t.Errorf("%s: error %q, names %s = %v", name, err, setting, got)
-			}
 		}
 		if strings.Contains(err.Error(), "hosted-key") {
 			t.Errorf("%s: the error shows the key: %v", name, err)

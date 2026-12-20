@@ -20,7 +20,7 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 	"github.com/3thanHead/consultancy/apps/agents/internal/registry"
 	"github.com/3thanHead/consultancy/apps/agents/internal/search"
-	"github.com/3thanHead/consultancy/apps/agents/internal/web"
+	"github.com/3thanHead/consultancy/apps/agents/internal/webpage"
 	"github.com/3thanHead/consultancy/packages/go/config"
 	"github.com/3thanHead/consultancy/packages/go/logging"
 	"github.com/3thanHead/consultancy/packages/go/server"
@@ -39,17 +39,13 @@ func main() {
 // web, search, the consultancy's docs and the lead service), then each
 // agent from those, then the registry that runs them.
 func run(cfg config.Config, log *slog.Logger) error {
-	kind := config.String("AGENTS_MODEL", "fake")
+	modelName := config.String("AGENTS_MODEL", "fake")
 	base, err := llm.New(context.Background(), llm.Config{
-		Kind:          kind,
-		GeminiModel:   config.String("GEMINI_MODEL", llm.DefaultGeminiModel),
-		GeminiAPIKey:  config.SecretString("GEMINI_API_KEY", ""),
+		Model:         modelName,
 		OllamaURL:     config.String("AGENTS_OLLAMA_URL", llm.DefaultOllamaURL),
-		OllamaModel:   config.String("AGENTS_OLLAMA_MODEL", llm.DefaultOllamaModel),
 		OllamaAPIKey:  config.SecretString("AGENTS_OLLAMA_API_KEY", ""),
 		OllamaTimeout: config.Duration("AGENTS_OLLAMA_TIMEOUT", llm.DefaultOllamaTimeout),
-		OpenAIURL:     config.String("AGENTS_OPENAI_URL", ""),
-		OpenAIModel:   config.String("AGENTS_OPENAI_MODEL", ""),
+		OpenAIURL:     config.String("AGENTS_OPENAI_URL", llm.DefaultOpenAIURL),
 		OpenAIAPIKey:  config.SecretString("AGENTS_OPENAI_API_KEY", ""),
 		OpenAITimeout: config.Duration("AGENTS_OPENAI_TIMEOUT", llm.DefaultOpenAITimeout),
 	})
@@ -59,9 +55,9 @@ func run(cfg config.Config, log *slog.Logger) error {
 	perMinute := config.Int("AGENTS_MAX_REQUESTS_PER_MINUTE", 10)
 	perDay := config.Int("AGENTS_MAX_REQUESTS_PER_DAY", 400)
 	model := llm.Limit(base, perMinute, perDay)
-	log.Info("agents model", "kind", kind, "model", model.Name(), "max_per_minute", perMinute, "max_per_day", perDay)
+	log.Info("agents model", "setting", modelName, "model", model.Name(), "max_per_minute", perMinute, "max_per_day", perDay)
 
-	fetcher := web.NewFetcher(web.FetcherConfig{
+	fetcher := webpage.NewFetcher(webpage.FetcherConfig{
 		UserAgent: config.String("AGENTS_USER_AGENT", "ConsultancyBot/0.1"),
 		Timeout:   config.Duration("AGENTS_FETCH_TIMEOUT", 10*time.Second),
 	})
@@ -77,18 +73,14 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	log.Info("agents docs", "dir", docsDir, "services", docs.Services)
 	leadStore := lead.NewClient(config.String("LEAD_URL", "http://localhost:8082"))
-	// AGENTS_SEARCH picks web search: "model" uses the model's own search, which
-	// only Gemini has (Google Search), and "osm" searches OpenStreetMap, which
-	// is free, needs no key and works with any model (#529). Without a search,
-	// a leads run checks the companies in its brief.
-	searchKind := config.String("AGENTS_SEARCH", "model")
+	// AGENTS_SEARCH picks web search: "osm" searches OpenStreetMap, which is
+	// free, needs no key and works with any model (#529); "none" (the default)
+	// has no search, so a leads run checks the companies in its brief.
+	searchKind := config.String("AGENTS_SEARCH", "none")
 	var searcher search.Searcher
 	switch searchKind {
-	case "model":
+	case "none":
 		searcher = search.Unavailable{}
-		if kind == "gemini" {
-			searcher = search.NewGemini(model)
-		}
 	case "osm":
 		searcher = search.NewOSM(search.OSMConfig{
 			NominatimURL: config.String("AGENTS_OSM_NOMINATIM_URL", search.DefaultNominatimURL),
@@ -97,7 +89,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 			Timeout:      config.Duration("AGENTS_SEARCH_TIMEOUT", 45*time.Second),
 		})
 	default:
-		return fmt.Errorf("AGENTS_SEARCH=%q: use model or osm", searchKind)
+		return fmt.Errorf("AGENTS_SEARCH=%q: use none or osm", searchKind)
 	}
 	log.Info("agents search", "search", searchKind)
 

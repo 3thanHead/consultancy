@@ -1,7 +1,7 @@
-// Package web reads the web for agents, safely: pages as plain text, with
-// robots.txt obeyed, size, time and redirect limits, no access to our own
-// network, and contact details removed on request (Redact).
-package web
+// Package webpage reads company web pages for agents, safely: pages as plain
+// text, with robots.txt obeyed, size, time and redirect limits, no access to
+// our own network, and contact details removed on request (Redact).
+package webpage
 
 import (
 	"bytes"

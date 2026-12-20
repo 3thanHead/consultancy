@@ -8,7 +8,7 @@ import (
 
 	"google.golang.org/adk/agent"
 
-	"github.com/3thanHead/consultancy/apps/agents/internal/web"
+	"github.com/3thanHead/consultancy/apps/agents/internal/webpage"
 )
 
 // Every company whose site is read needs a decision, save_lead or
@@ -45,11 +45,11 @@ func (r *run) passCompany(_ agent.ToolContext, args passArgs) (passResult, error
 	if reason == "" {
 		return passResult{}, errors.New("give the reason")
 	}
-	u, err := web.ParseURL(args.Website)
+	u, err := webpage.ParseURL(args.Website)
 	if err != nil {
 		return passResult{}, err
 	}
-	domain := web.Domain(u)
+	domain := webpage.Domain(u)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	page, wasRead := r.read[domain]
@@ -94,8 +94,8 @@ func (r *run) decideFirst(domain string) error {
 // landed is the domain a site's page was read on: a company's address can
 // redirect to another one, and the model may name either.
 func (r *run) landed(domain string) string {
-	if u, err := web.ParseURL(r.read[domain]); err == nil {
-		return web.Domain(u)
+	if u, err := webpage.ParseURL(r.read[domain]); err == nil {
+		return webpage.Domain(u)
 	}
 	return domain
 }

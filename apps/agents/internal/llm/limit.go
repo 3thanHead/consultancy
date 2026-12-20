@@ -14,7 +14,8 @@ import (
 // ErrDailyCap means the model's requests for today are used up.
 var ErrDailyCap = errors.New("the daily model request cap is reached")
 
-// pacific is where Gemini's free tier resets its daily count, at midnight.
+// pacific is where the daily cap resets, at midnight (it matched Gemini's
+// free tier, which the agents used before).
 var pacific = mustLoad("America/Los_Angeles")
 
 // Limited caps how often a model is called: per minute (a call waits for a

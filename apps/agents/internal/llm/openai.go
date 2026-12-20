@@ -264,7 +264,7 @@ func (m *OpenAI) chatRequest(req *model.LLMRequest) (*chatRequest, error) {
 			continue
 		}
 		if len(t.FunctionDeclarations) == 0 {
-			return nil, errors.New("only function tools work with this model: Google Search and the other built-in Gemini tools need AGENTS_MODEL=gemini")
+			return nil, errors.New("only function tools work with this model, not built-in tools such as Google Search")
 		}
 		for _, fd := range t.FunctionDeclarations {
 			params := fd.ParametersJsonSchema
@@ -488,7 +488,7 @@ func textOf(c *genai.Content) string {
 	return b.String()
 }
 
-// jsonSchemaOf turns a Gemini schema into a JSON Schema.
+// jsonSchemaOf turns a genai schema (ADK's format) into a JSON Schema.
 func jsonSchemaOf(s *genai.Schema) map[string]any {
 	if s == nil {
 		return nil

@@ -24,7 +24,7 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/lead"
 	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 	"github.com/3thanHead/consultancy/apps/agents/internal/search"
-	"github.com/3thanHead/consultancy/apps/agents/internal/web"
+	"github.com/3thanHead/consultancy/apps/agents/internal/webpage"
 )
 
 const (
@@ -43,7 +43,7 @@ const (
 type Agent struct {
 	model  model.LLM
 	search search.Searcher
-	fetch  *web.Fetcher
+	fetch  *webpage.Fetcher
 	leads  lead.Store
 	know   knowledge.Base
 	limits Limits
@@ -56,7 +56,7 @@ type Agent struct {
 type Config struct {
 	Model     model.LLM
 	Search    search.Searcher
-	Fetch     *web.Fetcher
+	Fetch     *webpage.Fetcher
 	Leads     lead.Store
 	Knowledge knowledge.Base
 	// Limits defaults to DefaultLimits.
@@ -264,7 +264,7 @@ func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 		if c.Website == "" || len(c.Website) > maxWebsiteLen {
 			return in, agentkit.Invalid("companies[%d].website must be 1 to %d characters", i, maxWebsiteLen)
 		}
-		if _, err := web.ParseURL(c.Website); err != nil {
+		if _, err := webpage.ParseURL(c.Website); err != nil {
 			return in, agentkit.Invalid("companies[%d].website: %v", i, err)
 		}
 		in.Companies[i] = c

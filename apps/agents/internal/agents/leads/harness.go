@@ -19,7 +19,7 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/knowledge"
 	"github.com/3thanHead/consultancy/apps/agents/internal/lead"
 	"github.com/3thanHead/consultancy/apps/agents/internal/search"
-	"github.com/3thanHead/consultancy/apps/agents/internal/web"
+	"github.com/3thanHead/consultancy/apps/agents/internal/webpage"
 )
 
 // The leads harness: the three tools the model may call in one run, and the
@@ -54,7 +54,7 @@ type run struct {
 	know   knowledge.Base
 	limits Limits
 	search search.Searcher
-	fetch  *web.Fetcher
+	fetch  *webpage.Fetcher
 	store  lead.Store
 	budget *agentkit.ModelBudget
 
@@ -183,11 +183,11 @@ type readResult struct {
 }
 
 func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, error) {
-	u, err := web.ParseURL(args.URL)
+	u, err := webpage.ParseURL(args.URL)
 	if err != nil {
 		return readResult{}, err
 	}
-	domain := web.Domain(u)
+	domain := webpage.Domain(u)
 	r.mu.Lock()
 	// A model can ask for the same page over and over, above all one that
 	// fails. It doesn't cost a page read, but it isn't read again.
@@ -248,7 +248,7 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 		r.mu.Unlock()
 		return readResult{}, err
 	}
-	text := truncate(web.Redact(page.Text), maxPageForTool)
+	text := truncate(webpage.Redact(page.Text), maxPageForTool)
 	if strings.TrimSpace(text) == "" {
 		release()
 		return readResult{}, errors.New("the page has no text")
@@ -309,11 +309,11 @@ func (r *run) saveLead(ctx agent.ToolContext, args saveArgs) (saveResult, error)
 	if !r.serviceWanted(service) {
 		return saveResult{}, fmt.Errorf("this run only looks for: %s", strings.Join(r.in.Services, "; "))
 	}
-	u, err := web.ParseURL(args.Website)
+	u, err := webpage.ParseURL(args.Website)
 	if err != nil {
 		return saveResult{}, err
 	}
-	domain := web.Domain(u)
+	domain := webpage.Domain(u)
 
 	against := truncate(strings.TrimSpace(args.Against), maxReasonLen)
 
@@ -435,12 +435,12 @@ func (r *run) evidence(cited []string, first string) []string {
 		if len(out) >= maxEvidence {
 			break
 		}
-		u, err := web.ParseURL(c)
+		u, err := webpage.ParseURL(c)
 		if err != nil || u.String() == first {
 			continue
 		}
 		r.mu.Lock()
-		_, read := r.read[web.Domain(u)]
+		_, read := r.read[webpage.Domain(u)]
 		r.mu.Unlock()
 		if read {
 			out = append(out, u.String())

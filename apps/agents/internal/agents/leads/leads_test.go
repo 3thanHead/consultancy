@@ -25,7 +25,7 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/lead"
 	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 	"github.com/3thanHead/consultancy/apps/agents/internal/search"
-	"github.com/3thanHead/consultancy/apps/agents/internal/web"
+	"github.com/3thanHead/consultancy/apps/agents/internal/webpage"
 )
 
 // scripted is a model that plays a script: each request gets the next
@@ -120,8 +120,8 @@ var testKnowledge = knowledge.Base{
 	Services: []string{"Custom business apps", "Customer portals"},
 }
 
-func testFetcher() *web.Fetcher {
-	return web.NewFetcher(web.FetcherConfig{UserAgent: "ConsultancyBot/0.1", Timeout: 2 * time.Second, AllowPrivate: true})
+func testFetcher() *webpage.Fetcher {
+	return webpage.NewFetcher(webpage.FetcherConfig{UserAgent: "ConsultancyBot/0.1", Timeout: 2 * time.Second, AllowPrivate: true})
 }
 
 func newTestAgent(t *testing.T, m model.LLM, store lead.Store, limits Limits) (*Agent, *search.Static) {

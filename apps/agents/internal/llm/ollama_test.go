@@ -47,7 +47,7 @@ func TestOllamaFailsAPromptThatFilledTheContext(t *testing.T) {
 	}
 	for _, tt := range tests {
 		srv := ollamaServer(t, tt.promptTokens, tt.context)
-		m, err := New(context.Background(), Config{Kind: "ollama", OllamaURL: srv.URL, OllamaModel: "qwen3:14b", OllamaTimeout: DefaultOllamaTimeout})
+		m, err := New(context.Background(), Config{Model: "ollama/qwen3:14b", OllamaURL: srv.URL, OllamaTimeout: DefaultOllamaTimeout})
 		if err != nil {
 			t.Fatal(err)
 		}
