@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -451,4 +452,72 @@ func TestOpenAISendsTheThinkingSetting(t *testing.T) {
 			t.Errorf("%+v: reasoning_effort = %v, want %v", tt.cfg, got, tt.want)
 		}
 	}
+}
+
+// parseFailure is Ollama's answer when gpt-oss writes its reasoning into a
+// tool call (#573).
+const parseFailure = `{"error":{"message":"error parsing tool call: raw='We need to search again. {\"query\":\"solar panel makers in Columbus OH\"}', err=invalid character 'W' looking for beginning of value","type":"api_error"}}`
+
+// flakyServer answers its first failures requests with status and body,
+// and every later one with answer (as an event stream when stream is set).
+func flakyServer(t *testing.T, failures, status int, body, answer string, stream bool) (*httptest.Server, *int) {
+	t.Helper()
+	var mu sync.Mutex
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		mu.Lock()
+		requests++
+		n := requests
+		mu.Unlock()
+		if n <= failures {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+			return
+		}
+		if stream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: "+answer+"\n\ndata: [DONE]\n\n")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(answer))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &requests
+}
+
+func TestOpenAIAsksAgainWhenItCantReadAToolCall(t *testing.T) {
+	req := &model.LLMRequest{Contents: []*genai.Content{genai.NewContentFromText("hi", genai.RoleUser)}}
+
+	t.Run("a retry works", func(t *testing.T) {
+		srv, requests := flakyServer(t, 2, http.StatusInternalServerError, parseFailure, textAnswer("Searched dentists."), false)
+		resp, err := generate(t, newTestOpenAI(t, srv.URL, ""), req)
+		if err != nil || textOf(resp.Content) != "Searched dentists." || *requests != 3 {
+			t.Errorf("resp = %v, err = %v, requests = %d", resp, err, *requests)
+		}
+	})
+	t.Run("a streamed call too", func(t *testing.T) {
+		chunk := `{"choices":[{"delta":{"content":"Searched dentists."},"finish_reason":"stop"}]}`
+		srv, requests := flakyServer(t, 1, http.StatusInternalServerError, parseFailure, chunk, true)
+		_, final, err := streamAll(t, srv.URL)
+		if err != nil || final == nil || textOf(final.Content) != "Searched dentists." || *requests != 2 {
+			t.Errorf("final = %v, err = %v, requests = %d", final, err, *requests)
+		}
+	})
+	t.Run("it gives up after 2 retries", func(t *testing.T) {
+		srv, requests := flakyServer(t, 10, http.StatusInternalServerError, parseFailure, textAnswer("never"), false)
+		_, err := generate(t, newTestOpenAI(t, srv.URL, ""), req)
+		if err == nil || !strings.Contains(err.Error(), "HTTP 500: error parsing tool call") || *requests != 3 {
+			t.Errorf("err = %v, requests = %d", err, *requests)
+		}
+	})
+	t.Run("other errors aren't retried", func(t *testing.T) {
+		srv, requests := flakyServer(t, 10, http.StatusInternalServerError, `{"error":{"message":"out of memory"}}`, textAnswer("never"), false)
+		_, err := generate(t, newTestOpenAI(t, srv.URL, ""), req)
+		if err == nil || !strings.Contains(err.Error(), "out of memory") || *requests != 1 {
+			t.Errorf("err = %v, requests = %d", err, *requests)
+		}
+	})
 }

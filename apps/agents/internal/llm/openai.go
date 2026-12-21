@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -119,6 +120,27 @@ func (m *OpenAI) post(ctx context.Context, body *chatRequest) (*http.Response, e
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
 	}
+	for retry := 0; ; retry++ {
+		resp, err := m.postOnce(ctx, payload)
+		if err == nil || retry == toolCallRetries || !errors.Is(err, errToolCallParse) {
+			return resp, err
+		}
+		slog.Warn("model wrote a tool call the API couldn't read; asking again", "provider", m.cfg.Provider, "model", m.cfg.Model, "retry", retry+1)
+	}
+}
+
+// errToolCallParse marks the API's answer that it couldn't read the tool
+// call the model wrote. gpt-oss on Ollama sometimes writes its reasoning
+// into a tool call, and Ollama answers HTTP 500 "error parsing tool call"
+// (#573). The same request again usually gets a clean call.
+var errToolCallParse = errors.New("the model's tool call couldn't be read")
+
+// toolCallRetries is how many more times post sends a request whose
+// answer was errToolCallParse.
+const toolCallRetries = 2
+
+// postOnce sends payload once.
+func (m *OpenAI) postOnce(ctx context.Context, payload []byte) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.cfg.BaseURL+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", m.cfg.Provider, err)
@@ -141,7 +163,11 @@ func (m *OpenAI) post(ctx context.Context, body *chatRequest) (*http.Response, e
 		if err != nil {
 			return nil, fmt.Errorf("%s: reading the answer: %w", m.cfg.Provider, err)
 		}
-		return nil, fmt.Errorf("%s: HTTP %d: %s", m.cfg.Provider, resp.StatusCode, errorMessage(data))
+		msg := errorMessage(data)
+		if strings.Contains(msg, "error parsing tool call") {
+			return nil, fmt.Errorf("%s: HTTP %d: %s (%w)", m.cfg.Provider, resp.StatusCode, msg, errToolCallParse)
+		}
+		return nil, fmt.Errorf("%s: HTTP %d: %s", m.cfg.Provider, resp.StatusCode, msg)
 	}
 	return resp, nil
 }
