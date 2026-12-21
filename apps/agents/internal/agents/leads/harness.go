@@ -217,6 +217,11 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 		return readResult{}, err
 	}
 	domain := webpage.Domain(u)
+	// A directory or review site lists companies; it isn't one. It isn't
+	// read, and costs no page.
+	if search.IsDirectory(domain) {
+		return readResult{}, fmt.Errorf("%s is a directory or review site, not a company's own website: read the website of a company a search found", domain)
+	}
 	r.mu.Lock()
 	// A model can ask for the same page over and over, above all one that
 	// fails. It doesn't cost a page read, but it isn't read again.

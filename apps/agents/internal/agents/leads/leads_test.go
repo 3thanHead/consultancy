@@ -216,6 +216,23 @@ func TestTheModelGetsTheDocsAndTheBrief(t *testing.T) {
 	}
 }
 
+func TestADirectoryIsntReadAndCostsNoPage(t *testing.T) {
+	m := &scripted{steps: []step{call("read_website", map[string]any{"url": "https://www.yelp.com/biz/acme-plumbing-boise"})}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	out := runAgent(t, a, `{}`)
+
+	res := m.toolResults()
+	if len(res) != 1 {
+		t.Fatalf("tool results = %v", res)
+	}
+	if msg, _ := res[0]["error"].(string); !strings.Contains(msg, "yelp.com is a directory") || !strings.Contains(msg, "company a search found") {
+		t.Errorf("error = %v", res[0])
+	}
+	if out.Usage.PagesRead != 0 {
+		t.Errorf("pages read = %d, want 0", out.Usage.PagesRead)
+	}
+}
+
 func TestContactDetailsNeverReachTheModel(t *testing.T) {
 	srv := acme(t)
 	m := &scripted{steps: []step{call("read_website", map[string]any{"url": srv.URL})}}

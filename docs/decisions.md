@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-21: Search the web with LangSearch, and offer the agent companies' own sites
+
+**Decision:** the leads agent can search the whole web with LangSearch (`AGENTS_SEARCH=langsearch`), with a key from a free account, no card. Its results are sorted in code before the model sees them: known directories, lists and free-host pages are left out, the websites a listing names are offered instead, and `read_website` refuses a known directory. OpenStreetMap (`osm`) stays as the search with no key, and `none` stays the default. This adds to "Give the leads agent a free web search" (#529, `docs/research/web-search.md`). (#568)
+
+**Why:** OpenStreetMap failed on most real briefs: it knows a fixed list of kinds of business, rejects free wording, is often busy, and few businesses there list a website. Of the free web searches on 2026-12-21, Brave now wants a card, Ollama's web search answered 402 to a free account, and Google's is closed to new customers. LangSearch has a daily allowance with no card and refuses rather than bills when it's used up; in a trial it answered any wording in about 3 seconds. Exa and Tavily are as good on paper and fit the same interface if the allowance proves too small. Two thirds of the trial's results were directories and lists, and a small model follows the shape of a tool's result more reliably than an instruction, so the sorting is code, not prompt.
+
+**What it means:** the key is a secret in `.env` (`AGENTS_LANGSEARCH_API_KEY`); the service refuses to start on `langsearch` without it. A search sends the query to LangSearch, never page text or leads. LangSearch publishes no number for its allowance (the dashboard shows it), at about 4,400 tokens a search. The list of directories in `internal/search/sites.go` grows as runs turn up new ones.
+
 ## 2026-12-20: Talk to the agents in their own app, through the gateway
 
 **Decision:** staff talk to the agents in `apps/agents-web`, a web app of its own rather than a section of `apps/staff`, at the owner's request. It reaches the agents service only through the gateway's `/api/v1/agents` route, which only staff can use (`STAFF_AUTH`, and IAP in the cloud). Each agent describes its input as a JSON Schema in `GET /v1/agents`, built from its Go `Input` type (`agentkit.InputSchema`): an agent whose input has a `message` string gets a chat, and any other gets a form built from the schema. A run streams to the page as JSON lines (`?stream=events`). Each message is its own run for now. (#557)

@@ -79,6 +79,7 @@ services:
       AGENTS_MODEL: ${AGENTS_MODEL:-fake}
       AGENTS_SEARCH: ${AGENTS_SEARCH:-none}
       AGENTS_SEARCH_TIMEOUT: ${AGENTS_SEARCH_TIMEOUT:-45s}
+      AGENTS_LANGSEARCH_API_KEY: ${AGENTS_LANGSEARCH_API_KEY:-}
       AGENTS_OLLAMA_TIMEOUT: ${AGENTS_OLLAMA_TIMEOUT:-3m}
       # Ollama runs on the host, not in compose.
       AGENTS_OLLAMA_URL: http://host.docker.internal:11434

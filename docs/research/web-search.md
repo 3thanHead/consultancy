@@ -1,6 +1,6 @@
 # Free web search for the leads agent
 
-Checked on 2026-12-19, for #529 Give the leads agent a free web search API.
+Checked on 2026-12-19, for #529 Give the leads agent a free web search API, and rechecked on 2026-12-21 for #568 (at the end).
 
 ## The question
 
@@ -44,3 +44,25 @@ Usage policies: Nominatim allows at most one request a second and asks for an id
 Use OpenStreetMap now: it's free, it finds the kind of business we sell to, and it needs nothing from the owner. If its coverage turns out too thin in practice, add Tavily or Brave as a second searcher behind the same `Searcher` interface, with the owner's approval of the key and of what it costs past the free allowance.
 
 Sources: [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/), [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) (public instances and their limits), [OpenStreetMap copyright](https://www.openstreetmap.org/copyright), [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing).
+
+## Rechecked on 2026-12-21: LangSearch (#568)
+
+OpenStreetMap failed on most real briefs: it rejected wording such as "Dentist Office with older patients" or "dentist offices", knows only the kinds of business in `osmKinds`, was busy twice in one run, and some website tags are junk (the one page that answered 403 was a dead address from OpenStreetMap). So we looked again for a free web search.
+
+| Option | Free allowance on 2026-12-21 | Card | Verdict |
+|---|---|---|---|
+| LangSearch | A daily token allowance, shown only in its dashboard; 429 when used up, then nothing until midnight UTC | No | **Built** (`AGENTS_SEARCH=langsearch`) |
+| Exa | $10 of credit a month (about 1,400 searches), page text included | No | Good second choice |
+| Tavily | 1,000 credits a month | No | Good second choice |
+| SerpApi | 250 Google searches a month | Not confirmed | Too few |
+| Serper, Jina search | A one-off grant | No | Runs out |
+| Brave Search API | Free plan ended in February 2026; a $5 monthly credit with a card on file | Yes | Ruled out: a card can be billed |
+| Ollama web search | Answered 402 "Add usage credits" to every call with a free account's key | – | Ruled out: paid |
+| Google Custom Search JSON API | Closed to new customers; shuts down 2027-01-01 | – | Not available |
+| SearXNG on the home lab | Free, no limit | No | Fragile: it scrapes Google and Bing, which block it |
+
+**The LangSearch trial** (6 searches through its API, 10 results each): every search answered in about 3 seconds, using 2,680 to 7,374 tokens (26,676 in all; about 4,400 a search). The wording didn't matter: "Dentist Office with older patients Columbus, OH" found four dental practices' own sites. But 38 of the 60 results were directories, review sites, lists, referral services or spam (`rootdata.ai` came up in 4 of the 6 searches), and many directories' text named the businesses' websites ("Website: https://www.grandviewdentalcare.com/"): 17 more companies across the 6 searches.
+
+**What we built:** LangSearch as a searcher, with its results sorted before the model sees them (agents README, "Web search"): directories and lists are left out, the websites they name are offered instead, and `read_website` refuses known directories. OpenStreetMap stays as the option with no key. If LangSearch's allowance proves too small, Exa or Tavily fit behind the same `Searcher` interface, and the same sorting applies.
+
+Sources: [LangSearch pricing](https://langsearch.com/pricing) and [API limits](https://docs.langsearch.com/limits/api-limits), [Exa on free search APIs](https://exa.ai/blog/best-free-web-search-apis), [Tavily credits](https://docs.tavily.com/documentation/api-credits), [SerpApi pricing](https://serpapi.com/pricing), [Brave's free tier ending](https://www.implicator.ai/brave-drops-free-search-api-tier-puts-all-developers-on-metered-billing/), [Google Custom Search JSON API](https://developers.google.com/custom-search/v1/overview), [free search APIs compared](https://www.firecrawl.dev/blog/best-free-web-search-apis).
