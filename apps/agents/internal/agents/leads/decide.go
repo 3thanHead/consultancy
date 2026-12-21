@@ -88,7 +88,7 @@ func (r *run) decideFirst(domain string) error {
 	if r.pending == "" || r.pending == r.landed(domain) {
 		return nil
 	}
-	return fmt.Errorf("decide on %s first: if it passes the three questions, call save_lead; if not, call pass_company with the reason. Then read this one", r.pending)
+	return fmt.Errorf("decide on %s first: if it fits, call save_lead; if not, call read_website again with pass_reason saying why, which passes it and reads this page", r.pending)
 }
 
 // landed is the domain a site's page was read on: a company's address can
@@ -98,4 +98,28 @@ func (r *run) landed(domain string) string {
 		return webpage.Domain(u)
 	}
 	return domain
+}
+
+// passWaiting passes the company that waits for a decision, with reason,
+// when the model reads another company's site with a pass_reason: the
+// model often decides in its thinking and then only calls read_website for
+// the next company. It returns the domain it passed, or "" when nothing
+// waits, the page is the waiting company's own, or there is no reason. The
+// caller holds the lock.
+func (r *run) passWaiting(domain, reason string) string {
+	reason = strings.TrimSpace(reason)
+	waiting := r.pending
+	if reason == "" || waiting == "" || waiting == r.landed(domain) {
+		return ""
+	}
+	r.pass(waiting, r.read[waiting], reason)
+	return waiting
+}
+
+// passNote starts a read's note for staff with the company it passed.
+func passNote(passed string) string {
+	if passed == "" {
+		return ""
+	}
+	return "passed " + passed + "; "
 }
