@@ -40,6 +40,10 @@ func New(m model.LLM) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
+	thinking, err := agentkit.Thinking("low")
+	if err != nil {
+		return nil, err
+	}
 	a, err := llmagent.New(llmagent.Config{
 		Name:        "hello",
 		Description: description,
@@ -48,9 +52,7 @@ func New(m model.LLM) (*Agent, error) {
 		// Low thinking: a greeting needs little planning, and on a local model
 		// thinking is most of the wait before the first word. "off" is slower
 		// still on gpt-oss, which can't turn it off.
-		GenerateContentConfig: &genai.GenerateContentConfig{
-			ThinkingConfig: &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelLow},
-		},
+		GenerateContentConfig: &genai.GenerateContentConfig{ThinkingConfig: thinking},
 	})
 	if err != nil {
 		return nil, err
