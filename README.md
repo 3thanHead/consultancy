@@ -73,7 +73,7 @@ make dev            # all services + web apps, Ctrl-C stops all
 
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
-make up             # optional: full stack + Postgres in Docker (site on :3000, staff on :3001, agents-web on :3002); needs psql
+make up             # optional: full stack + Postgres in Docker (site on :3000, staff on :3001, agents-web on :3002; agents on the AGENTS_MODEL in .env); needs psql
 make ci             # lint + test + build + security (same as CI on every PR)
 ```
 
