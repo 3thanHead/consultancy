@@ -16,7 +16,7 @@ Shared code sits at the root of `apps/agents/internal/`, one package per job. An
 | Transport | `httpapi` | Routes (`GET /v1/agents`, `POST /v1/agents/{name}/runs`). Talks only to `registry`. |
 | Service | `registry` | Lists the agents and runs one by name. What applies to every run (logging now; run history and limits later) goes here once. |
 | Agent | `agents/<name>` | The agent: its input and output types (its model), its harness (tools and their rules), and `prompts/`. |
-| Kit | `agentkit` | The `Agent` contract, `DecodeInput` and `Invalid`, prompt loading, the ADK runner (`NewRunner`, `RunText`), and harness pieces: `ModelBudget` and `LogToolErrors`. |
+| Kit | `agentkit` | The `Agent` contract, `InputSchema`, `DecodeInput` and `Invalid`, prompt loading, the ADK runner (`NewRunner`, `RunText`), and harness pieces: `ModelBudget` and `LogToolErrors`. |
 | Repository | `lead` | Leads, through the lead service's API (`Store`, `Client`, `MemoryStore`). Agents never reach another service's database. |
 | Integrations | `llm`, `search`, `webpage`, `knowledge` | The model (fake, Ollama or a hosted OpenAI-compatible API, with request caps), web search, reading web pages safely, and the consultancy's docs (`docs/services.md` and others). |
 
@@ -78,6 +78,7 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
 
 1. Make `apps/agents/internal/agents/<name>/` with:
    - `<name>.go`: `Info()` and `Run(ctx, input)` (the `agentkit.Agent` interface), the input and output types, and `parseInput`, which validates every field and returns `agentkit.Invalid` for bad input.
+   - `Info().Input`: the input's JSON Schema from `agentkit.InputSchema[Input](required...)`, with a `jsonschema:"..."` tag describing each field and the limits `parseInput` checks (enums, lengths, ranges) added to its `Properties`. The registry refuses an agent without one. The agents chat app (`apps/agents-web`) builds its form from it, and gives an agent whose input has a `message` string a chat instead.
    - `prompts/` and a `prompts.go` that embeds it, copied from `hello`.
    - `harness.go` if it has tools: a per-run state struct, `functiontool.New` for each tool, `ModelBudget.BeforeModel` and `LogToolErrors` as callbacks, and the rules inside the tools.
 2. Take what it needs from the shared packages, through a `Config` struct with interfaces (`lead.Store`, `search.Searcher`, `model.LLM`). Add a shared package or a new repository only when nothing fits, and give it a fake.

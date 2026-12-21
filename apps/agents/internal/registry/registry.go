@@ -35,6 +35,9 @@ func New(log *slog.Logger, list ...agentkit.Agent) (*Registry, error) {
 		if info.Name == "" {
 			return nil, errors.New("an agent has no name")
 		}
+		if info.Input == nil {
+			return nil, fmt.Errorf("agent %q has no input schema: set Info.Input with agentkit.InputSchema", info.Name)
+		}
 		if _, dup := r.agents[info.Name]; dup {
 			return nil, fmt.Errorf("two agents are named %q", info.Name)
 		}

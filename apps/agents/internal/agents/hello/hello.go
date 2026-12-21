@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"google.golang.org/adk/agent/llmagent"
 	"google.golang.org/adk/model"
 	"google.golang.org/adk/runner"
@@ -21,8 +22,16 @@ type Agent struct{ runner *runner.Runner }
 
 // Input is a run's input.
 type Input struct {
-	Message string `json:"message"`
+	Message string `json:"message" jsonschema:"What you say to the agent."`
 }
+
+// input describes Input.
+var input = func() *jsonschema.Schema {
+	s := agentkit.InputSchema[Input]("message")
+	s.Properties["message"].MinLength = jsonschema.Ptr(1)
+	s.Properties["message"].MaxLength = jsonschema.Ptr(maxMessage)
+	return s
+}()
 
 // Output is a run's output.
 type Output struct {
@@ -53,7 +62,7 @@ func New(m model.LLM) (*Agent, error) {
 
 // Info implements agentkit.Agent.
 func (a *Agent) Info() agentkit.Info {
-	return agentkit.Info{Name: "hello", Description: "Says hello. The hello-world agent."}
+	return agentkit.Info{Name: "hello", Description: "Says hello. The hello-world agent.", Input: input}
 }
 
 // Run implements agentkit.Agent.

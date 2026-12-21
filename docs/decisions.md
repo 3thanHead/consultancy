@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-20: Talk to the agents in their own app, through the gateway
+
+**Decision:** staff talk to the agents in `apps/agents-web`, a web app of its own rather than a section of `apps/staff`, at the owner's request. It reaches the agents service only through the gateway's `/api/v1/agents` route, which only staff can use (`STAFF_AUTH`, and IAP in the cloud). Each agent describes its input as a JSON Schema in `GET /v1/agents`, built from its Go `Input` type (`agentkit.InputSchema`): an agent whose input has a `message` string gets a chat, and any other gets a form built from the schema. A run streams to the page as JSON lines (`?stream=events`). Each message is its own run for now. (#557)
+
+**Why:** the agents service was internal only, and a browser can't reach it without the gateway's staff check. A schema from the agents' own types means a new agent shows up in the app with no change to the app, and the form can't drift from what the agent accepts. The terminal stream (`?stream=true`) is plain text, which a program can't read reliably, so the app gets its own format. Conversations need the agents service to keep sessions or take earlier turns, which is a bigger change than the app.
+
+**What it means:** this is an exception to "every staff dashboard is a section of `apps/staff`" (2026-12-10). Every agent sets `Info.Input`, and the registry refuses one that doesn't. The gateway lets an agent run stream for up to 11 minutes, past its 30-second write timeout, and the app's nginx passes the stream on unbuffered. Conversations, where an agent remembers the earlier messages, are a later ticket.
+
 ## 2026-12-20: Test agents on gpt-oss-20b locally, and use GPT-6 Luna for customers
 
 **Decision:** the owner tests agents on `gpt-oss:20b` in local Ollama, so testing costs nothing, and plain `AGENTS_MODEL=ollama` runs it. Customer chatbots, automations and agentic workflows will use OpenAI's `gpt-6-luna` through `AGENTS_MODEL=openai/gpt-6-luna`, bought from OpenAI itself, not through a reseller. Social media content (#555) is made on the laptop with FLUX 3 Image Klein (images) and FramePack (video) in ComfyUI. This replaces the Qwen3 14B default in the entry below; the adapter itself is unchanged. (#536)

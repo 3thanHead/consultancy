@@ -18,6 +18,7 @@ func main() {
 	upstreams := httpapi.Upstreams{
 		Workflows: config.String("WORKFLOWS_URL", "http://localhost:8081"),
 		Lead:      config.String("LEAD_URL", "http://localhost:8082"),
+		Agents:    config.String("AGENTS_URL", "http://localhost:8083"),
 	}
 
 	// On Cloud Run the backends are private; UPSTREAM_AUTH=google makes the

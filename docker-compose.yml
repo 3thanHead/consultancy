@@ -36,6 +36,7 @@ services:
       PORT: "8080"
       WORKFLOWS_URL: http://workflows:8081
       LEAD_URL: http://lead:8082
+      AGENTS_URL: http://agents:8083
     ports: ["8080:8080"]
 
   workflows:
@@ -81,6 +82,11 @@ services:
   staff:
     build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: staff } }
     ports: ["3001:80"]
+    depends_on: [gateway]
+
+  agents-web:
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: agents-web } }
+    ports: ["3002:80"]
     depends_on: [gateway]
 
 volumes:

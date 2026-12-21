@@ -27,7 +27,7 @@ func TestProxiesToUpstream(t *testing.T) {
 	defer upstream.Close()
 
 	tokens := &fakeTokens{}
-	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL}, tokens, nobody)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL}, tokens, nobody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestNoTokenSourceSendsNoServerlessAuth(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL}, nil, nobody)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL}, nil, nobody)
 	if err != nil {
 		t.Fatal(err)
 	}
