@@ -191,6 +191,9 @@ func (r *run) searchWeb(ctx agent.ToolContext, args searchArgs) (searchResult, e
 
 type readArgs struct {
 	URL string `json:"url" jsonschema:"The page's address, such as acme.com or https://acme.com/about"`
+	// PassReason passes the company read last, when it waits for a
+	// decision, before reading this page (decide.go).
+	PassReason string `json:"pass_reason,omitempty" jsonschema:"Only when you're moving on from the last company you read because it isn't a fit: why, in a few words and only from its page. This passes it. A company that fits needs save_lead instead"`
 }
 
 type readResult struct {
@@ -207,6 +210,8 @@ type readResult struct {
 	// model that isn't thinking reads every site, then finishes without
 	// saving the ones that fit.
 	Next string `json:"next,omitempty"`
+	// Passed is the company pass_reason passed before this read.
+	Passed string `json:"passed,omitempty"`
 	// Note says in a few words what was read, for staff.
 	Note string `json:"note,omitempty"`
 }
@@ -223,22 +228,31 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 		return readResult{}, fmt.Errorf("%s is a directory or review site, not a company's own website: read the website of a company a search found", domain)
 	}
 	r.mu.Lock()
+	// A pass for the company read last counts even if this read fails.
+	passed := r.passWaiting(domain, args.PassReason)
+	// fail says so when the read fails, so the model doesn't decide again.
+	fail := func(err error) (readResult, error) {
+		if passed != "" {
+			err = fmt.Errorf("passed %s, but %w", passed, err)
+		}
+		return readResult{}, err
+	}
 	// A model can ask for the same page over and over, above all one that
 	// fails. It doesn't cost a page read, but it isn't read again.
 	if failed, tried := r.tried[u.String()]; tried {
 		r.mu.Unlock()
 		if failed {
-			return readResult{}, errors.New("this page already failed and won't work: go on to the next company or finish")
+			return fail(errors.New("this page already failed and won't work: go on to the next company or finish"))
 		}
-		return readResult{}, errors.New("you already read this page: judge the company from it, then go on to the next company or finish")
+		return fail(errors.New("you already read this page: judge the company from it, then go on to the next company or finish"))
 	}
 	if err := r.decideFirst(domain); err != nil {
 		r.mu.Unlock()
-		return readResult{}, err
+		return fail(err)
 	}
 	if r.usage.PagesRead >= r.limits.PagesRead {
 		r.mu.Unlock()
-		return readResult{}, fmt.Errorf("no page reads left in this run (%d used): save the fits you found, then finish", r.limits.PagesRead)
+		return fail(fmt.Errorf("no page reads left in this run (%d used): save the fits you found, then finish", r.limits.PagesRead))
 	}
 	r.usage.PagesRead++
 	r.tried[u.String()] = false
@@ -260,7 +274,7 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 		existing, err = r.store.Exists(ctx, domain)
 		if err != nil {
 			release()
-			return readResult{}, fmt.Errorf("couldn't check the lead service: %w", err)
+			return fail(fmt.Errorf("couldn't check the lead service: %w", err))
 		}
 		r.mu.Lock()
 		r.existing[domain] = existing
@@ -268,7 +282,7 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 	}
 	if existing {
 		release()
-		return readResult{URL: u.String(), Domain: domain, AlreadyLead: true, PagesLeft: left, Note: domain + " is already a lead"}, nil
+		return readResult{URL: u.String(), Domain: domain, AlreadyLead: true, PagesLeft: left, Passed: passed, Note: passNote(passed) + domain + " is already a lead"}, nil
 	}
 
 	page, err := r.fetch.Read(ctx, u.String())
@@ -280,12 +294,12 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 			r.pass(domain, u.String(), "Couldn't read it: "+err.Error())
 		}
 		r.mu.Unlock()
-		return readResult{}, err
+		return fail(err)
 	}
 	text := truncate(webpage.Redact(page.Text), maxPageForTool)
 	if strings.TrimSpace(text) == "" {
 		release()
-		return readResult{}, errors.New("the page has no text")
+		return fail(errors.New("the page has no text"))
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -304,7 +318,7 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 	if !r.saved[page.Domain] {
 		r.pending = page.Domain
 	}
-	return readResult{URL: page.URL, Domain: page.Domain, Text: text, OnlineBooking: onlineBooking(page.OnlineBooking), PagesLeft: left, AlreadySaved: r.saved[page.Domain], Next: judgeNow, Note: readNote(page)}, nil
+	return readResult{URL: page.URL, Domain: page.Domain, Text: text, OnlineBooking: onlineBooking(page.OnlineBooking), PagesLeft: left, AlreadySaved: r.saved[page.Domain], Next: judgeNow, Passed: passed, Note: passNote(passed) + readNote(page)}, nil
 }
 
 type saveArgs struct {

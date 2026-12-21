@@ -65,7 +65,10 @@ so it isn't when the page doesn't say what it does or shows no sign.
 
 Step 4. Decide. For a fit, call save_lead with the one service whose sign
 you found, named exactly as in services.md. For any other company, call
-pass_company with the reason.
+pass_company with the reason, or pass it and read the next company in one
+call: read_website with pass_reason. Decide before you read another
+company's site, and call the tool: a decision only in your thinking
+doesn't count, and the next read is refused until you make it.
 
 Step 5. Finish when you have saved the number of leads the brief asks for,
 or when you have read every company your searches found. Finding fewer

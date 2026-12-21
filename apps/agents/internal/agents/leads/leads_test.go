@@ -645,28 +645,100 @@ func TestAPageIsReadOnce(t *testing.T) {
 	}
 }
 
-func TestEachCompanyNeedsADecision(t *testing.T) {
-	// Each site has its own loopback address, so each is its own company.
-	site := func(ip string, status int, page string) string {
-		l, err := net.Listen("tcp", ip+":0")
-		if err != nil {
-			t.Skipf("needs more than one loopback address: %v", err)
-		}
-		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/robots.txt" {
-				http.NotFound(w, r)
-				return
-			}
-			w.Header().Set("Content-Type", "text/html")
-			w.WriteHeader(status)
-			_, _ = w.Write([]byte(page))
-		}))
-		_ = srv.Listener.Close()
-		srv.Listener = l
-		srv.Start()
-		t.Cleanup(srv.Close)
-		return srv.URL
+// loopbackSite serves page with status on its own loopback address, so each
+// site is its own company. It skips the test where there is one address.
+func loopbackSite(t *testing.T, ip string, status int, page string) string {
+	t.Helper()
+	l, err := net.Listen("tcp", ip+":0")
+	if err != nil {
+		t.Skipf("needs more than one loopback address: %v", err)
 	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(page))
+	}))
+	_ = srv.Listener.Close()
+	srv.Listener = l
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// TestPassAndReadInOneCall: a model often decides in its thinking, then only
+// calls read_website for the next company. pass_reason passes the company
+// waiting for a decision and reads the next page, in one call (#570).
+func TestPassAndReadInOneCall(t *testing.T) {
+	read := func(url, passReason string) step {
+		args := map[string]any{"url": url}
+		if passReason != "" {
+			args["pass_reason"] = passReason
+		}
+		return call("read_website", args)
+	}
+	rentals := loopbackSite(t, "127.0.0.3", http.StatusOK, "<p>We rent heaters.</p>")
+	blocked := loopbackSite(t, "127.0.0.2", http.StatusForbidden, "")
+	plumbers := loopbackSite(t, "127.0.0.4", http.StatusOK, "<p>We schedule our 12 crews on a whiteboard.</p>")
+	last := loopbackSite(t, "127.0.0.5", http.StatusOK, "<p>Plumbers.</p>")
+	m := &scripted{steps: []step{
+		read(rentals, "nothing to pass"),        // 0: nothing waits, so it's ignored
+		read(plumbers, ""),                      // 1: refused, and says how to pass
+		read(blocked, "Rents equipment"),        // 2: passes rentals, though the read fails
+		read(plumbers, ""),                      // 3: nothing waits now
+		read(plumbers+"/about", "its own page"), // 4: the waiting company's own page: no pass
+		read(last, "No sign of a need"),         // 5: passes the plumbers and reads the next
+		say("Searched nothing."),
+	}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	out := runAgent(t, a, `{}`)
+
+	res := m.toolResults()
+	if len(res) != 6 {
+		t.Fatalf("tool results = %v", res)
+	}
+	if res[0]["passed"] != nil || res[0]["error"] != nil {
+		t.Errorf("result 0 = %v, want a read that passed nothing", res[0])
+	}
+	if got := fmt.Sprint(res[1]["error"]); !strings.Contains(got, "decide on 127.0.0.3 first") || !strings.Contains(got, "pass_reason") {
+		t.Errorf("result 1 = %v, want the decide-first error naming pass_reason", res[1])
+	}
+	if got := fmt.Sprint(res[2]["error"]); !strings.Contains(got, "passed 127.0.0.3, but") || !strings.Contains(got, "403") {
+		t.Errorf("result 2 = %v, want the pass and the failed read", res[2])
+	}
+	if res[3]["error"] != nil || res[3]["passed"] != nil {
+		t.Errorf("result 3 = %v, want a plain read", res[3])
+	}
+	if res[4]["error"] != nil || res[4]["passed"] != nil {
+		t.Errorf("result 4 = %v, want the about page read without a pass", res[4])
+	}
+	if res[5]["passed"] != "127.0.0.4" || !strings.Contains(fmt.Sprint(res[5]["note"]), "passed 127.0.0.4; read 127.0.0.5") {
+		t.Errorf("result 5 = %v, want the pass and the read", res[5])
+	}
+
+	var got []string
+	for _, p := range out.PassedOver {
+		got = append(got, p.domain+": "+p.Reason)
+	}
+	want := []string{
+		"127.0.0.3: Rents equipment",
+		"127.0.0.2: Couldn't read it: the page answered 403",
+		"127.0.0.4: No sign of a need",
+		"127.0.0.5: " + undecided,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("passed over:\n got %q\nwant %q", got, want)
+	}
+	if out.Usage.PagesRead != 5 {
+		t.Errorf("pages read = %d, want 5", out.Usage.PagesRead)
+	}
+}
+
+func TestEachCompanyNeedsADecision(t *testing.T) {
+	site := func(ip string, status int, page string) string { return loopbackSite(t, ip, status, page) }
 	read := func(url string) step { return call("read_website", map[string]any{"url": url}) }
 	pass := func(url, reason string) step {
 		return call("pass_company", map[string]any{"website": url, "reason": reason})
