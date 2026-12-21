@@ -63,3 +63,29 @@ func TestInputSchemaPanicsOnMistakes(t *testing.T) {
 		})
 	}
 }
+
+func TestAdvanced(t *testing.T) {
+	s := InputSchema[sampleInput]("message")
+	Advanced(s, "tags", "count")
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Properties map[string]map[string]any
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]any{"tags": true, "count": true, "message": nil} {
+		if v := got.Properties[name]["x-advanced"]; v != want {
+			t.Errorf("%s: x-advanced = %v, want %v", name, v, want)
+		}
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("an unknown field: no panic")
+		}
+	}()
+	Advanced(s, "nope")
+}

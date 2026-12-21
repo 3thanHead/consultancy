@@ -56,3 +56,20 @@ func notNull(s *jsonschema.Schema) {
 		notNull(p)
 	}
 }
+
+// Advanced marks the named fields of an input schema as advanced options
+// ("x-advanced": true). The agents web app folds them under "More options",
+// so its form shows only what most runs need. It panics on a name the
+// schema doesn't have: a mistake in the agent's code.
+func Advanced(s *jsonschema.Schema, names ...string) {
+	for _, name := range names {
+		p := s.Properties[name]
+		if p == nil {
+			panic(fmt.Sprintf("agentkit: advanced: no field %q", name))
+		}
+		if p.Extra == nil {
+			p.Extra = map[string]any{}
+		}
+		p.Extra["x-advanced"] = true
+	}
+}

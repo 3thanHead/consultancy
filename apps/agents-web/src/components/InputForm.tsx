@@ -23,6 +23,20 @@ export function InputForm({ input, running, onRun, onStop }: Props) {
   const [values, setValues] = useState<Values>(() => emptyValues(input));
   const [error, setError] = useState<string>();
   const required = new Set(input.required);
+  // A required field is never folded away: the form couldn't be sent.
+  const fields = Object.entries(input.properties ?? {});
+  const advanced = (name: string, s: Schema) => s["x-advanced"] === true && !required.has(name);
+  const field = ([name, schema]: [string, Schema]) => (
+    <Field
+      key={name}
+      name={name}
+      schema={schema}
+      required={required.has(name)}
+      value={values[name]!}
+      onChange={(v) => setValues((old) => ({ ...old, [name]: v }))}
+    />
+  );
+  const more = fields.filter(([name, s]) => advanced(name, s));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -36,16 +50,13 @@ export function InputForm({ input, running, onRun, onStop }: Props) {
 
   return (
     <form className="input-form" onSubmit={submit} aria-label="Input">
-      {Object.entries(input.properties ?? {}).map(([name, schema]) => (
-        <Field
-          key={name}
-          name={name}
-          schema={schema}
-          required={required.has(name)}
-          value={values[name]!}
-          onChange={(v) => setValues((old) => ({ ...old, [name]: v }))}
-        />
-      ))}
+      {fields.filter(([name, s]) => !advanced(name, s)).map(field)}
+      {more.length > 0 && (
+        <details className="more">
+          <summary>More options</summary>
+          <div className="more-fields">{more.map(field)}</div>
+        </details>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="actions">
         {running ? (

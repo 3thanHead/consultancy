@@ -36,7 +36,7 @@ First, perform the search for plumbing and HVAC companies in Boise. ...
 [search_web] {"query":"plumbing companies in Boise, Idaho"}
 [search_web] done
 [answer]
-**Summary for Staff:** ...
+Searched plumbers in Boise, Idaho; read 6 sites; saved 1 lead.
 [output]
 { the run's output, as JSON }
 ```

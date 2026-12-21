@@ -679,6 +679,11 @@ func TestInfoDescribesTheInput(t *testing.T) {
 	if p["max_leads"].Minimum == nil || *p["max_leads"].Maximum != maxLeads {
 		t.Errorf("max_leads = %+v, want 1 to %d", p["max_leads"], maxLeads)
 	}
+	for name, want := range map[string]bool{"criteria": false, "location": false, "max_leads": false, "industries": true, "services": true, "companies": true, "dry_run": true, "thinking": true} {
+		if got := p[name].Extra["x-advanced"] == true; got != want {
+			t.Errorf("%s: advanced = %v, want %v", name, got, want)
+		}
+	}
 	if c := p["companies"].Items; len(c.Required) != 2 || c.Properties["website"].Description == "" {
 		t.Errorf("companies items = %+v, want name and website, described", c)
 	}

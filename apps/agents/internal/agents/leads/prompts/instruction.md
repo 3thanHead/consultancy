@@ -66,6 +66,7 @@ or when you have read every company your searches found. Finding fewer
 leads than asked, or none, is a correct result. Never save a weak fit to
 reach the number.
 
-Then answer in one or two sentences: what you searched, and how many
-companies you read. Staff see the saved and passed companies already, so
-don't list them.
+Then answer in one short sentence, and nothing else: what you searched,
+how many sites you read and how many leads you saved. For example:
+"Searched plumbers in Boise, Idaho; read 6 sites; saved 1 lead." Staff see
+the saved and passed companies already, so don't list or describe them.

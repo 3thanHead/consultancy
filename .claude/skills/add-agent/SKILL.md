@@ -78,7 +78,7 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
 
 1. Make `apps/agents/internal/agents/<name>/` with:
    - `<name>.go`: `Info()` and `Run(ctx, input)` (the `agentkit.Agent` interface), the input and output types, and `parseInput`, which validates every field and returns `agentkit.Invalid` for bad input.
-   - `Info().Input`: the input's JSON Schema from `agentkit.InputSchema[Input](required...)`, with a `jsonschema:"..."` tag describing each field and the limits `parseInput` checks (enums, lengths, ranges) added to its `Properties`. The registry refuses an agent without one. The agents chat app (`apps/agents-web`) builds its form from it, and gives an agent whose input has a `message` string a chat instead.
+   - `Info().Input`: the input's JSON Schema from `agentkit.InputSchema[Input](required...)`, with a `jsonschema:"..."` tag describing each field and the limits `parseInput` checks (enums, lengths, ranges) added to its `Properties`. The registry refuses an agent without one. The agents chat app (`apps/agents-web`) builds its form from it, and gives an agent whose input has a `message` string a chat instead. Mark the options most runs don't need with `agentkit.Advanced(schema, names...)`: the form folds them under "More options".
    - `prompts/` and a `prompts.go` that embeds it, copied from `hello`.
    - `harness.go` if it has tools: a per-run state struct, `functiontool.New` for each tool, `ModelBudget.BeforeModel` and `LogToolErrors` as callbacks, and the rules inside the tools.
 2. Take what it needs from the shared packages, through a `Config` struct with interfaces (`lead.Store`, `search.Searcher`, `model.LLM`). Add a shared package or a new repository only when nothing fits, and give it a fake.

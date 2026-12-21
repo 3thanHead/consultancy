@@ -253,3 +253,29 @@ fieldset {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.more summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.more-fields {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.found {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.stopped {
+  color: #8a5a00;
+}
+
+.output summary {
+  cursor: pointer;
+  color: #666;
+  font-size: 0.875rem;
+}
