@@ -21,6 +21,8 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 	"github.com/3thanHead/consultancy/apps/agents/internal/registry"
 	"github.com/3thanHead/consultancy/apps/agents/internal/search"
+	"github.com/3thanHead/consultancy/apps/agents/internal/usage"
+	"github.com/3thanHead/consultancy/apps/agents/internal/usage/postgres"
 	"github.com/3thanHead/consultancy/apps/agents/internal/webpage"
 	"github.com/3thanHead/consultancy/packages/go/config"
 	"github.com/3thanHead/consultancy/packages/go/logging"
@@ -55,7 +57,8 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	perMinute := config.Int("AGENTS_MAX_REQUESTS_PER_MINUTE", 10)
 	perDay := config.Int("AGENTS_MAX_REQUESTS_PER_DAY", 400)
-	model := llm.Limit(base, perMinute, perDay)
+	// Every call's tokens are counted, for the session the run is part of.
+	model := llm.Limit(usage.Count(base, modelName), perMinute, perDay)
 	log.Info("agents model", "setting", modelName, "model", model.Name(), "max_per_minute", perMinute, "max_per_day", perDay)
 
 	fetcher := webpage.NewFetcher(webpage.FetcherConfig{
@@ -127,5 +130,28 @@ func run(cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
-	return server.Run(cfg, log, httpapi.NewRouter(agents, log))
+	sessions, closeSessions, ready, err := newSessionStore(context.Background(), cfg, config.String("AGENTS_STORE", "memory"))
+	if err != nil {
+		return fmt.Errorf("agents store: %w", err)
+	}
+	defer closeSessions()
+	return server.Run(cfg, log, httpapi.NewRouter(agents, sessions, log), ready...)
+}
+
+// newSessionStore returns where each session's token total is kept, as
+// AGENTS_STORE says: "memory" (the default, lost on restart) or "postgres",
+// the agents database on the server in DATABASE_URL. With postgres, it also
+// returns a /readyz check that pings the database.
+func newSessionStore(ctx context.Context, cfg config.Config, kind string) (usage.Store, func(), []server.Check, error) {
+	switch kind {
+	case "memory":
+		return usage.NewMemoryStore(), func() {}, nil, nil
+	case "postgres":
+		s, err := postgres.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return s, s.Close, []server.Check{s.Ping}, nil
+	}
+	return nil, nil, nil, fmt.Errorf(`AGENTS_STORE is %q: use "memory" or "postgres"`, kind)
 }

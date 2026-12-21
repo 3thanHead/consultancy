@@ -279,3 +279,16 @@ fieldset {
   color: #666;
   font-size: 0.875rem;
 }
+
+.usage {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+}
+
+.usage .estimate {
+  display: block;
+}
+
+.run-usage {
+  font-size: 0.75rem;
+}

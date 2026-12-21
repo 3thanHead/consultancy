@@ -91,3 +91,19 @@ func TestFakeSaysItDoesntUseTools(t *testing.T) {
 		}
 	}
 }
+
+func TestFakeReportsItsTokens(t *testing.T) {
+	req := &model.LLMRequest{
+		Config:   &genai.GenerateContentConfig{SystemInstruction: genai.NewContentFromText(strings.Repeat("x", 400), genai.RoleUser)},
+		Contents: []*genai.Content{genai.NewContentFromText(strings.Repeat("y", 40), genai.RoleUser)},
+	}
+	for resp, err := range (Fake{}).GenerateContent(context.Background(), req, false) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		u := resp.UsageMetadata
+		if u == nil || u.PromptTokenCount != 110 || u.CandidatesTokenCount < 1 || u.TotalTokenCount != u.PromptTokenCount+u.CandidatesTokenCount {
+			t.Errorf("usage = %+v, want 110 prompt tokens (440 characters), some output, and their total", u)
+		}
+	}
+}

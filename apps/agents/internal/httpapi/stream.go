@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
+	"github.com/3thanHead/consultancy/apps/agents/internal/usage"
 )
 
 // streamWriter writes a run as plain text while it goes on, for reading in
@@ -49,6 +51,21 @@ func (s *streamWriter) event(e agentkit.StreamEvent) {
 		}
 		s.line("[" + e.Tool + "] " + result)
 	}
+	_ = http.NewResponseController(s.w).Flush()
+}
+
+// usage writes a line such as "[usage] 1250 tokens so far (1000 in, 250
+// out, 2 model calls), about $0.000225 on openai/gpt-6-luna".
+func (s *streamWriter) usage(u usage.Report) {
+	text := fmt.Sprintf("[usage] %d tokens so far (%d in, %d out, %d model calls)", u.TotalTokens, u.Input, u.Output, u.ModelCalls)
+	for i, e := range u.Estimates {
+		sep := ", or "
+		if i == 0 {
+			sep = ", about "
+		}
+		text += fmt.Sprintf("%s$%.6f on %s", sep, e.USD, e.Model)
+	}
+	s.line(text)
 	_ = http.NewResponseController(s.w).Flush()
 }
 
