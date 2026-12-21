@@ -55,13 +55,20 @@ func IsDirectory(domain string) bool {
 	return directories[registered(domain)]
 }
 
+// twoPartSuffixes are the suffixes under which a business registers a
+// name of its own, in the countries we serve: "example.co.uk".
+var twoPartSuffixes = map[string]bool{
+	"co.uk": true, "org.uk": true, "ltd.uk": true, "plc.uk": true, "me.uk": true,
+	"com.au": true, "net.au": true, "org.au": true, "co.nz": true, "co.za": true,
+	"co.in": true, "com.br": true, "com.mx": true, "co.jp": true,
+}
+
 // registered is domain's registered name: "doctor.webmd.com" is
 // "webmd.com", and "shop.example.co.uk" is "example.co.uk".
 func registered(domain string) string {
 	parts := strings.Split(strings.TrimSuffix(strings.ToLower(domain), "."), ".")
 	n := 2
-	// Two-part suffixes such as co.uk and com.au take one more label.
-	if len(parts) >= 3 && len(parts[len(parts)-2]) <= 3 && len(parts[len(parts)-1]) == 2 {
+	if len(parts) >= 3 && twoPartSuffixes[strings.Join(parts[len(parts)-2:], ".")] {
 		n = 3
 	}
 	if len(parts) <= n {

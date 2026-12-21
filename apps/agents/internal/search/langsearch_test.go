@@ -166,6 +166,7 @@ func TestIsDirectory(t *testing.T) {
 		"smilesaheadfamilydentistry.com": false,
 		"pkf-francisclark.co.uk":         false,
 		"bbb.org.example.com":            false,
+		"reviews.yelp.de.example.com":    false,
 	} {
 		if got := IsDirectory(domain); got != want {
 			t.Errorf("IsDirectory(%q) = %v, want %v", domain, got, want)
@@ -188,6 +189,21 @@ func TestIsListing(t *testing.T) {
 	} {
 		if got := isListing(hit{title: title}, 0); got != want {
 			t.Errorf("isListing(%q) = %v, want %v", title, got, want)
+		}
+	}
+}
+
+func TestRegistered(t *testing.T) {
+	for domain, want := range map[string]string{
+		"doctor.webmd.com":      "webmd.com",
+		"shop.example.co.uk":    "example.co.uk",
+		"freeindex.co.uk":       "freeindex.co.uk",
+		"www.abc.de":            "abc.de",
+		"clinic.example.com.au": "example.com.au",
+		"localhost":             "localhost",
+	} {
+		if got := registered(domain); got != want {
+			t.Errorf("registered(%q) = %q, want %q", domain, got, want)
 		}
 	}
 }
