@@ -81,3 +81,9 @@ test("runAgent rejects a refused run with what the service said", async () => {
     message: "message must be 1 to 10000 characters",
   });
 });
+
+test("runAgent names the session the run is part of", async () => {
+  const spy = mockFetch(stream(['{"type":"output","output":{}}\n']));
+  await runAgent("hello", { message: "hi" }, () => {}, undefined, "thread-0001");
+  expect(spy.mock.calls[0]![0]).toBe("/api/v1/agents/hello/runs?stream=events&session=thread-0001");
+});

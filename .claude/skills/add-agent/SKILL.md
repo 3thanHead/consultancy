@@ -13,10 +13,11 @@ Shared code sits at the root of `apps/agents/internal/`, one package per job. An
 
 | Layer | Package | Holds |
 |---|---|---|
-| Transport | `httpapi` | Routes (`GET /v1/agents`, `POST /v1/agents/{name}/runs`). Talks only to `registry`. |
+| Transport | `httpapi` | Routes (`GET /v1/agents`, `POST /v1/agents/{name}/runs`). Talks only to `registry`, and to `usage` for each run's session. |
 | Service | `registry` | Lists the agents and runs one by name. What applies to every run (logging now; run history and limits later) goes here once. |
 | Agent | `agents/<name>` | The agent: its input and output types (its model), its harness (tools and their rules), and `prompts/`. |
 | Kit | `agentkit` | The `Agent` contract, `InputSchema`, `DecodeInput` and `Invalid`, prompt loading, the ADK runner (`NewRunner`, `RunText`), and harness pieces: `ModelBudget` and `LogToolErrors`. |
+| Profiler | `usage` | Counts every model call's tokens (`Count` wraps the model in `cmd/agents/main.go`), adds them to the run's session and saves its total (`Store`: memory or the `agents` Postgres database), and prices them on hosted models (`HostedPrices`). Agents need nothing for it: every call through the shared model is counted. |
 | Repository | `lead` | Leads, through the lead service's API (`Store`, `Client`, `MemoryStore`). Agents never reach another service's database. |
 | Integrations | `llm`, `search`, `webpage`, `knowledge` | The model (fake, Ollama or a hosted OpenAI-compatible API, with request caps), web search, reading web pages safely, and the consultancy's docs (`docs/services.md` and others). |
 

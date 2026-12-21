@@ -93,7 +93,11 @@ test("chats with an agent that takes a message", async () => {
   // The reply was streamed, so the output isn't shown again.
   expect(within(thread()).getAllByText("Hello, Ada!")).toHaveLength(1);
   expect(box).toHaveValue("");
-  expect(calls).toContain(`POST /agents/hello/runs?stream=events {"message":"I'm Ada"}`);
+  expect(calls).toContainEqual(
+    expect.stringMatching(
+      /^POST \/agents\/hello\/runs\?stream=events&session=[\w-]+ \{"message":"I'm Ada"\}$/,
+    ),
+  );
 });
 
 test("runs an agent from a form built from its input", async () => {
@@ -128,9 +132,77 @@ test("runs an agent from a form built from its input", async () => {
   // A read that worked shows its note; a result with no note shows nothing.
   expect(within(thread()).getByText(/: read acme.test: online booking no/)).toBeInTheDocument();
   expect(within(thread()).queryByText("pass_company")).not.toBeInTheDocument();
-  expect(calls).toContain(
-    `POST /agents/leads/runs?stream=events {"criteria":"Plumbers","dry_run":true,"thinking":"low"}`,
+  expect(calls).toContainEqual(
+    expect.stringMatching(
+      /^POST \/agents\/leads\/runs\?stream=events&session=[\w-]+ \{"criteria":"Plumbers","dry_run":true,"thinking":"low"\}$/,
+    ),
   );
+});
+
+// usage is the session's usage after a model call, priced on gpt-6-luna.
+const usage = (session: string, input: number, output: number, calls: number) => ({
+  type: "usage",
+  usage: {
+    session,
+    model: "ollama/gpt-oss-agents",
+    input_tokens: input,
+    output_tokens: output,
+    total_tokens: input + output,
+    model_calls: calls,
+    estimates: [
+      {
+        model: "openai/gpt-6-luna",
+        input_per_million: 0.1,
+        output_per_million: 0.5,
+        usd: (input * 0.1 + output * 0.5) / 1e6,
+      },
+    ],
+  },
+});
+
+const sessionOf = (call: string) => /[?&]session=([\w-]+)/.exec(call)?.[1];
+
+test("shows the tokens the session used and what they'd cost on a hosted model", async () => {
+  let n = 0;
+  const calls = serve({
+    "POST /agents/hello/runs": () => {
+      const session = sessionOf(calls.at(-1)!)!;
+      n++;
+      return n === 1
+        ? lines(usage(session, 1000, 200, 1), usage(session, 12000, 345, 2), {
+            type: "output",
+            output: { reply: "Hi!" },
+          })
+        : lines(usage(session, 20000, 500, 3), { type: "output", output: { reply: "Again!" } });
+    },
+  });
+  open("/hello");
+  const status = await screen.findByRole("status", { name: "Session usage" });
+  expect(status).toHaveTextContent("No tokens used yet this session");
+
+  const box = await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.change(box, { target: { value: "hi" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await within(thread()).findByText("Hi!")).toBeInTheDocument();
+  expect(status).toHaveTextContent("12,345 tokens this session");
+  expect(status).toHaveTextContent("12,000 in, 345 out, 2 model calls on gpt-oss-agents");
+  expect(status).toHaveTextContent("About $0.0014 on gpt-6-luna");
+  expect(within(thread()).getByText("This run used 12,345 tokens")).toBeInTheDocument();
+
+  fireEvent.change(box, { target: { value: "again" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await within(thread()).findByText("Again!")).toBeInTheDocument();
+  expect(status).toHaveTextContent("20,500 tokens this session");
+  expect(within(thread()).getByText("This run used 8,155 tokens")).toBeInTheDocument();
+  // Both runs are in one session.
+  expect(sessionOf(calls.at(-2)!)).toBe(sessionOf(calls.at(-1)!));
+
+  fireEvent.click(screen.getByRole("button", { name: "New thread" }));
+  expect(status).toHaveTextContent("No tokens used yet this session");
+  fireEvent.change(box, { target: { value: "fresh" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await within(thread()).findByText("fresh");
+  expect(sessionOf(calls.at(-1)!)).not.toBe(sessionOf(calls.at(-2)!));
 });
 
 test("switching agent starts a new thread", async () => {

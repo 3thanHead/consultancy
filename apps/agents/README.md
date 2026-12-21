@@ -21,6 +21,7 @@ curl -s localhost:8083/v1/agents/hello/runs -d '{"message": "Hi, I am Ada"}'
 | `POST /v1/agents/{name}/runs` | Runs one agent. The body is the agent's input, a JSON object; the reply is `{"agent", "output"}`. 404 for an unknown agent, 400 for bad input, 502 if the run fails. A run may take up to 10 minutes. |
 | `POST /v1/agents/{name}/runs?stream=true` | The same run, as plain text while it happens (see "Watch a run") |
 | `POST /v1/agents/{name}/runs?stream=events` | The same run, as JSON lines while it happens, for a program such as the agents chat app (see "Watch a run") |
+| `POST /v1/agents/{name}/runs?session=<id>` | Adds the run's tokens to a session (see "Token usage"); works with every `stream` value. 400 unless the id is 8 to 64 letters, digits or dashes |
 
 ### Watch a run
 
@@ -44,7 +45,7 @@ Searched plumbers in Boise, Idaho; read 6 sites; saved 1 lead.
 { the run's output, as JSON }
 ```
 
-Tokens are sent as the model writes them: its thinking (if the model shows it), each tool call, its answer, then the output. It's for reading in a terminal. A program leaves `stream` out and gets JSON with a status code, or uses `?stream=events`: one JSON object a line, each with a `type`: `thinking` and `answer` (with `text`), `tool_call` (`tool`, `args`), `tool_result` (`tool`, and `error` if it failed, or a short `note` for staff when the tool gives one, such as `read acme.com: online booking no`), then `output` (`output`) or `error` (`error`). A run refused before it starts gets its status code and `{"error"}`, as without streaming. Once text has been sent the status is already 200, so a run that fails after that ends with an `[error]` line. Control characters are removed, because the model can repeat what a web page says.
+Tokens are sent as the model writes them: its thinking (if the model shows it), each tool call, its answer, then the output. It's for reading in a terminal. A program leaves `stream` out and gets JSON with a status code, or uses `?stream=events`: one JSON object a line, each with a `type`: `thinking` and `answer` (with `text`), `tool_call` (`tool`, `args`), `tool_result` (`tool`, and `error` if it failed, or a short `note` for staff when the tool gives one, such as `read acme.com: online booking no`), `usage` (`usage`, after each model call: see "Token usage"), then `output` (`output`) or `error` (`error`). A run refused before it starts gets its status code and `{"error"}`, as without streaming. Once text has been sent the status is already 200, so a run that fails after that ends with an `[error]` line. Control characters are removed, because the model can repeat what a web page says.
 
 ## The leads agent
 
@@ -144,6 +145,27 @@ Both settings matter when the model doesn't fit the GPU. `gpt-oss-agents` at 24K
 At 2 tokens a second a leads run's first call takes longer than `AGENTS_OLLAMA_TIMEOUT` and the run stops. `q8_0` compresses the context's memory and about doubles the speed at 24K; it's a setting of the Ollama server, not the model: `sudo systemctl edit ollama`, add `Environment="OLLAMA_FLASH_ATTENTION=1" "OLLAMA_KV_CACHE_TYPE=q8_0"` under `[Service]`, then `sudo systemctl restart ollama`. 16K fits the GPU whole but is too short for a leads run. With the 24K `q8_0` setup, a leads dry run (2 leads, 3 searches, 5 pages, 5 model calls) took 3 minutes 52 seconds. With 24K `f16`, which needs no change to the Ollama server, one took 5 minutes 12 seconds (2 leads, 1 search, 2 pages, 4 model calls).
 
 `AGENTS_MAX_REQUESTS_PER_MINUTE` (default 10) and `AGENTS_MAX_REQUESTS_PER_DAY` (default 400) cap model calls from all agents together, whichever model they use. A call over the minute cap waits for a slot; over the day cap it fails until midnight Pacific, and a leads run stops, keeping the leads it saved. The counts are per instance and start again on restart; shared caps come with #521. A leads run makes up to 35 model calls (30 of its own and 5 searches), so the defaults allow about 11 full runs a day.
+
+## Token usage
+
+The service counts the tokens of every model call, whichever model runs, and estimates what the same tokens would cost on a hosted model, so a run on a free local model shows what it would cost in production ([`internal/usage`](internal/usage/)). The tokens are added up per **session**: a thread in the agents chat app, every run in it until staff start a new thread. The app sends the thread's id as `?session=`; a run without one is a session of its own.
+
+After each model call the run sends the session's total, as a `usage` event with `?stream=events`, a `[usage]` line with `?stream=true`, or `usage` next to `output` in the JSON reply:
+
+```json
+{"type": "usage", "usage": {"session": "8b0c…", "model": "ollama/gpt-oss-agents",
+  "input_tokens": 12000, "output_tokens": 345, "total_tokens": 12345, "model_calls": 2,
+  "estimates": [{"model": "openai/gpt-6-luna", "input_per_million": 0.1, "output_per_million": 0.5, "usd": 0.0013725}]}}
+```
+
+Output tokens include the model's thinking, which providers bill as output. The hosted models and their prices are in [`prices.go`](internal/usage/prices.go) (`gpt-6-luna` at $0.10 per 1M input tokens and $0.50 per 1M output, on 2026-12-20); add a model there to see its estimate too. The fake model reports about four characters a token, so counts show up locally.
+
+The session's total is saved after every model call, where `AGENTS_STORE` says:
+
+- `memory` (the default): in the service, lost on restart, keeping the 10,000 sessions most recently used. `make dev` uses it.
+- `postgres`: the `sessions` table of the `agents` database on the server in `DATABASE_URL` ([`migrations/`](migrations/)). Run `make db-up migrate` first; the service won't start until the database is migrated. `make up` uses it. Each row has the session's id, agent, staff member (as the gateway says), last model, input and output tokens and model calls. A session id belongs to one agent and one person: a step for another is refused and logged.
+
+Saving never stops a run: if the database fails, the error is logged and staff still see the run's tokens. The store tests run on Postgres when `TEST_DATABASE_URL` is set, as for the lead service.
 
 ## Web search
 

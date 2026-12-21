@@ -4,6 +4,7 @@ import { ChatBox } from "@/components/ChatBox";
 import { InputForm } from "@/components/InputForm";
 import { useAgents } from "@/hooks/useAgents";
 import { Thread } from "@/components/Thread";
+import { SessionUsage } from "@/components/Usage";
 import { useRuns } from "@/hooks/useRuns";
 import { isChat } from "@/schema";
 
@@ -23,7 +24,7 @@ export function AgentPage() {
 }
 
 function Conversation({ agent }: { agent: AgentInfo }) {
-  const { turns, running, run, stop, clear } = useRuns(agent.name);
+  const { turns, usage, running, run, stop, clear } = useRuns(agent.name);
   const chat = isChat(agent.input);
 
   return (
@@ -32,6 +33,7 @@ function Conversation({ agent }: { agent: AgentInfo }) {
         <div>
           <h1>{agent.name}</h1>
           <p className="muted">{agent.description}</p>
+          <SessionUsage usage={usage} />
         </div>
         {turns.length > 0 && (
           <button type="button" onClick={clear}>

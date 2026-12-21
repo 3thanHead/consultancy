@@ -17,6 +17,7 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/agents/hello"
 	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 	"github.com/3thanHead/consultancy/apps/agents/internal/registry"
+	"github.com/3thanHead/consultancy/apps/agents/internal/usage"
 )
 
 func serve(t *testing.T, agents ...agentkit.Agent) string {
@@ -26,7 +27,7 @@ func serve(t *testing.T, agents ...agentkit.Agent) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(NewRouter(r, log))
+	srv := httptest.NewServer(NewRouter(r, usage.NewMemoryStore(), log))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }

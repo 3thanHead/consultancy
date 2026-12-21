@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, runAgent, type RunEvent } from "@/api/client";
+import { ApiError, runAgent, type RunEvent, type Usage } from "@/api/client";
 
 // Turn is one run in a thread: what was asked, and what the agent did.
 export interface Turn {
@@ -8,6 +8,17 @@ export interface Turn {
   events: RunEvent[];
   running: boolean;
   failed?: string;
+  // usage is the thread's usage after this run's last model call.
+  usage?: Usage;
+}
+
+// newSession is a thread's id, which the agents service adds each run's
+// tokens to. randomUUID needs a secure page (https or localhost).
+export function newSession(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 // addEvent appends e to events, joining pieces of the same text: a model
@@ -21,11 +32,14 @@ export function addEvent(events: RunEvent[], e: RunEvent): RunEvent[] {
 }
 
 // useRuns runs agent and keeps the thread of runs. Each run is separate:
-// the agent doesn't see the earlier ones.
+// the agent doesn't see the earlier ones. The thread is one session: usage
+// is its tokens so far, across its runs.
 export function useRuns(agent: string) {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [usage, setUsage] = useState<Usage>();
   const abort = useRef<AbortController | null>(null);
   const nextId = useRef(0);
+  const session = useRef(newSession());
 
   // Leaving the page stops the run.
   useEffect(() => () => abort.current?.abort(), []);
@@ -43,8 +57,18 @@ export function useRuns(agent: string) {
         await runAgent(
           agent,
           input,
-          (e) => update((t) => ({ ...t, events: addEvent(t.events, e) })),
+          (e) => {
+            if (e.type === "usage") {
+              // A run left behind by New thread is still counted, but not here.
+              if (e.usage.session !== session.current) return;
+              setUsage(e.usage);
+              update((t) => ({ ...t, usage: e.usage }));
+              return;
+            }
+            update((t) => ({ ...t, events: addEvent(t.events, e) }));
+          },
           controller.signal,
+          session.current,
         );
         update((t) => ({ ...t, running: false }));
       } catch (err) {
@@ -62,8 +86,10 @@ export function useRuns(agent: string) {
   const stop = useCallback(() => abort.current?.abort(), []);
   const clear = useCallback(() => {
     abort.current?.abort();
+    session.current = newSession();
     setTurns([]);
+    setUsage(undefined);
   }, []);
 
-  return { turns, running: turns.some((t) => t.running), run, stop, clear };
+  return { turns, usage, running: turns.some((t) => t.running), run, stop, clear };
 }

@@ -63,7 +63,9 @@ services:
     environment: { <<: *service-env, PORT: "8082", LEAD_STORE: postgres }
     ports: ["8082:8082"]
 
+  # `make up` migrates the agents database first (make migrate).
   agents:
+    <<: *service
     build:
       {
         context: .,
@@ -84,6 +86,8 @@ services:
       # Ollama runs on the host, not in compose.
       AGENTS_OLLAMA_URL: http://host.docker.internal:11434
       LEAD_URL: http://lead:8082
+      AGENTS_STORE: postgres
+      DATABASE_URL: postgres://app:app@postgres:5432/consultancy?sslmode=disable
       AGENTS_DOCS_DIR: /docs
     # Docker Desktop names the host on its own; this does it on Linux too.
     extra_hosts: ["host.docker.internal:host-gateway"]

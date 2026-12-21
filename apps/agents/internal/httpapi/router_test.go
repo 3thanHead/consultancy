@@ -15,6 +15,7 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/agents/hello"
 	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 	"github.com/3thanHead/consultancy/apps/agents/internal/registry"
+	"github.com/3thanHead/consultancy/apps/agents/internal/usage"
 )
 
 type failing struct{}
@@ -36,7 +37,7 @@ func newServer(t *testing.T) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(NewRouter(r, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	srv := httptest.NewServer(NewRouter(r, usage.NewMemoryStore(), slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)
 	return srv
 }

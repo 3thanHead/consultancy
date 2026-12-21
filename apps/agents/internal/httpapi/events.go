@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
+	"github.com/3thanHead/consultancy/apps/agents/internal/usage"
 )
 
 // runStream writes a run while it goes on: as text for a terminal
@@ -12,6 +13,8 @@ import (
 // (eventWriter, ?stream=events).
 type runStream interface {
 	event(agentkit.StreamEvent)
+	// usage is the session's tokens so far, after a model call.
+	usage(usage.Report)
 	output(out any)
 	// fail ends a stream that has started: its status is already sent.
 	fail(msg string)
@@ -25,6 +28,7 @@ type runStream interface {
 //   - "thinking" and "answer": a piece of the model's reasoning or answer, in text;
 //   - "tool_call": the model called tool, with its args;
 //   - "tool_result": tool finished, with its error if it failed, or its note;
+//   - "usage": a model call finished, with the session's usage so far;
 //   - "output": the run's output, last;
 //   - "error": the run failed after the stream had started, last.
 //
@@ -42,6 +46,7 @@ type eventLine struct {
 	Args   json.RawMessage `json:"args,omitempty"`
 	Error  string          `json:"error,omitempty"`
 	Note   string          `json:"note,omitempty"`
+	Usage  *usage.Report   `json:"usage,omitempty"`
 	Output any             `json:"output,omitempty"`
 }
 
@@ -63,6 +68,8 @@ func (s *eventWriter) event(e agentkit.StreamEvent) {
 		s.write(eventLine{Type: "tool_result", Tool: e.Tool, Error: e.Text, Note: e.Note})
 	}
 }
+
+func (s *eventWriter) usage(u usage.Report) { s.write(eventLine{Type: "usage", Usage: &u}) }
 
 func (s *eventWriter) output(out any) {
 	if _, err := json.Marshal(out); err != nil {

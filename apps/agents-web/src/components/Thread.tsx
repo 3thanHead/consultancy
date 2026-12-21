@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { RunEvent } from "@/api/client";
 import type { Turn } from "@/hooks/useRuns";
+import { RunUsage } from "@/components/Usage";
 
 interface Props {
   agent: string;
@@ -11,7 +12,8 @@ interface Props {
 }
 
 // Thread shows each run: what was asked, then the agent's thinking, the
-// tools it used, its answer and its output, as they arrive.
+// tools it used, its answer and its output, as they arrive, and the tokens
+// each run used.
 export function Thread({ agent, turns, chat }: Props) {
   const end = useRef<HTMLLIElement>(null);
   const last = turns.at(-1);
@@ -22,7 +24,7 @@ export function Thread({ agent, turns, chat }: Props) {
   if (!turns.length) return null;
   return (
     <ol className="thread" aria-label="Conversation" aria-live="polite">
-      {turns.map((turn) => (
+      {turns.map((turn, i) => (
         <li key={turn.id} className="turn">
           <div className="asked">
             <span className="who">You</span>
@@ -34,6 +36,7 @@ export function Thread({ agent, turns, chat }: Props) {
               <Step key={i} event={e} chat={chat} answered={turn.events.some(isAnswer)} />
             ))}
             {turn.running && <p className="muted working">Working…</p>}
+            {turn.usage && <RunUsage usage={turn.usage} before={usageBefore(turns, i)} />}
             {turn.failed && <p role="alert">{turn.failed}</p>}
           </div>
         </li>
@@ -44,6 +47,10 @@ export function Thread({ agent, turns, chat }: Props) {
 }
 
 const isAnswer = (e: RunEvent) => e.type === "answer";
+
+// usageBefore is the thread's usage before turn i: after the last turn
+// before it that called a model.
+const usageBefore = (turns: Turn[], i: number) => turns.slice(0, i).findLast((t) => t.usage)?.usage;
 
 function Step({ event: e, chat, answered }: { event: RunEvent; chat: boolean; answered: boolean }) {
   switch (e.type) {
