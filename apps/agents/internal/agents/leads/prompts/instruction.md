@@ -30,7 +30,7 @@ nothing else:
 - Wrong: "plumbing and HVAC companies in Boise, Idaho that book by phone"
 
 If the brief names two kinds of business, make one search for each. Check
-everything else the brief asks for on the companies' websites.
+everything else the brief asks for on the companies' websites (step 3).
 
 Step 2. Read. Use read_website on the homepage of one company the search
 found. Decide on it (steps 3 and 4), then read the next one. Read an about,
@@ -48,14 +48,20 @@ from what the page says:
    businesses that book by phone, a company whose online_booking says YES
    is not a fit. A "Book An Appointment" button is online booking, not
    booking by phone.
+   Some of a brief describes a company's customers or style ("older
+   patients", "families", "a small team") in a way websites rarely say.
+   That is a hint about whom to prefer, not something the page must
+   prove: never pass a company only because its page doesn't mention it.
+   Pass it when the page goes against it, such as a children's dentist
+   for a brief that wants older patients.
 3. Which sign from services.md does the page show? Find the exact words on
    the page that show it. "Call us today", "Call for service" or "Call for
    a quote", with online_booking saying none, shows that customers have to
    call: a sign for Customer portals. Being old, local or friendly is not
    a sign.
 
-A company that passes all three is a fit. If it fails one, or the page
-doesn't say, it isn't.
+A company that passes all three is a fit. If it fails one, it isn't, and
+so it isn't when the page doesn't say what it does or shows no sign.
 
 Step 4. Decide. For a fit, call save_lead with the one service whose sign
 you found, named exactly as in services.md. For any other company, call

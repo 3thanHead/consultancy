@@ -76,7 +76,7 @@ export type RunEvent =
   | { type: "thinking"; text: string }
   | { type: "answer"; text: string }
   | { type: "tool_call"; tool: string; args: unknown }
-  | { type: "tool_result"; tool: string; error?: string }
+  | { type: "tool_result"; tool: string; error?: string; note?: string }
   | { type: "output"; output: unknown }
   | { type: "error"; error: string };
 

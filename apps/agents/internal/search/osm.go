@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -156,12 +157,9 @@ var osmKinds = []osmKind{
 	{[]string{"self storage", "storage company"}, [][2]string{{"shop", "storage_rental"}}},
 }
 
-// The errors OSM answers with. An agent gets them as the tool's error, so
-// they tell the model what to do instead.
-var (
-	errOSMQuery = errors.New(`search for a kind of business in a place, like "accountants in Bristol" or "plumbers near Austin, Texas"`)
-	errOSMBusy  = errors.New("OpenStreetMap search is busy: try again later, or check the companies you already have")
-)
+// errOSMBusy is what OSM answers when it is out of time. An agent gets it
+// as the tool's error, so it tells the model what to do instead.
+var errOSMBusy = errors.New("OpenStreetMap search is busy: try again later, or check the companies you already have")
 
 // Search implements Searcher.
 func (s *OSM) Search(ctx context.Context, query string) (Result, error) {
@@ -179,11 +177,11 @@ func (s *OSM) search(ctx context.Context, query string) (Result, error) {
 	defer cancel()
 	kindName, place, ok := splitOSMQuery(query)
 	if !ok {
-		return Result{}, errOSMQuery
+		return Result{}, osmQueryError(query, "search for a kind of business in a place, like \"accountants in Bristol\" or \"plumbers near Austin, Texas\"")
 	}
 	kind, ok := findOSMKind(kindName)
 	if !ok {
-		return Result{}, fmt.Errorf("OpenStreetMap search doesn't know %q. Use one of these kinds of business, like \"accountants in Bristol\": %s", kindName, osmKindList())
+		return Result{}, osmQueryError(query, fmt.Sprintf("OpenStreetMap search doesn't know %q. Use one of these kinds of business, like \"accountants in Bristol\": %s", kindName, osmKindList()))
 	}
 	area, err := s.area(ctx, place)
 	if err != nil {
@@ -239,6 +237,69 @@ func osmKindList() string {
 		names[i] = k.names[0]
 	}
 	return strings.Join(names, ", ")
+}
+
+// osmQueryError is ErrQuery with how to ask instead: msg, and a query built
+// from query's own words when it names a kind of business and a place.
+func osmQueryError(query, msg string) error {
+	if try, ok := suggestOSMQuery(query); ok {
+		msg = fmt.Sprintf("try %q, and check the rest of the brief on the companies' websites. (%s)", try, msg)
+	}
+	return fmt.Errorf("%w: %s", ErrQuery, msg)
+}
+
+// osmFiller are words that may follow a kind of business without being
+// part of the place, as in "dentist office Columbus Ohio".
+var osmFiller = map[string]bool{
+	"office": true, "offices": true, "practice": true, "practices": true, "clinic": true, "clinics": true,
+	"firm": true, "firms": true, "company": true, "companies": true, "business": true, "businesses": true,
+	"shop": true, "shops": true, "service": true, "services": true, "in": true, "near": true,
+}
+
+// suggestOSMQuery finds the first kind of business named in q and returns
+// "<kinds> in <place>", the place being the words after it. Words before it
+// ("senior dentists") describe the business, so they're left for the model
+// to check on the websites.
+func suggestOSMQuery(q string) (string, bool) {
+	words := strings.Fields(q)
+	for i := range words {
+		for n := 2; n >= 1; n-- {
+			if i+n > len(words) {
+				continue
+			}
+			name := strings.ToLower(strings.Join(words[i:i+n], " "))
+			if _, ok := findOSMKind(name); !ok {
+				continue
+			}
+			rest := words[i+n:]
+			for len(rest) > 0 && osmFiller[strings.ToLower(rest[0])] {
+				rest = rest[1:]
+			}
+			if len(rest) == 0 {
+				return "", false
+			}
+			return osmPlural(name) + " in " + strings.Join(rest, " "), true
+		}
+	}
+	return "", false
+}
+
+// osmPlural is a kind's name in the plural, as in "dentists in Columbus".
+// A name that is already plural is kept.
+func osmPlural(name string) string {
+	singular := false
+	for _, k := range osmKinds {
+		singular = singular || slices.Contains(k.names, name)
+	}
+	switch {
+	case !singular:
+		return name
+	case strings.HasSuffix(name, "y") && !strings.ContainsAny(name[len(name)-2:len(name)-1], "aeiou"):
+		return strings.TrimSuffix(name, "y") + "ies"
+	case strings.HasSuffix(name, "s"), strings.HasSuffix(name, "sh"), strings.HasSuffix(name, "ch"), strings.HasSuffix(name, "x"):
+		return name + "es"
+	}
+	return name + "s"
 }
 
 // osmArea is a place's bounding box (south, west, north, east), and the name

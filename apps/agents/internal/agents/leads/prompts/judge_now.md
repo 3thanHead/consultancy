@@ -1,0 +1,1 @@
+Decide on this company now: save_lead if it passes the three questions, or pass_company with the reason. Who its customers are, or another trait websites rarely state, is not a reason to pass it: pass it only if the page goes against the brief.

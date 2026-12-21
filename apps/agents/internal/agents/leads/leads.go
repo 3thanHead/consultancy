@@ -208,7 +208,26 @@ func (a *Agent) Run(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	summary, err := agentkit.RunText(ctx, runner, msg)
+	conv := agentkit.NewConversation(runner)
+	summary, err := conv.Send(ctx, msg)
+	// A small model sometimes ends its turn with an empty reply, partway
+	// through. It's asked once to carry on; if it ends empty again, Stopped
+	// says so, rather than the run looking finished.
+	if _, spent := r.budget.Spent(); err == nil && !spent && strings.TrimSpace(summary) == "" {
+		r.mu.Lock()
+		pending := r.pending
+		r.mu.Unlock()
+		nudge, nerr := prompts.Render("carry_on.md", struct{ Pending string }{pending})
+		if nerr != nil {
+			return nil, nerr
+		}
+		summary, err = conv.Send(ctx, nudge)
+		if err == nil && strings.TrimSpace(summary) == "" {
+			r.mu.Lock()
+			r.stopf("the model stopped without finishing, twice")
+			r.mu.Unlock()
+		}
+	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

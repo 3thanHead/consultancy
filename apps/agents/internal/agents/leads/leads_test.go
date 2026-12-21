@@ -348,8 +348,8 @@ func TestMaxLeadsAndDuplicatesAreRefused(t *testing.T) {
 
 func TestBudgetsStopTheRun(t *testing.T) {
 	var steps []step
-	for range 10 {
-		steps = append(steps, call("search_web", map[string]any{"query": "plumbers"}))
+	for i := range 10 {
+		steps = append(steps, call("search_web", map[string]any{"query": fmt.Sprintf("plumbers in town %d", i)}))
 	}
 	m := &scripted{steps: steps}
 	a, search := newTestAgent(t, m, lead.NewMemoryStore(), Limits{ModelCalls: 4, Searches: 2, PagesRead: 1})
@@ -366,6 +366,102 @@ func TestBudgetsStopTheRun(t *testing.T) {
 	}
 	if err, _ := m.toolResults()[2]["error"].(string); !strings.Contains(err, "no searches left") {
 		t.Errorf("third search = %v", m.toolResults()[2])
+	}
+}
+
+// picky is a Searcher that refuses a query without " in ", as OSM does.
+type picky struct{ search.Static }
+
+func (p *picky) Search(ctx context.Context, q string) (search.Result, error) {
+	if !strings.Contains(q, " in ") {
+		return search.Result{}, fmt.Errorf("%w: try \"dentists in Columbus\"", search.ErrQuery)
+	}
+	return p.Static.Search(ctx, q)
+}
+
+func TestARepeatedOrRefusedSearchIsntCounted(t *testing.T) {
+	m := &scripted{steps: []step{
+		call("search_web", map[string]any{"query": "dentist office Columbus"}),
+		call("search_web", map[string]any{"query": "dentists in Columbus, Ohio"}),
+		call("search_web", map[string]any{"query": "Dentists in  Columbus Ohio"}),
+		call("search_web", map[string]any{"query": "dentists in Dublin, Ohio"}),
+		say("Searched dentists in Columbus, Ohio; read 0 sites; saved 0 leads."),
+	}}
+	s := &picky{Static: search.Static{Result: search.Result{Answer: "Two dentists.", Sources: []search.Source{{Title: "a.test", URL: "https://a.test"}, {Title: "b.test", URL: "https://b.test"}}}}}
+	a, err := New(Config{Model: m, Search: s, Fetch: testFetcher(), Leads: lead.NewMemoryStore(), Knowledge: testKnowledge, Limits: Limits{ModelCalls: 10, Searches: 2, PagesRead: 5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := runAgent(t, a, `{}`)
+
+	res := m.toolResults()
+	if err, _ := res[0]["error"].(string); !strings.Contains(err, `try "dentists in Columbus"`) {
+		t.Errorf("refused search = %v", res[0])
+	}
+	if note, _ := res[1]["note"].(string); note != "found 2 companies" {
+		t.Errorf("search note = %v", res[1])
+	}
+	if err, _ := res[2]["error"].(string); !strings.Contains(err, "already ran this search") {
+		t.Errorf("repeated search = %v", res[2])
+	}
+	// The refused and repeated searches cost nothing, so the second real
+	// one is within the limit of 2.
+	if _, failed := res[3]["error"]; failed {
+		t.Errorf("second search = %v", res[3])
+	}
+	if out.Usage.Searches != 2 || len(s.Queries()) != 2 {
+		t.Errorf("usage = %+v, searched %q", out.Usage, s.Queries())
+	}
+}
+
+func TestAPageReadHasANoteForStaff(t *testing.T) {
+	srv := acme(t)
+	m := &scripted{steps: []step{call("read_website", map[string]any{"url": srv.URL})}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	runAgent(t, a, `{}`)
+	if note, _ := m.toolResults()[0]["note"].(string); note != "read 127.0.0.1: online booking no" {
+		t.Errorf("note = %q", note)
+	}
+}
+
+// A model that ends with an empty reply partway through is asked once to
+// carry on, naming the company it hasn't decided on.
+func TestAnEmptyReplyIsAskedToCarryOn(t *testing.T) {
+	srv := acme(t)
+	m := &scripted{steps: []step{
+		call("read_website", map[string]any{"url": srv.URL}),
+		say(""),
+		call("pass_company", map[string]any{"website": srv.URL, "reason": "No sign"}),
+		say("Read 1 site; saved 0 leads."),
+	}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	out := runAgent(t, a, `{}`)
+
+	if out.Summary != "Read 1 site; saved 0 leads." || out.Stopped != "" {
+		t.Errorf("summary = %q, stopped = %q", out.Summary, out.Stopped)
+	}
+	if len(out.PassedOver) != 1 || out.PassedOver[0].Reason != "No sign" {
+		t.Errorf("passed over = %+v", out.PassedOver)
+	}
+	// The nudge goes in the same session, after what the model already did.
+	m.mu.Lock()
+	last := m.reqs[2].Contents
+	m.mu.Unlock()
+	nudge := last[len(last)-1]
+	if nudge.Role != genai.RoleUser || !strings.Contains(nudge.Parts[0].Text, "You read 127.0.0.1 but didn't decide") {
+		t.Errorf("nudge = %+v", nudge.Parts[0])
+	}
+	if len(last) < 4 {
+		t.Errorf("the nudge lost the run's history: %d contents", len(last))
+	}
+}
+
+func TestEndingEmptyTwiceSaysWhyTheRunStopped(t *testing.T) {
+	m := &scripted{steps: []step{say(""), say("")}}
+	a, _ := newTestAgent(t, m, lead.NewMemoryStore(), Limits{})
+	out := runAgent(t, a, `{}`)
+	if len(m.reqs) != 2 || !strings.Contains(out.Stopped, "stopped without finishing") {
+		t.Errorf("requests = %d, stopped = %q", len(m.reqs), out.Stopped)
 	}
 }
 
@@ -444,7 +540,7 @@ func TestNewNeedsServices(t *testing.T) {
 }
 
 func TestBrief(t *testing.T) {
-	const last = "\n\nSave only companies that match all of this. Fewer leads, or none, is better\nthan a wrong one."
+	const last = "\n\nSave only the companies that pass the three questions in step 3. Fewer\nleads, or none, is better than a wrong one."
 	got, err := prompts.Render("brief.md", Input{
 		MaxLeads: 3, Criteria: "trades", Location: "Boise", Industries: []string{"HVAC", "plumbing"},
 		Services: []string{"Customer portals"}, Companies: []Company{{Name: "Acme", Website: "acme.test"}},

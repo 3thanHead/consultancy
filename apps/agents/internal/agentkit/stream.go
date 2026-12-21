@@ -16,7 +16,7 @@ const (
 	StreamThinking   StreamKind = "thinking"    // the model's reasoning, a piece at a time
 	StreamText       StreamKind = "text"        // the model's answer, a piece at a time
 	StreamToolCall   StreamKind = "tool_call"   // the model called a tool: Text is its arguments, as JSON
-	StreamToolResult StreamKind = "tool_result" // a tool finished: Text is its error, or empty
+	StreamToolResult StreamKind = "tool_result" // a tool finished: Text is its error, or empty, and Note its note
 )
 
 // StreamEvent is one step of a run, sent while the run goes on.
@@ -24,6 +24,9 @@ type StreamEvent struct {
 	Kind StreamKind
 	Tool string
 	Text string
+	// Note is a tool result's "note" field, if it has one: a few words for
+	// staff on what the tool did, such as "read acme.com: online booking no".
+	Note string
 }
 
 type streamKey struct{}
@@ -59,8 +62,9 @@ func (s *streamer) event(e *session.Event) {
 		case p.FunctionCall != nil && !e.Partial:
 			s.emit(StreamEvent{Kind: StreamToolCall, Tool: p.FunctionCall.Name, Text: argsJSON(p.FunctionCall.Args)})
 		case p.FunctionResponse != nil && !e.Partial:
-			// Only an error is sent: a result can be a whole web page.
+			// Only an error or a note is sent: a result can be a whole web page.
 			ev := StreamEvent{Kind: StreamToolResult, Tool: p.FunctionResponse.Name}
+			ev.Note, _ = p.FunctionResponse.Response["note"].(string)
 			switch err := p.FunctionResponse.Response["error"].(type) {
 			case string:
 				ev.Text = err

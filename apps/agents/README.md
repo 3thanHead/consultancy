@@ -34,14 +34,17 @@ curl -sSN "localhost:8083/v1/agents/leads/runs?stream=true" -d '{"criteria": "Pl
 [thinking]
 First, perform the search for plumbing and HVAC companies in Boise. ...
 [search_web] {"query":"plumbing companies in Boise, Idaho"}
-[search_web] done
+[search_web] found 9 companies
+[read_website] {"url":"https://acmeplumbing.example"}
+[read_website] read acmeplumbing.example: online booking no
+...
 [answer]
 Searched plumbers in Boise, Idaho; read 6 sites; saved 1 lead.
 [output]
 { the run's output, as JSON }
 ```
 
-Tokens are sent as the model writes them: its thinking (if the model shows it), each tool call, its answer, then the output. It's for reading in a terminal. A program leaves `stream` out and gets JSON with a status code, or uses `?stream=events`: one JSON object a line, each with a `type`: `thinking` and `answer` (with `text`), `tool_call` (`tool`, `args`), `tool_result` (`tool`, and `error` if it failed), then `output` (`output`) or `error` (`error`). A run refused before it starts gets its status code and `{"error"}`, as without streaming. Once text has been sent the status is already 200, so a run that fails after that ends with an `[error]` line. Control characters are removed, because the model can repeat what a web page says.
+Tokens are sent as the model writes them: its thinking (if the model shows it), each tool call, its answer, then the output. It's for reading in a terminal. A program leaves `stream` out and gets JSON with a status code, or uses `?stream=events`: one JSON object a line, each with a `type`: `thinking` and `answer` (with `text`), `tool_call` (`tool`, `args`), `tool_result` (`tool`, and `error` if it failed, or a short `note` for staff when the tool gives one, such as `read acme.com: online booking no`), then `output` (`output`) or `error` (`error`). A run refused before it starts gets its status code and `{"error"}`, as without streaming. Once text has been sent the status is already 200, so a run that fails after that ends with an `[error]` line. Control characters are removed, because the model can repeat what a web page says.
 
 ## The leads agent
 
@@ -58,7 +61,7 @@ curl -s localhost:8083/v1/agents/leads/runs -d '{
 
 | Input | Every field is optional |
 |---|---|
-| `criteria` | Who to look for, in plain words |
+| `criteria` | Who to look for, in plain words. What a website can show (the trade, booking by phone) is checked on each site; what it rarely says ("older patients", "a small team") is a hint, and a company is passed over for it only when its site goes against it |
 | `location` | Where |
 | `industries` | Up to 10, such as `["plumbing", "HVAC"]` |
 | `services` | Only find leads for these services, named as in `services.md` |
@@ -89,10 +92,12 @@ The model decides where to look and who fits; the tools enforce the rules in cod
 - A lead needs its website read in this run, a service from `services.md` (and from `services`, if the run gives them), and a domain that isn't a lead already or saved twice.
 - A lead needs a quote that is on the pages the agent read, and nothing on them against the brief. `save_lead` refuses a quote it can't find there.
 - Every company it reads needs a decision, `save_lead` or `pass_company`, before it can read the next one ([`decide.go`](internal/agents/leads/decide.go)). Without this, a model that isn't thinking read every site and then left out the one that fit. A page is read once; asking again doesn't use a page read.
+- A search run twice, or one the searcher can't use, doesn't use a search: the model is sent back to the companies it found, or told how to ask instead ("dentist office Columbus Ohio" gets "try \"dentists in Columbus Ohio\"").
+- A model that ends its turn with an empty reply partway through (a small model sometimes does) is asked once to carry on, naming the company it hasn't decided on. If it ends empty again, `stopped` says so.
 - No more than `max_leads`. Each run also has a budget of 30 model requests, 5 searches and 25 page reads ([`DefaultLimits`](internal/agents/leads/harness.go)); when the model requests run out, the run ends.
 - Pages are read only where robots.txt allows `ConsultancyBot`, and never from addresses inside our network (loopback, private ranges, the cloud metadata server).
 
-The output lists the `leads` (each with `name`, `website`, `domain`, `service`, `quote`, `why_it_fits`, `evidence`, and an `outcome` of `added`, or `candidate` with `dry_run`), `passed_over` (each company it read and didn't save, or couldn't read, with the reason), the agent's short `summary` for staff, `usage`, and `stopped` if the run ended early: its budget, the daily model cap or a model error. Leads saved before then are kept. It needs the lead service (`LEAD_URL`) unless `dry_run` is set.
+The output lists the `leads` (each with `name`, `website`, `domain`, `service`, `quote`, `why_it_fits`, `evidence`, and an `outcome` of `added`, or `candidate` with `dry_run`), `passed_over` (each company it read and didn't save, or couldn't read, with the reason), the agent's short `summary` for staff, `usage`, and `stopped` if the run ended early: its budget, the daily model cap, a model error, or a model that stopped without finishing twice. Leads saved before then are kept. It needs the lead service (`LEAD_URL`) unless `dry_run` is set.
 
 ## The model
 

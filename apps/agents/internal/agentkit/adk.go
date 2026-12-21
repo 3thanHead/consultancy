@@ -33,6 +33,24 @@ func NewRunner(a agent.Agent) (*runner.Runner, error) {
 // with no history, and returns the text of its final reply. With a context
 // from WithStream, it also sends what happens on the way.
 func RunText(ctx context.Context, r *runner.Runner, message string) (string, error) {
+	return NewConversation(r).Send(ctx, message)
+}
+
+// Conversation is one session with a runner's agent: each Send carries on
+// from the last, so a harness can ask a model that stopped early to go on.
+type Conversation struct {
+	r  *runner.Runner
+	id string
+}
+
+// NewConversation starts a session with no history.
+func NewConversation(r *runner.Runner) *Conversation {
+	return &Conversation{r: r, id: "run-" + newID()}
+}
+
+// Send sends message and returns the text of the agent's final reply, as
+// RunText does.
+func (c *Conversation) Send(ctx context.Context, message string) (string, error) {
 	var reply strings.Builder
 	msg := genai.NewContentFromText(message, genai.RoleUser)
 	stream := streamer{emit: streamFrom(ctx)}
@@ -40,7 +58,7 @@ func RunText(ctx context.Context, r *runner.Runner, message string) (string, err
 	if stream.emit != nil {
 		cfg.StreamingMode = agent.StreamingModeSSE
 	}
-	for event, err := range r.Run(ctx, "api", "run-"+newID(), msg, cfg) {
+	for event, err := range c.r.Run(ctx, "api", c.id, msg, cfg) {
 		if err != nil {
 			return "", err
 		}

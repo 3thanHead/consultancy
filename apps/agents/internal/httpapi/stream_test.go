@@ -164,6 +164,7 @@ func TestStreamWriter(t *testing.T) {
 		{Kind: agentkit.StreamThinking, Text: " first."},
 		{Kind: agentkit.StreamToolCall, Tool: "search_web", Text: `{"query":"plumbers"}`},
 		{Kind: agentkit.StreamToolResult, Tool: "search_web"},
+		{Kind: agentkit.StreamToolResult, Tool: "read_website", Note: "read acme.test: online booking no"},
 		{Kind: agentkit.StreamToolResult, Tool: "read_website", Text: "the page answered 403"},
 		{Kind: agentkit.StreamText, Text: "Do\x1b[2Jne\u009b1m.\n"},
 	} {
@@ -174,6 +175,7 @@ func TestStreamWriter(t *testing.T) {
 Search first.
 [search_web] {"query":"plumbers"}
 [search_web] done
+[read_website] read acme.test: online booking no
 [read_website] failed: the page answered 403
 [answer]
 Do[2Jne1m.

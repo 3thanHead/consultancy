@@ -63,9 +63,16 @@ function Step({ event: e, chat, answered }: { event: RunEvent; chat: boolean; an
         </p>
       );
     case "tool_result":
-      return e.error ? (
+      // A tool that worked says so only when it has a note for staff.
+      if (e.error)
+        return (
+          <p className="tool">
+            <code>{e.tool}</code> failed: {e.error}
+          </p>
+        );
+      return e.note ? (
         <p className="tool">
-          <code>{e.tool}</code> failed: {e.error}
+          <code>{e.tool}</code>: {e.note}
         </p>
       ) : null;
     case "error":

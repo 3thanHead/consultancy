@@ -29,6 +29,11 @@ type Source struct {
 	URL   string `json:"url"`
 }
 
+// ErrQuery is wrapped by the error a Searcher answers to a query it can't
+// use. The error says how to ask instead, and a harness needn't count the
+// search: nothing was searched.
+var ErrQuery = errors.New("the search can't use this query")
+
 // ErrUnavailable is what Unavailable answers. An agent gets it as the
 // tool's error, so its wording tells the model what to do instead.
 var ErrUnavailable = errors.New("web search isn't turned on: check the companies in the brief, or finish")
