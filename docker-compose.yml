@@ -70,7 +70,21 @@ services:
         dockerfile: infra/docker/go.Dockerfile,
         args: { SERVICE: agents },
       }
-    environment: { APP_ENV: development, LOG_LEVEL: debug, PORT: "8083", AGENTS_MODEL: fake, LEAD_URL: "http://lead:8082", AGENTS_DOCS_DIR: /docs }
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: debug
+      PORT: "8083"
+      # The model and search .env names, as with make dev; the fake model and
+      # no search without them.
+      AGENTS_MODEL: ${AGENTS_MODEL:-fake}
+      AGENTS_SEARCH: ${AGENTS_SEARCH:-none}
+      AGENTS_OLLAMA_TIMEOUT: ${AGENTS_OLLAMA_TIMEOUT:-3m}
+      # Ollama runs on the host, not in compose.
+      AGENTS_OLLAMA_URL: http://host.docker.internal:11434
+      LEAD_URL: http://lead:8082
+      AGENTS_DOCS_DIR: /docs
+    # Docker Desktop names the host on its own; this does it on Linux too.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["./docs:/docs:ro"]
     ports: ["8083:8083"]
 
