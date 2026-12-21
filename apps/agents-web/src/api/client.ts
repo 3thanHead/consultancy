@@ -59,6 +59,8 @@ export interface Schema {
   minLength?: number;
   maxLength?: number;
   maxItems?: number;
+  // The agent marks options most runs don't need; the form folds them away.
+  "x-advanced"?: boolean;
 }
 
 export interface AgentInfo {

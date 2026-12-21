@@ -73,14 +73,62 @@ function Step({ event: e, chat, answered }: { event: RunEvent; chat: boolean; an
     case "output": {
       const reply = replyIn(e.output);
       if (chat && reply !== undefined) return answered ? null : <p className="answer">{reply}</p>;
-      return (
-        <details className="output" open>
-          <summary>Output</summary>
-          <pre>{JSON.stringify(e.output, null, 2)}</pre>
-        </details>
-      );
+      return <Result output={e.output} answered={answered} />;
     }
   }
+}
+
+interface Found {
+  name?: unknown;
+  website?: unknown;
+  service?: unknown;
+  outcome?: unknown;
+}
+
+// Result is what a run that isn't a chat produced, in short: its summary
+// (unless the answer already said it), why it stopped early, and what it
+// found, each by name. The whole output is folded under Details.
+function Result({ output, answered }: { output: unknown; answered: boolean }) {
+  const o = (output ?? {}) as { summary?: unknown; stopped?: unknown; leads?: unknown };
+  const found = Array.isArray(o.leads) ? (o.leads as Found[]) : undefined;
+  return (
+    <div className="result">
+      {!answered && typeof o.summary === "string" && o.summary && (
+        <p className="answer">{o.summary}</p>
+      )}
+      {typeof o.stopped === "string" && o.stopped && (
+        <p className="stopped">Stopped early: {o.stopped}</p>
+      )}
+      {found &&
+        (found.length ? (
+          <ul className="found" aria-label="Leads">
+            {found.map((lead, i) => (
+              <li key={i}>
+                <strong>{String(lead.name ?? "")}</strong>
+                {typeof lead.service === "string" && ` · ${lead.service}`}
+                {typeof lead.website === "string" && /^https?:\/\//i.test(lead.website) && (
+                  <>
+                    {" · "}
+                    <a href={lead.website} target="_blank" rel="noreferrer noopener">
+                      {lead.website}
+                    </a>
+                  </>
+                )}
+                {lead.outcome === "candidate" && (
+                  <span className="muted"> (dry run, not saved)</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No leads saved.</p>
+        ))}
+      <details className="output">
+        <summary>Details</summary>
+        <pre>{JSON.stringify(output, null, 2)}</pre>
+      </details>
+    </div>
+  );
 }
 
 // replyIn is a chat agent's reply: its output's "reply" text.

@@ -40,15 +40,20 @@ test("staff chat with the hello agent and see its reply", { tag }, async ({ page
 });
 
 test(
-  "staff run the leads agent from its form, as a dry run, and see its output",
-  { tag },
+  "staff run the leads agent from its form, as a dry run, and see a short result",
+  { tag: [tag, "@ticket-564"] },
   async ({ page }) => {
     await page.goto("/leads");
     const form = page.getByRole("form", { name: "Input" });
 
-    await test.step("the form is built from the agent's input", async () => {
+    await test.step("the form shows criteria, location and max leads", async () => {
       await expect(form.getByRole("textbox", { name: "Criteria" })).toBeVisible();
+      await expect(form.getByRole("textbox", { name: "Location" })).toBeVisible();
       await expect(form.getByRole("spinbutton", { name: "Max leads" })).toBeVisible();
+      await expect(form.getByRole("combobox", { name: "Thinking" })).toBeHidden();
+    });
+    await test.step("the other options are under More options", async () => {
+      await form.getByText("More options").click();
       await expect(form.getByRole("combobox", { name: "Thinking" })).toBeVisible();
       await expect(form.getByRole("group", { name: "Services" })).toBeVisible();
       await expect(form.getByRole("group", { name: "Companies" })).toBeVisible();
@@ -59,11 +64,15 @@ test(
       await form.getByRole("checkbox", { name: "Dry run" }).check();
       await form.getByRole("button", { name: "Run" }).click();
     });
-    await test.step("its output shows in the thread", async () => {
+    await test.step("a short result shows in the thread", async () => {
       await expect(thread(page).getByText("criteria: Plumbers who book by phone")).toBeVisible();
-      const output = thread(page).getByRole("group").filter({ hasText: "Output" });
-      await expect(output).toContainText('"leads": []');
-      await expect(output).toContainText("The fake model doesn't use tools");
+      await expect(thread(page).getByText(/^The fake model doesn't use tools/)).toBeVisible();
+      await expect(thread(page).getByText("No leads saved.")).toBeVisible();
+      await expect(thread(page).getByText('"passed_over"')).toBeHidden();
+    });
+    await test.step("the whole output is under Details", async () => {
+      await thread(page).getByText("Details").click();
+      await expect(thread(page).getByText(/"passed_over"/)).toBeVisible();
     });
   },
 );

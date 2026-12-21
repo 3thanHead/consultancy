@@ -107,6 +107,8 @@ func inputSchema(services []string) *jsonschema.Schema {
 	p["companies"].Items.Properties["name"].MaxLength = jsonschema.Ptr(maxNameLen)
 	p["companies"].Items.Properties["website"].MaxLength = jsonschema.Ptr(maxWebsiteLen)
 	p["thinking"].Enum = []any{"off", "low", "medium", "high"}
+	// Most runs need only criteria, location and max_leads.
+	agentkit.Advanced(s, "industries", "services", "companies", "dry_run", "thinking")
 	return s
 }
 

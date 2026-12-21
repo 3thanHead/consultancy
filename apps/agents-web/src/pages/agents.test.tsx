@@ -23,8 +23,8 @@ const leads: AgentInfo = {
     type: "object",
     properties: {
       criteria: { type: "string", maxLength: 2000, description: "Who to look for." },
-      dry_run: { type: "boolean" },
-      thinking: { type: "string", enum: ["off", "low"] },
+      dry_run: { type: "boolean", "x-advanced": true },
+      thinking: { type: "string", enum: ["off", "low"], "x-advanced": true },
     },
   },
 };
@@ -117,7 +117,10 @@ test("runs an agent from a form built from its input", async () => {
   });
   fireEvent.click(within(form).getByRole("button", { name: "Run" }));
 
-  expect(await within(thread()).findByText(/"summary": "Found nothing."/)).toBeInTheDocument();
+  expect(await within(thread()).findByText("Found nothing.")).toBeInTheDocument();
+  expect(within(thread()).getByText("No leads saved.")).toBeInTheDocument();
+  // The whole output is there, folded under Details.
+  expect(within(thread()).getByText("Details").closest("details")).not.toHaveAttribute("open");
   expect(within(thread()).getByText("search_web")).toBeInTheDocument();
   expect(within(thread()).getByText(/failed: the page answered 403/)).toBeInTheDocument();
   expect(calls).toContain(
@@ -177,4 +180,63 @@ test("an unknown agent says so", async () => {
   serve({});
   open("/nope");
   expect(await screen.findByRole("heading", { name: "No agent named nope" })).toBeInTheDocument();
+});
+
+test("the leads form shows what most runs need, with the rest under More options", async () => {
+  serve({});
+  open("/leads");
+  const form = await screen.findByRole("form", { name: "Input" });
+  const more = within(form).getByText("More options").closest("details")!;
+  expect(more).not.toHaveAttribute("open");
+  expect(within(more).getByRole("checkbox", { name: "Dry run" })).toBeInTheDocument();
+  expect(within(more).getByRole("combobox", { name: "Thinking" })).toBeInTheDocument();
+  expect(within(more).queryByRole("textbox", { name: "Criteria" })).not.toBeInTheDocument();
+  expect(within(form).getByRole("textbox", { name: "Criteria" })).toBeInTheDocument();
+});
+
+test("a run's result lists what it found, briefly", async () => {
+  serve({
+    "POST /agents/leads/runs": () =>
+      lines(
+        { type: "answer", text: "Searched plumbers in Boise; read 3 sites; saved 1 lead." },
+        {
+          type: "output",
+          output: {
+            summary: "Searched plumbers in Boise; read 3 sites; saved 1 lead.",
+            stopped: "the run used its model budget",
+            leads: [
+              {
+                name: "Acme Plumbing",
+                website: "https://acme.test",
+                service: "Customer portals",
+                outcome: "added",
+              },
+              {
+                name: "Sneaky",
+                website: "javascript:alert(1)",
+                service: "Custom business apps",
+                outcome: "candidate",
+              },
+            ],
+            passed_over: [{ name: "Big Co", reason: "online booking" }],
+          },
+        },
+      ),
+  });
+  open("/leads");
+  fireEvent.click(
+    within(await screen.findByRole("form", { name: "Input" })).getByRole("button", { name: "Run" }),
+  );
+
+  const found = await within(thread()).findByRole("list", { name: "Leads" });
+  const [acme, sneaky] = within(found).getAllByRole("listitem");
+  expect(acme).toHaveTextContent("Acme Plumbing · Customer portals · https://acme.test");
+  expect(within(acme!).getByRole("link")).toHaveAttribute("href", "https://acme.test");
+  expect(sneaky).toHaveTextContent("(dry run, not saved)");
+  expect(within(sneaky!).queryByRole("link")).not.toBeInTheDocument();
+  expect(
+    within(thread()).getByText("Stopped early: the run used its model budget"),
+  ).toBeInTheDocument();
+  // The answer already said the summary, so it isn't repeated.
+  expect(within(thread()).getAllByText(/saved 1 lead\./, { selector: "p" })).toHaveLength(1);
 });
