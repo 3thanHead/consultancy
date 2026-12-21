@@ -1,4 +1,5 @@
-// Package hello is the hello-world agent: it greets whoever writes to it. It
+// Package hello is the hello-world agent: an old guild wizard who greets whoever
+// writes to it and gives advice in character, in 13th-century English. It
 // shows the shape of an agent that just talks to the model.
 package hello
 
@@ -10,11 +11,15 @@ import (
 	"google.golang.org/adk/agent/llmagent"
 	"google.golang.org/adk/model"
 	"google.golang.org/adk/runner"
+	"google.golang.org/genai"
 
 	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
 )
 
-const maxMessage = 10_000
+const (
+	maxMessage  = 10_000
+	description = "An old wizard of the Guild of the Silver Lantern who greets you and gives advice in 13th-century English. The hello-world agent."
+)
 
 // Agent is the hello agent.
 type Agent struct{ runner *runner.Runner }
@@ -37,9 +42,15 @@ func New(m model.LLM) (*Agent, error) {
 	}
 	a, err := llmagent.New(llmagent.Config{
 		Name:        "hello",
-		Description: "Says hello. The hello-world agent.",
+		Description: description,
 		Model:       m,
 		Instruction: instruction,
+		// Low thinking: a greeting needs little planning, and on a local model
+		// thinking is most of the wait before the first word. "off" is slower
+		// still on gpt-oss, which can't turn it off.
+		GenerateContentConfig: &genai.GenerateContentConfig{
+			ThinkingConfig: &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelLow},
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -53,7 +64,7 @@ func New(m model.LLM) (*Agent, error) {
 
 // Info implements agentkit.Agent.
 func (a *Agent) Info() agentkit.Info {
-	return agentkit.Info{Name: "hello", Description: "Says hello. The hello-world agent."}
+	return agentkit.Info{Name: "hello", Description: description}
 }
 
 // Run implements agentkit.Agent.

@@ -4,7 +4,7 @@ Every AI agent on the platform, built with Google's [Agent Development Kit (ADK)
 
 | Agent | What it does |
 |---|---|
-| [`hello`](internal/agents/hello/hello.go) | Greets whoever writes to it. The hello-world agent. |
+| [`hello`](internal/agents/hello/hello.go) | An old wizard of the Guild of the Silver Lantern: greets whoever writes to it and gives advice in character, in 13th-century English. The hello-world agent. |
 | [`leads`](internal/agents/leads/leads.go) | From a brief, searches the web for companies that would buy our services ([`docs/services.md`](../../docs/services.md)), reads their websites, and saves good fits to the lead service as unreviewed leads (#87). |
 
 ## Run it
@@ -12,7 +12,7 @@ Every AI agent on the platform, built with Google's [Agent Development Kit (ADK)
 ```sh
 make run-agents     # or make dev, which starts every service
 curl -s localhost:8083/v1/agents
-curl -s localhost:8083/v1/agents/hello/runs -d '{"message": "Hi, I am Ada"}'
+curl -s localhost:8083/v1/agents/hello/runs -d '{"message": "Hi, I am Ada. How do I keep my side project going?"}'
 ```
 
 | Route | Does |
