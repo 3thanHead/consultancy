@@ -20,7 +20,7 @@ import (
 type failing struct{}
 
 func (failing) Info() agentkit.Info {
-	return agentkit.Info{Name: "failing", Description: "always fails"}
+	return agentkit.Info{Name: "failing", Description: "always fails", Input: agentkit.InputSchema[struct{}]()}
 }
 func (failing) Run(context.Context, json.RawMessage) (any, error) {
 	return nil, errors.New("model down")
@@ -53,6 +53,9 @@ func TestListAgents(t *testing.T) {
 	}
 	if res.StatusCode != http.StatusOK || len(body.Agents) != 2 || body.Agents[1].Name != "hello" {
 		t.Errorf("got %d %+v", res.StatusCode, body)
+	}
+	if in := body.Agents[1].Input; in == nil || in.Properties["message"] == nil || len(in.Required) != 1 {
+		t.Errorf("hello's input = %+v, want a schema that requires a message", in)
 	}
 }
 

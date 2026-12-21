@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/3thanHead/consultancy/packages/go v0.0.0
+	github.com/google/jsonschema-go v0.4.3
 	github.com/temoto/robotstxt v1.1.2
 	golang.org/x/net v0.65.0
 	google.golang.org/adk v1.11.0
@@ -19,7 +20,6 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
-	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/s2a-go v0.1.9 // indirect
 	github.com/google/safehtml v0.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect

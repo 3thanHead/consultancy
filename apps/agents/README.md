@@ -1,6 +1,6 @@
 # agents
 
-Every AI agent on the platform, built with Google's [Agent Development Kit (ADK) for Go](https://github.com/google/adk-go). One service runs them all, on port 8083. Each agent is its own package in [`internal/agents/`](internal/agents/), and the service lists and runs them over HTTP. It's internal only: the gateway doesn't route to it.
+Every AI agent on the platform, built with Google's [Agent Development Kit (ADK) for Go](https://github.com/google/adk-go). One service runs them all, on port 8083. Each agent is its own package in [`internal/agents/`](internal/agents/), and the service lists and runs them over HTTP. It's internal: staff reach it only through the gateway (`/api/v1/agents`, staff only), from the agents chat app, [`apps/agents-web`](../agents-web/).
 
 | Agent | What it does |
 |---|---|
@@ -17,9 +17,10 @@ curl -s localhost:8083/v1/agents/hello/runs -d '{"message": "Hi, I am Ada. How d
 
 | Route | Does |
 |---|---|
-| `GET /v1/agents` | Lists the agents: `{"agents": [{"name", "description"}]}` |
+| `GET /v1/agents` | Lists the agents: `{"agents": [{"name", "description", "input"}]}`, where `input` is the JSON Schema of the agent's input (`agentkit.InputSchema`) |
 | `POST /v1/agents/{name}/runs` | Runs one agent. The body is the agent's input, a JSON object; the reply is `{"agent", "output"}`. 404 for an unknown agent, 400 for bad input, 502 if the run fails. A run may take up to 10 minutes. |
 | `POST /v1/agents/{name}/runs?stream=true` | The same run, as plain text while it happens (see "Watch a run") |
+| `POST /v1/agents/{name}/runs?stream=events` | The same run, as JSON lines while it happens, for a program such as the agents chat app (see "Watch a run") |
 
 ### Watch a run
 
@@ -40,7 +41,7 @@ First, perform the search for plumbing and HVAC companies in Boise. ...
 { the run's output, as JSON }
 ```
 
-Tokens are sent as the model writes them: its thinking (if the model shows it), each tool call, its answer, then the output. It's for reading in a terminal; a program should leave `stream` out and get JSON with a status code. Once text has been sent the status is already 200, so a run that fails after that ends with an `[error]` line. Control characters are removed, because the model can repeat what a web page says.
+Tokens are sent as the model writes them: its thinking (if the model shows it), each tool call, its answer, then the output. It's for reading in a terminal. A program leaves `stream` out and gets JSON with a status code, or uses `?stream=events`: one JSON object a line, each with a `type`: `thinking` and `answer` (with `text`), `tool_call` (`tool`, `args`), `tool_result` (`tool`, and `error` if it failed), then `output` (`output`) or `error` (`error`). A run refused before it starts gets its status code and `{"error"}`, as without streaming. Once text has been sent the status is already 200, so a run that fails after that ends with an `[error]` line. Control characters are removed, because the model can repeat what a web page says.
 
 ## The leads agent
 

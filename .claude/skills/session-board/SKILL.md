@@ -61,7 +61,7 @@ Several Claude Code windows often work on this repo at once. The session board s
 
   | Resource | Take it for | Why |
   |---|---|---|
-  | `stack` | `make dev`, `make up`/`down`, `make web-e2e`, `make migrate`, `make db-up` | The services, Vite (5173, 5174) and Postgres (5432) use fixed ports. Playwright reuses whatever stack is already running, so it would quietly test another session's code. |
+  | `stack` | `make dev`, `make up`/`down`, `make web-e2e`, `make migrate`, `make db-up` | The services, Vite (5173, 5174, 5175) and Postgres (5432) use fixed ports. Playwright reuses whatever stack is already running, so it would quietly test another session's code. |
   | `github-board` | `reorder.sh`, `apply_plan.sh`, and other bulk ticket or board edits | Two bulk edits at once corrupt the board order. |
   | `release` | Opening or updating the release PR when the owner says "open PR to main" | There is one release at a time. |
 

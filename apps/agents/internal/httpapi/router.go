@@ -1,5 +1,5 @@
-// Package httpapi exposes the agents over HTTP. It's internal only: the
-// gateway doesn't route to it.
+// Package httpapi exposes the agents over HTTP. It's internal: only the
+// gateway reaches it, for staff (the agents web app).
 package httpapi
 
 import (
@@ -61,12 +61,10 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	streaming := false
-	if v := r.URL.Query().Get("stream"); v != "" {
-		if streaming, err = strconv.ParseBool(v); err != nil {
-			writeError(w, http.StatusBadRequest, "stream must be true or false")
-			return
-		}
+	stream, ok := newStream(w, r.URL.Query().Get("stream"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "stream must be true, false or events")
+		return
 	}
 
 	deadline := time.Now().Add(runTimeout)
@@ -74,9 +72,7 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 
-	var stream *streamWriter
-	if streaming {
-		stream = &streamWriter{w: w}
+	if stream != nil {
 		ctx = agentkit.WithStream(ctx, stream.event)
 	}
 	out, err := h.agents.Run(ctx, name, body)
@@ -88,7 +84,7 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, inputErr.Error())
 	case err != nil:
 		h.log.Error("agent run failed", "agent", name, "err", err)
-		if stream != nil && stream.started {
+		if stream != nil && stream.begun() {
 			stream.fail("the agent couldn't finish the run")
 			return
 		}
@@ -102,4 +98,24 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	server.WriteJSON(w, status, map[string]string{"error": msg})
+}
+
+// newStream returns how to stream a run, from its stream parameter: nil for
+// none (JSON when the run ends), text for a terminal (true), or JSON lines
+// for a program (events). ok is false for any other value.
+func newStream(w http.ResponseWriter, mode string) (s runStream, ok bool) {
+	if mode == "events" {
+		return &eventWriter{w: w}, true
+	}
+	if mode == "" {
+		return nil, true
+	}
+	on, err := strconv.ParseBool(mode)
+	switch {
+	case err != nil:
+		return nil, false
+	case on:
+		return &streamWriter{w: w}, true
+	}
+	return nil, true
 }

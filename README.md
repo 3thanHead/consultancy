@@ -23,7 +23,8 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 │   ├── lead/            # Go: leads: source, stage, company and contact
 │   ├── workflows/       # Go: business process state machine
 │   ├── site/            # web: the public website
-│   └── staff/           # web: the staff dashboards
+│   ├── staff/           # web: the staff dashboards
+│   └── agents-web/      # web: chat with the agents, for staff
 ├── packages/            # code shared by two or more apps
 │   └── go/              # Go library (config, logging, server)
 ├── infra/docker/        # shared image builds: go.Dockerfile, web.Dockerfile
@@ -45,7 +46,7 @@ Everything that runs is a project in `apps/`, and everything shared is in `packa
 | Kind | Folder | Examples |
 |---|---|---|
 | Go service on Cloud Run | `apps/<name>/` | gateway, workflows, lead, website, portal, admin, homelab |
-| Web app on Cloud Storage | `apps/<name>/`, or `apps/<service>-web/` when a service has that name | site (the public website), staff (one app for every staff dashboard), portal-web |
+| Web app on Cloud Storage | `apps/<name>/`, or `apps/<service>-web/` when a service has that name | site (the public website), staff (one app for every staff dashboard), agents-web (chat with the agents), portal-web |
 | AI agent (ADK for Go) | `apps/agents/internal/agents/<name>/`, all in one agents app | hello, leads |
 | Code that runs on the home lab | `apps/homelab-<part>/` | homelab-tunnel, homelab-workers |
 | Go shared by two or more services | `packages/go/` | config, logging, server |
@@ -67,11 +68,12 @@ cp .env.example .env  # optional; make loads it
 make dev            # all services + web apps, Ctrl-C stops all
                     #   site     http://localhost:5173 (each app sets its own port)
                     #   staff    http://localhost:5174
+                    #   agents   http://localhost:5175 (agents-web)
                     #   gateway  http://localhost:8080
 
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
-make up             # optional: full stack + Postgres in Docker (site on :3000, staff on :3001); needs psql
+make up             # optional: full stack + Postgres in Docker (site on :3000, staff on :3001, agents-web on :3002); needs psql
 make ci             # lint + test + build + security (same as CI on every PR)
 ```
 

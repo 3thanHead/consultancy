@@ -132,6 +132,7 @@ flowchart LR
             HLDASH[Home lab admin dashboard]
             SYS[System monitor dashboard]
         end
+        AGWEB["Agents chat app (#558)"]
     end
 
     subgraph RUN["Services (Cloud Run)"]
@@ -142,6 +143,7 @@ flowchart LR
         ADMIN[Admin service]
         ISVC["Integrations service (workflows)"]
         HLSVC[Home lab service]
+        AGSVC[Agents service]
     end
 
     PREV["Preview environments (one per request)"]
@@ -164,6 +166,7 @@ flowchart LR
     IAP --> IDASH --> ISVC
     IAP --> HLDASH --> HLSVC
     IAP --> SYS
+    IAP --> AGWEB -->|runs, through the gateway| AGSVC
     IAP --> ADMIN
     IAP -->|staff sizing| REQ
     SYS -.->|health| RUN
@@ -202,6 +205,7 @@ flowchart LR
     end
 
     WP["AI web plugin (staff browser)"]
+    AGWEB["Agents chat app (staff)"]
 
     subgraph EXT["External providers"]
         PAY[Payment provider]
@@ -231,6 +235,7 @@ flowchart LR
     LLM -->|open-source models| HLSVC
     ISVC -->|scheduled runs| AGENTS
     WP --> AG1
+    AGWEB -->|"any agent, through the gateway"| AGENTS
     AG1 -->|unreviewed leads| LSVC
     AG2 -->|after approval| SOC
     AGENTS -.->|"customer chatbots and automations, paid, owner-approved"| OPENAI
@@ -353,7 +358,7 @@ Each flow, traced through the nodes it uses. Steps done by a person are marked "
 5. **Managed service or offboarding.** A managed-hosting client's services run in their prod project as a managed service, with uptime checks and support billed monthly. Each month a scheduled workflow sends the client a report (requests delivered, allowance used, uptime and their project's cloud costs from the client cost data) by email and in the portal. A client can run the data export job at any time to get their code and data. At offboarding the repos and projects are transferred to the client and our access is removed.
 6. **Platform deployment.** A merge to `develop` deploys consultancy-dev, and a merged release PR to `main` deploys consultancy-prod, through Workload Identity Federation and Terraform, with images from Artifact Registry. Terraform state lives in consultancy-admin.
 7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run the open-source models; the LLM gateway uses them, or the Claude API, by config. Until the gateway exists, the agents service reaches the workers' Ollama directly through the relay and the tunnel (#538).
-8. **Agent runs.** Every agent runs in the agents service on Cloud Run, built with ADK for Go, on open-weight models on Ollama (`gpt-oss:20b`): locally, and through the tunnel to the home lab (#536, #538). Customer chatbots and automations will use OpenAI's `gpt-6-luna`, which costs money per call, so the owner approves it first. Staff start a run, or a scheduled workflow in the integrations service does. An agent that needs an open-source model, such as the image generation agent, reaches it through the LLM gateway. What an agent produces (leads, posts, images, research notes) goes to the service that owns it as a draft, and a person approves it before it is sent or published.
+8. **Agent runs.** Every agent runs in the agents service on Cloud Run, built with ADK for Go, on open-weight models on Ollama (`gpt-oss:20b`): locally, and through the tunnel to the home lab (#536, #538). Customer chatbots and automations will use OpenAI's `gpt-6-luna`, which costs money per call, so the owner approves it first. Staff start a run from the agents chat app (`apps/agents-web`, through the gateway), or a scheduled workflow in the integrations service does. An agent that needs an open-source model, such as the image generation agent, reaches it through the LLM gateway. What an agent produces (leads, posts, images, research notes) goes to the service that owns it as a draft, and a person approves it before it is sent or published.
 9. **Monitoring.** Every service logs to Cloud Logging. Uptime, error and budget alerts reach the owner, and the system monitor dashboard shows the health of every node.
 
 ## Node catalog
@@ -415,7 +420,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 
 ### Serve the public site and dashboards from Cloud Storage (#382)
 
-The public website (`apps/site`) and the staff app (`apps/staff`) are separate builds. The four staff dashboards are sections of the one staff app, behind IAP ([decisions](decisions.md), 2026-12-10).
+The public website (`apps/site`), the staff app (`apps/staff`) and the agents chat app (`apps/agents-web`) are separate builds. The four staff dashboards are sections of the one staff app, behind IAP ([decisions](decisions.md), 2026-12-10). The agents chat app, where staff talk to any agent, is its own app, also behind IAP ([decisions](decisions.md), 2026-12-20).
 
 | Ticket | Node | Built by |
 |---|---|---|
@@ -425,6 +430,7 @@ The public website (`apps/site`) and the staff app (`apps/staff`) are separate b
 | #386 | Run the integrations dashboard on the workflows service | #299 |
 | #387 | Run the home lab admin dashboard on the home lab service | #309 |
 | #388 | Show every node's health on the system monitor dashboard | #300, #201 |
+| #558 | Run the agents chat app for staff on the agents service | #557 |
 
 ### Run the domain services on Cloud Run (#389)
 
