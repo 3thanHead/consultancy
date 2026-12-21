@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -73,14 +74,28 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	log.Info("agents docs", "dir", docsDir, "services", docs.Services)
 	leadStore := lead.NewClient(config.String("LEAD_URL", "http://localhost:8082"))
-	// AGENTS_SEARCH picks web search: "osm" searches OpenStreetMap, which is
-	// free, needs no key and works with any model (#529); "none" (the default)
-	// has no search, so a leads run checks the companies in its brief.
+	// AGENTS_SEARCH picks web search: "langsearch" searches the whole web
+	// with LangSearch, free within a daily allowance, with a key (#568);
+	// "osm" searches OpenStreetMap, which is free and needs no key (#529);
+	// "none" (the default) has no search, so a leads run checks the companies
+	// in its brief.
 	searchKind := config.String("AGENTS_SEARCH", "none")
 	var searcher search.Searcher
 	switch searchKind {
 	case "none":
 		searcher = search.Unavailable{}
+	case "langsearch":
+		key := config.SecretString("AGENTS_LANGSEARCH_API_KEY", "")
+		if !key.IsSet() {
+			return errors.New("AGENTS_SEARCH=langsearch needs AGENTS_LANGSEARCH_API_KEY (agents README, \"Web search\")")
+		}
+		if searcher, err = search.NewLangSearch(search.LangSearchConfig{
+			URL:     config.String("AGENTS_LANGSEARCH_URL", search.DefaultLangSearchURL),
+			APIKey:  key,
+			Timeout: config.Duration("AGENTS_SEARCH_TIMEOUT", 45*time.Second),
+		}); err != nil {
+			return err
+		}
 	case "osm":
 		searcher = search.NewOSM(search.OSMConfig{
 			NominatimURL: config.String("AGENTS_OSM_NOMINATIM_URL", search.DefaultNominatimURL),
@@ -89,7 +104,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 			Timeout:      config.Duration("AGENTS_SEARCH_TIMEOUT", 45*time.Second),
 		})
 	default:
-		return fmt.Errorf("AGENTS_SEARCH=%q: use none or osm", searchKind)
+		return fmt.Errorf("AGENTS_SEARCH=%q: use none, langsearch or osm", searchKind)
 	}
 	log.Info("agents search", "search", searchKind)
 
