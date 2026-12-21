@@ -23,6 +23,8 @@ type streamWriter struct {
 	midLine bool
 }
 
+func (s *streamWriter) begun() bool { return s.started }
+
 func (s *streamWriter) event(e agentkit.StreamEvent) {
 	switch e.Kind {
 	case agentkit.StreamThinking, agentkit.StreamText:
@@ -60,7 +62,6 @@ func (s *streamWriter) output(out any) {
 	s.line(strings.TrimSuffix(b.String(), "\n"))
 }
 
-// fail ends a stream that has started: its status is already sent.
 func (s *streamWriter) fail(msg string) { s.line("[error] " + msg) }
 
 // line writes text on a line of its own, and ends any open text.
@@ -78,11 +79,7 @@ func (s *streamWriter) write(text string) {
 	}
 	if !s.started {
 		s.started = true
-		h := s.w.Header()
-		h.Set("Content-Type", "text/plain; charset=utf-8")
-		h.Set("Cache-Control", "no-store")
-		h.Set("X-Content-Type-Options", "nosniff")
-		s.w.WriteHeader(http.StatusOK)
+		startStream(s.w, "text/plain; charset=utf-8")
 	}
 	_, _ = io.WriteString(s.w, text)
 	s.midLine = !strings.HasSuffix(text, "\n")

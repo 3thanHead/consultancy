@@ -1,0 +1,90 @@
+import { useEffect, useRef } from "react";
+import type { RunEvent } from "@/api/client";
+import type { Turn } from "@/hooks/useRuns";
+
+interface Props {
+  agent: string;
+  turns: Turn[];
+  // chat is true for an agent that answers in words: its output is its
+  // reply, so it isn't shown again as data.
+  chat: boolean;
+}
+
+// Thread shows each run: what was asked, then the agent's thinking, the
+// tools it used, its answer and its output, as they arrive.
+export function Thread({ agent, turns, chat }: Props) {
+  const end = useRef<HTMLLIElement>(null);
+  const last = turns.at(-1);
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [last?.events.length, last?.running]);
+
+  if (!turns.length) return null;
+  return (
+    <ol className="thread" aria-label="Conversation" aria-live="polite">
+      {turns.map((turn) => (
+        <li key={turn.id} className="turn">
+          <div className="asked">
+            <span className="who">You</span>
+            <p>{turn.asked}</p>
+          </div>
+          <div className="reply" aria-busy={turn.running}>
+            <span className="who">{agent}</span>
+            {turn.events.map((e, i) => (
+              <Step key={i} event={e} chat={chat} answered={turn.events.some(isAnswer)} />
+            ))}
+            {turn.running && <p className="muted working">Working…</p>}
+            {turn.failed && <p role="alert">{turn.failed}</p>}
+          </div>
+        </li>
+      ))}
+      <li ref={end} aria-hidden className="end" />
+    </ol>
+  );
+}
+
+const isAnswer = (e: RunEvent) => e.type === "answer";
+
+function Step({ event: e, chat, answered }: { event: RunEvent; chat: boolean; answered: boolean }) {
+  switch (e.type) {
+    case "thinking":
+      return (
+        <details className="thinking">
+          <summary>Thinking</summary>
+          <p>{e.text}</p>
+        </details>
+      );
+    case "answer":
+      return <p className="answer">{e.text}</p>;
+    case "tool_call":
+      return (
+        <p className="tool">
+          Used <code>{e.tool}</code> <code className="args">{JSON.stringify(e.args)}</code>
+        </p>
+      );
+    case "tool_result":
+      return e.error ? (
+        <p className="tool">
+          <code>{e.tool}</code> failed: {e.error}
+        </p>
+      ) : null;
+    case "error":
+      return <p role="alert">{e.error}</p>;
+    case "output": {
+      const reply = replyIn(e.output);
+      if (chat && reply !== undefined) return answered ? null : <p className="answer">{reply}</p>;
+      return (
+        <details className="output" open>
+          <summary>Output</summary>
+          <pre>{JSON.stringify(e.output, null, 2)}</pre>
+        </details>
+      );
+    }
+  }
+}
+
+// replyIn is a chat agent's reply: its output's "reply" text.
+function replyIn(output: unknown): string | undefined {
+  const reply = (output as { reply?: unknown } | null)?.reply;
+  return typeof reply === "string" ? reply : undefined;
+}

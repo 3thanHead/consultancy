@@ -662,3 +662,24 @@ func TestDecisionAfterARedirect(t *testing.T) {
 		}
 	}
 }
+
+func TestInfoDescribesTheInput(t *testing.T) {
+	a, _ := newTestAgent(t, &scripted{}, lead.NewMemoryStore(), Limits{})
+	in := a.Info().Input
+	if in == nil || len(in.Required) != 0 {
+		t.Fatalf("input = %+v, want a schema with every field optional", in)
+	}
+	p := in.Properties
+	if got := p["services"].Items.Enum; len(got) != 2 || got[0] != "Custom business apps" {
+		t.Errorf("services enum = %v, want the services from the docs", got)
+	}
+	if got := p["thinking"].Enum; len(got) != 4 {
+		t.Errorf("thinking enum = %v, want off, low, medium and high", got)
+	}
+	if p["max_leads"].Minimum == nil || *p["max_leads"].Maximum != maxLeads {
+		t.Errorf("max_leads = %+v, want 1 to %d", p["max_leads"], maxLeads)
+	}
+	if c := p["companies"].Items; len(c.Required) != 2 || c.Properties["website"].Description == "" {
+		t.Errorf("companies items = %+v, want name and website, described", c)
+	}
+}

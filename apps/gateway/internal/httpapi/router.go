@@ -6,14 +6,20 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"time"
 
 	"github.com/3thanHead/consultancy/packages/go/server"
 )
+
+// agentRunTimeout is how long an agent run may stream through the gateway:
+// a little more than the agents service gives a run (10 minutes).
+const agentRunTimeout = 11 * time.Minute
 
 // Upstreams holds base URLs of the internal services.
 type Upstreams struct {
 	Workflows string
 	Lead      string
+	Agents    string
 }
 
 // NewRouter builds the gateway router. Requests to /api/v1/<resource>
@@ -26,9 +32,13 @@ func NewRouter(u Upstreams, tokens TokenSource, staff StaffAuth) (http.Handler, 
 	routes := []struct {
 		resource, upstream string
 		staff              bool
+		// long is how long a response may take to write, if longer than
+		// the server's 30s: an agent run streams for minutes.
+		long time.Duration
 	}{
-		{"workflows", u.Workflows, false},
-		{"leads", u.Lead, true},
+		{"workflows", u.Workflows, false, 0},
+		{"leads", u.Lead, true, 0},
+		{"agents", u.Agents, true, agentRunTimeout},
 	}
 
 	mux := http.NewServeMux()
@@ -46,6 +56,9 @@ func NewRouter(u Upstreams, tokens TokenSource, staff StaffAuth) (http.Handler, 
 			return nil, fmt.Errorf("upstream for %q: invalid URL %q", route.resource, route.upstream)
 		}
 		proxy := http.StripPrefix("/api", newProxy(target, tokens))
+		if route.long > 0 {
+			proxy = writeFor(route.long, proxy)
+		}
 		if route.staff {
 			proxy = staffOnly(staff, proxy)
 		}
@@ -76,4 +89,13 @@ func newProxy(target *url.URL, tokens TokenSource) *httputil.ReverseProxy {
 		}
 	}
 	return p
+}
+
+// writeFor lets next take up to d to write its response, past the server's
+// write timeout.
+func writeFor(d time.Duration, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d))
+		next.ServeHTTP(w, r)
+	})
 }

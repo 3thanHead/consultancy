@@ -40,7 +40,7 @@ func TestStreamBeforeItStarts(t *testing.T) {
 	}{
 		{"a model that doesn't stream", "hello/runs?stream=true", `{"message":"hi"}`, 200, "[answer]\nHello from the fake model. You said: \"hi\"\n[output]\n{\n  \"reply\": "},
 		{"off", "hello/runs?stream=false", `{"message":"hi"}`, 200, `{"agent":"hello"`},
-		{"bad value", "hello/runs?stream=maybe", `{"message":"hi"}`, 400, "stream must be true or false"},
+		{"bad value", "hello/runs?stream=maybe", `{"message":"hi"}`, 400, "stream must be true, false or events"},
 		{"input error", "hello/runs?stream=true", `{"message":""}`, 400, "1 to 10000"},
 		{"unknown agent", "nope/runs?stream=true", `{}`, 404, "no agent named nope"},
 		{"fails first", "failing/runs?stream=true", `{}`, 502, "couldn't finish"},
@@ -121,7 +121,9 @@ func TestStreamSendsTokensAsTheyCome(t *testing.T) {
 // emits sends events, then fails.
 type emits struct{ m *llm.OpenAI }
 
-func (emits) Info() agentkit.Info { return agentkit.Info{Name: "emits", Description: "d"} }
+func (emits) Info() agentkit.Info {
+	return agentkit.Info{Name: "emits", Description: "d", Input: agentkit.InputSchema[struct{}]()}
+}
 
 func (e emits) Run(ctx context.Context, _ json.RawMessage) (any, error) {
 	h, err := hello.New(e.m)
