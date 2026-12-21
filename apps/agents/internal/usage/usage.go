@@ -60,16 +60,24 @@ type Store interface {
 	Add(ctx context.Context, step Step) (Session, error)
 }
 
-// MemoryStore is a Store in memory, lost on restart: the local default.
+// MaxMemorySessions caps a MemoryStore: every run without a session is a
+// session of its own, so a long-lived service would otherwise keep growing.
+const MaxMemorySessions = 10_000
+
+// MemoryStore is a Store in memory, lost on restart: the local default. When
+// it's full, a new session replaces the one least recently used.
 type MemoryStore struct {
 	mu       sync.Mutex
 	sessions map[string]Session
+	max      int
 	now      func() time.Time
 }
 
-// NewMemoryStore returns an empty MemoryStore.
-func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{sessions: map[string]Session{}, now: time.Now}
+// NewMemoryStore returns an empty MemoryStore of MaxMemorySessions.
+func NewMemoryStore() *MemoryStore { return newMemoryStore(MaxMemorySessions) }
+
+func newMemoryStore(max int) *MemoryStore {
+	return &MemoryStore{sessions: map[string]Session{}, max: max, now: time.Now}
 }
 
 var _ Store = (*MemoryStore)(nil)
@@ -81,6 +89,9 @@ func (m *MemoryStore) Add(_ context.Context, step Step) (Session, error) {
 	now := m.now()
 	s, ok := m.sessions[step.Session]
 	if !ok {
+		if len(m.sessions) >= m.max {
+			m.evictOldest()
+		}
 		s = Session{ID: step.Session, Agent: step.Agent, Staff: step.Staff, Started: now}
 	} else if s.Agent != step.Agent || s.Staff != step.Staff {
 		return Session{}, ErrOtherAgent
@@ -92,4 +103,16 @@ func (m *MemoryStore) Add(_ context.Context, step Step) (Session, error) {
 	s.Updated = now
 	m.sessions[step.Session] = s
 	return s, nil
+}
+
+// evictOldest drops the session least recently used.
+func (m *MemoryStore) evictOldest() {
+	var oldest string
+	var at time.Time
+	for id, s := range m.sessions {
+		if oldest == "" || s.Updated.Before(at) {
+			oldest, at = id, s.Updated
+		}
+	}
+	delete(m.sessions, oldest)
 }

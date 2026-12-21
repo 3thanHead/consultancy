@@ -122,6 +122,9 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 		ctx = agentkit.WithStream(ctx, func(e agentkit.StreamEvent) { locked(func() { stream.event(e) }) })
 	}
 	out, err := h.agents.Run(ctx, name, body)
+	// The report is read before mu is taken: a call being recorded holds the
+	// recorder's lock while it waits for mu.
+	report, called := rec.Report()
 	mu.Lock()
 	defer mu.Unlock()
 	var inputErr *agentkit.InputError
@@ -141,8 +144,8 @@ func (h *handlers) run(w http.ResponseWriter, r *http.Request) {
 		stream.output(out)
 	default:
 		res := runResponse{Agent: name, Output: out}
-		if u, ok := rec.Report(); ok {
-			res.Usage = &u
+		if called {
+			res.Usage = &report
 		}
 		server.WriteJSON(w, http.StatusOK, res)
 	}

@@ -162,7 +162,7 @@ Output tokens include the model's thinking, which providers bill as output. The 
 
 The session's total is saved after every model call, where `AGENTS_STORE` says:
 
-- `memory` (the default): in the service, lost on restart. `make dev` uses it.
+- `memory` (the default): in the service, lost on restart, keeping the 10,000 sessions most recently used. `make dev` uses it.
 - `postgres`: the `sessions` table of the `agents` database on the server in `DATABASE_URL` ([`migrations/`](migrations/)). Run `make db-up migrate` first; the service won't start until the database is migrated. `make up` uses it. Each row has the session's id, agent, staff member (as the gateway says), last model, input and output tokens and model calls. A session id belongs to one agent and one person: a step for another is refused and logged.
 
 Saving never stops a run: if the database fails, the error is logged and staff still see the run's tokens. The store tests run on Postgres when `TEST_DATABASE_URL` is set, as for the lead service.
