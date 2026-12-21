@@ -63,6 +63,7 @@ type run struct {
 	text     map[string]string // domain → the text of its pages, as the model got it
 	booking  map[string]string // domain → its signs of online booking, until save_lead has asked about them
 	tried    map[string]bool   // page address → whether reading it failed
+	searched map[string]bool   // queries searched, in lower case
 	existing map[string]bool   // domains already in the lead service
 	saved    map[string]bool
 	pending  string // the domain that waits for a decision (decide.go)
@@ -75,7 +76,7 @@ type run struct {
 func newRun(in Input, a *Agent) *run {
 	return &run{
 		in: in, know: a.know, limits: a.limits, search: a.search, fetch: a.fetch, store: a.leads,
-		read: map[string]string{}, text: map[string]string{}, tried: map[string]bool{}, booking: map[string]string{}, existing: map[string]bool{}, saved: map[string]bool{},
+		read: map[string]string{}, text: map[string]string{}, tried: map[string]bool{}, searched: map[string]bool{}, booking: map[string]string{}, existing: map[string]bool{}, saved: map[string]bool{},
 		budget: agentkit.NewModelBudget(a.limits.ModelCalls),
 	}
 }
@@ -147,19 +148,45 @@ type searchArgs struct {
 	Query string `json:"query" jsonschema:"What to search for, one kind of business in one place, such as: HVAC companies in Boise, Idaho"`
 }
 
-func (r *run) searchWeb(ctx agent.ToolContext, args searchArgs) (search.Result, error) {
+// searchResult is what search_web gives the model: the search's result,
+// and a note for staff.
+type searchResult struct {
+	Answer  string          `json:"answer"`
+	Sources []search.Source `json:"sources,omitempty"`
+	Note    string          `json:"note,omitempty"`
+}
+
+func (r *run) searchWeb(ctx agent.ToolContext, args searchArgs) (searchResult, error) {
 	q := strings.TrimSpace(args.Query)
 	if q == "" || len(q) > maxQueryLen {
-		return search.Result{}, fmt.Errorf("query must be 1 to %d characters", maxQueryLen)
+		return searchResult{}, fmt.Errorf("query must be 1 to %d characters", maxQueryLen)
 	}
+	key := strings.Join(strings.Fields(strings.ToLower(strings.ReplaceAll(q, ",", " "))), " ")
 	r.mu.Lock()
+	// A search already run gives the same companies: it costs nothing, and
+	// the model is sent back to them.
+	if r.searched[key] {
+		r.mu.Unlock()
+		return searchResult{}, errors.New("you already ran this search: read the companies it found, search for another kind of business or place, or finish")
+	}
 	if r.usage.Searches >= r.limits.Searches {
 		r.mu.Unlock()
-		return search.Result{}, fmt.Errorf("no searches left in this run (%d used): read the websites you already found, or finish", r.limits.Searches)
+		return searchResult{}, fmt.Errorf("no searches left in this run (%d used): read the websites you already found, or finish", r.limits.Searches)
 	}
 	r.usage.Searches++
 	r.mu.Unlock()
-	return r.search.Search(ctx, q)
+	res, err := r.search.Search(ctx, q)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err != nil {
+		// A query the search couldn't use searched nothing, so it isn't counted.
+		if errors.Is(err, search.ErrQuery) {
+			r.usage.Searches--
+		}
+		return searchResult{}, err
+	}
+	r.searched[key] = true
+	return searchResult{Answer: res.Answer, Sources: res.Sources, Note: fmt.Sprintf("found %d companies", len(res.Sources))}, nil
 }
 
 type readArgs struct {
@@ -180,6 +207,8 @@ type readResult struct {
 	// model that isn't thinking reads every site, then finishes without
 	// saving the ones that fit.
 	Next string `json:"next,omitempty"`
+	// Note says in a few words what was read, for staff.
+	Note string `json:"note,omitempty"`
 }
 
 func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, error) {
@@ -234,7 +263,7 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 	}
 	if existing {
 		release()
-		return readResult{URL: u.String(), Domain: domain, AlreadyLead: true, PagesLeft: left}, nil
+		return readResult{URL: u.String(), Domain: domain, AlreadyLead: true, PagesLeft: left, Note: domain + " is already a lead"}, nil
 	}
 
 	page, err := r.fetch.Read(ctx, u.String())
@@ -270,7 +299,7 @@ func (r *run) readWebsite(ctx agent.ToolContext, args readArgs) (readResult, err
 	if !r.saved[page.Domain] {
 		r.pending = page.Domain
 	}
-	return readResult{URL: page.URL, Domain: page.Domain, Text: text, OnlineBooking: onlineBooking(page.OnlineBooking), PagesLeft: left, AlreadySaved: r.saved[page.Domain], Next: judgeNow}, nil
+	return readResult{URL: page.URL, Domain: page.Domain, Text: text, OnlineBooking: onlineBooking(page.OnlineBooking), PagesLeft: left, AlreadySaved: r.saved[page.Domain], Next: judgeNow, Note: readNote(page)}, nil
 }
 
 type saveArgs struct {
@@ -377,7 +406,14 @@ func (r *run) saveLead(ctx agent.ToolContext, args saveArgs) (saveResult, error)
 	return saveResult{Saved: true, LeadID: found.LeadID, DryRun: r.in.DryRun, LeadsLeft: r.in.MaxLeads - len(r.leads)}, nil
 }
 
-const judgeNow = "Decide on this company now: save_lead if it passes the three questions, or pass_company with the reason."
+// judgeNow is read_website's reminder to decide on the company now.
+var judgeNow = func() string {
+	s, err := prompts.Text("judge_now.md")
+	if err != nil {
+		panic(err)
+	}
+	return strings.TrimSpace(s)
+}()
 
 // onlineBooking puts a page's signs of online booking in a sentence.
 func onlineBooking(signs []string) string {
@@ -385,6 +421,16 @@ func onlineBooking(signs []string) string {
 		return "none seen on this page"
 	}
 	return "YES, customers can book online: " + strings.Join(signs, ", ")
+}
+
+// readNote is a page read in a few words: where, and whether customers can
+// book online, the sign the leads agent checks most.
+func readNote(page webpage.Page) string {
+	booking := "no"
+	if len(page.OnlineBooking) > 0 {
+		booking = "yes"
+	}
+	return fmt.Sprintf("read %s: online booking %s", page.Domain, booking)
 }
 
 // saysNone says if the model found nothing against a company.

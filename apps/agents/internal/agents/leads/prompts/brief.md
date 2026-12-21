@@ -21,5 +21,5 @@ Check these companies first:
 No other brief: find the businesses that fit services.md best.
 {{- end}}
 
-Save only companies that match all of this. Fewer leads, or none, is better
-than a wrong one.
+Save only the companies that pass the three questions in step 3. Fewer
+leads, or none, is better than a wrong one.

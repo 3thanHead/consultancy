@@ -41,6 +41,9 @@ func (s *streamWriter) event(e agentkit.StreamEvent) {
 		s.line("[" + e.Tool + "] " + e.Text)
 	case agentkit.StreamToolResult:
 		result := "done"
+		if e.Note != "" {
+			result = e.Note
+		}
 		if e.Text != "" {
 			result = "failed: " + e.Text
 		}

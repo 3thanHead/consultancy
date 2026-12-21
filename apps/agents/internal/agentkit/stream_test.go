@@ -67,7 +67,7 @@ func TestRunTextStreams(t *testing.T) {
 		if a.City == "Nowhere" {
 			return nil, errors.New("no such city")
 		}
-		return map[string]any{"weather": "sunny"}, nil
+		return map[string]any{"weather": "sunny", "note": "sunny in " + a.City}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestRunTextStreams(t *testing.T) {
 	want := []agentkit.StreamEvent{
 		{Kind: agentkit.StreamThinking, Text: "Look it up."},
 		{Kind: agentkit.StreamToolCall, Tool: "lookup", Text: `{"city":"Boise & Nampa"}`},
-		{Kind: agentkit.StreamToolResult, Tool: "lookup"},
+		{Kind: agentkit.StreamToolResult, Tool: "lookup", Note: "sunny in Boise & Nampa"},
 		{Kind: agentkit.StreamToolCall, Tool: "lookup", Text: `{"city":"Nowhere"}`},
 		{Kind: agentkit.StreamToolResult, Tool: "lookup", Text: "no such city"},
 		{Kind: agentkit.StreamText, Text: "It's "},

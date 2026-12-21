@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -143,6 +144,42 @@ func TestOSMErrorsTellTheModelWhatToDo(t *testing.T) {
 		if len(f.overpass) != 0 {
 			t.Errorf("%s: Overpass was called", name)
 		}
+	}
+}
+
+// A query OSM can't use wraps ErrQuery, so a harness doesn't count it, and
+// suggests one built from its own words when it can.
+func TestOSMSuggestsAQueryItCanUse(t *testing.T) {
+	cases := map[string]string{
+		"dentist office Columbus Ohio":    `try "dentists in Columbus Ohio"`,
+		"senior dentist Columbus Ohio":    `try "dentists in Columbus Ohio"`,
+		"senior dentists in Columbus, OH": `try "dentists in Columbus, OH"`,
+		"law firm Boise":                  `try "law firms in Boise"`,
+		"realtors near Austin":            "", // a known kind and a place: searched as it is
+		"spreadsheet users in Bristol":    "doesn't know",
+		"dentists":                        "like \"accountants in Bristol\"",
+	}
+	for query, want := range cases {
+		f := &fakeOSM{places: bristol}
+		_, err := newTestOSM(t, f).Search(context.Background(), query)
+		if want == "" {
+			if errors.Is(err, ErrQuery) {
+				t.Errorf("%q: err = %v, want the query used", query, err)
+			}
+			continue
+		}
+		if !errors.Is(err, ErrQuery) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want ErrQuery mentioning %q", query, err, want)
+		}
+		if strings.Contains(want, "try \"") != strings.Contains(err.Error(), "try \"") {
+			t.Errorf("%q: err = %v, suggestion unexpected", query, err)
+		}
+	}
+	if got := osmPlural("attorney"); got != "attorneys" {
+		t.Errorf("osmPlural(attorney) = %q", got)
+	}
+	if got := osmPlural("hairdressers"); got != "hairdressers" {
+		t.Errorf("osmPlural(hairdressers) = %q", got)
 	}
 }
 

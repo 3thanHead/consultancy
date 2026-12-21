@@ -24,7 +24,7 @@ type runStream interface {
 //
 //   - "thinking" and "answer": a piece of the model's reasoning or answer, in text;
 //   - "tool_call": the model called tool, with its args;
-//   - "tool_result": tool finished, with its error if it failed;
+//   - "tool_result": tool finished, with its error if it failed, or its note;
 //   - "output": the run's output, last;
 //   - "error": the run failed after the stream had started, last.
 //
@@ -41,6 +41,7 @@ type eventLine struct {
 	Text   string          `json:"text,omitempty"`
 	Args   json.RawMessage `json:"args,omitempty"`
 	Error  string          `json:"error,omitempty"`
+	Note   string          `json:"note,omitempty"`
 	Output any             `json:"output,omitempty"`
 }
 
@@ -59,7 +60,7 @@ func (s *eventWriter) event(e agentkit.StreamEvent) {
 		}
 		s.write(eventLine{Type: "tool_call", Tool: e.Tool, Args: args})
 	case agentkit.StreamToolResult:
-		s.write(eventLine{Type: "tool_result", Tool: e.Tool, Error: e.Text})
+		s.write(eventLine{Type: "tool_result", Tool: e.Tool, Error: e.Text, Note: e.Note})
 	}
 }
 

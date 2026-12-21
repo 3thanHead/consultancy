@@ -89,6 +89,7 @@ func TestEventWriter(t *testing.T) {
 		{Kind: agentkit.StreamToolCall, Tool: "search_web", Text: `{"query":"plumbers"}`},
 		{Kind: agentkit.StreamToolCall, Tool: "odd", Text: `not json`},
 		{Kind: agentkit.StreamToolResult, Tool: "search_web"},
+		{Kind: agentkit.StreamToolResult, Tool: "read_website", Note: "read acme.test: online booking no"},
 		{Kind: agentkit.StreamToolResult, Tool: "read_website", Text: "the page answered 403"},
 		{Kind: agentkit.StreamText, Text: "Done <b>\x1b[2J"},
 	} {
@@ -99,6 +100,7 @@ func TestEventWriter(t *testing.T) {
 {"type":"tool_call","tool":"search_web","args":{"query":"plumbers"}}
 {"type":"tool_call","tool":"odd","args":{}}
 {"type":"tool_result","tool":"search_web"}
+{"type":"tool_result","tool":"read_website","note":"read acme.test: online booking no"}
 {"type":"tool_result","tool":"read_website","error":"the page answered 403"}
 {"type":"answer","text":"Done \u003cb\u003e\u001b[2J"}
 {"type":"output","output":{"name":"Heating \u0026 Air"}}

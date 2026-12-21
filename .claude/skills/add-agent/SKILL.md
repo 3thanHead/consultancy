@@ -66,6 +66,8 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
    - Return small JSON results.
    - Return errors the model can act on ("read_website first", "no searches left: finish now"); ADK hands a tool's error to the model as `{"error": ...}`.
    - Say what is left in the budget (`pages_left`, `leads_left`), so the model can plan.
+   - Give a result a short `note` field for staff when the call alone doesn't show what happened ("read acme.com: online booking no"). The run streams send it, and the agents chat app shows it after the tool call.
+   - A call that does nothing (a repeat, a query the tool can't use) doesn't count against the budget; its error says what to do instead.
 9. **Runs are stateless and bounded.**
    - Each run gets a new ADK session and its own state struct, built in `Run`, locked because tools can run in parallel.
    - A run that stops early (budget, daily cap, model error) still returns what it did, with the reason in `stopped`.
@@ -88,7 +90,7 @@ These follow ADK's safety guidance, Anthropic's "Building effective agents" and 
    - `search.Static`, `lead.MemoryStore`, and `httptest` servers for web pages, with `webpage.FetcherConfig{AllowPrivate: true}`;
    - test the **rules**, not the model: each guard refuses what it should, budgets stop the run, a dry run writes nothing, and personal data never reaches the model.
 5. Document it: a row in the README's agent table, its input, output and run cost, and, when the design changes, the agents part of `docs/system-architecture.md`.
-6. Run `make ci`. A live check with `AGENTS_MODEL=ollama/gpt-oss-agents` is manual: use `dry_run`, and never call a model or the web from a test. `AGENTS_MODEL=openai/...` (a hosted API) costs money, so a live run needs the owner's approval first.
+6. Run `make ci`. Never call a model or the web from a test, and don't start a live run yourself (any `AGENTS_MODEL` other than `fake`): it is slow, and waiting on it burns Claude usage. The fake model and the tests are the check; the owner runs live checks (the curl example in `apps/agents/README.md`) when they want one.
 
 ## Sources
 

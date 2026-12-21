@@ -102,6 +102,8 @@ test("runs an agent from a form built from its input", async () => {
       lines(
         { type: "tool_call", tool: "search_web", args: { query: "plumbers" } },
         { type: "tool_result", tool: "read_website", error: "the page answered 403" },
+        { type: "tool_result", tool: "read_website", note: "read acme.test: online booking no" },
+        { type: "tool_result", tool: "pass_company" },
         { type: "output", output: { leads: [], summary: "Found nothing." } },
       ),
   });
@@ -123,6 +125,9 @@ test("runs an agent from a form built from its input", async () => {
   expect(within(thread()).getByText("Details").closest("details")).not.toHaveAttribute("open");
   expect(within(thread()).getByText("search_web")).toBeInTheDocument();
   expect(within(thread()).getByText(/failed: the page answered 403/)).toBeInTheDocument();
+  // A read that worked shows its note; a result with no note shows nothing.
+  expect(within(thread()).getByText(/: read acme.test: online booking no/)).toBeInTheDocument();
+  expect(within(thread()).queryByText("pass_company")).not.toBeInTheDocument();
   expect(calls).toContain(
     `POST /agents/leads/runs?stream=events {"criteria":"Plumbers","dry_run":true,"thinking":"low"}`,
   );
