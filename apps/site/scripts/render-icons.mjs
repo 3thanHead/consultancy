@@ -2,7 +2,9 @@
 // so the PNGs are exact renders of the brand file. Run after the SVG changes:
 //   npm run icons --workspace apps/site
 // With --sheet DIR it also writes icon-check.png to DIR: the icon at 16, 32
-// and 64 px, on light and dark, for checking legibility by eye.
+// and 64 px, on light and dark, for checking legibility by eye. The sheet is
+// drawn at 2x pixel density, as on most phones and laptops, so it stays sharp
+// in a PR description.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
@@ -35,14 +37,17 @@ try {
           `<figure><img src="${src}" width="${s}" height="${s}"><figcaption>${s} px</figcaption></figure>`,
       )
       .join("");
-    await page.setViewportSize({ width: 420, height: 260 });
-    await page.setContent(`<style>
+    const sheetPage = await browser.newPage({
+      viewport: { width: 420, height: 260 },
+      deviceScaleFactor: 2,
+    });
+    await sheetPage.setContent(`<style>
       body{margin:0;font:14px system-ui}
       .row{display:flex;gap:32px;align-items:end;padding:24px}
       figure{margin:0;text-align:center}
       .light{background:#f8fafc;color:#111827}.dark{background:#111827;color:#f8fafc}
     </style><div class="row light">${row}</div><div class="row dark">${row}</div>`);
-    await page.screenshot({ path: resolve(dir, "icon-check.png"), fullPage: true });
+    await sheetPage.screenshot({ path: resolve(dir, "icon-check.png"), fullPage: true });
     console.log(`wrote ${resolve(dir, "icon-check.png")}`);
   }
 } finally {

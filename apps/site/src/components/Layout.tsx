@@ -9,7 +9,7 @@ export function Layout() {
       </a>
       <header className="header">
         <Link to="/" className="brand">
-          <img src={logo.horizontalNavy} alt={BRAND_NAME} width="200" height="42" />
+          <img src={logo.horizontalNavy} alt={BRAND_NAME} width="216" height="37" />
         </Link>
       </header>
       <main className="main" id="main" tabIndex={-1}>
@@ -17,7 +17,7 @@ export function Layout() {
       </main>
       <footer className="footer on-dark">
         <Link to="/" className="brand">
-          <img src={logo.horizontalWhite} alt={BRAND_NAME} width="160" height="33" />
+          <img src={logo.horizontalWhite} alt={BRAND_NAME} width="160" height="27" />
         </Link>
         <p className="footer-note">
           © {new Date().getFullYear()} {BRAND_NAME}

@@ -64,8 +64,9 @@ samp {
   background: var(--surface);
 }
 
-/* The horizontal lockup: symbol 52 px wide on desktop, 42 px on mobile
-   (the lockup's minimum, 160 px). The link's padding keeps its clear space. */
+/* The horizontal lockup: its symbol is 192 of its 802 units, so 216 px puts
+   the symbol at 52 px on desktop and 176 px at 42 px on mobile; the footer uses
+   the lockup's minimum, 160 px. The link's padding keeps its clear space. */
 .brand {
   display: inline-block;
   padding: 0.5rem;
@@ -75,7 +76,7 @@ samp {
 
 .brand img {
   display: block;
-  width: 200px;
+  width: 216px;
   height: auto;
 }
 
@@ -154,7 +155,7 @@ samp {
   }
 
   .brand img {
-    width: 160px;
+    width: 176px;
   }
 
   .main {

@@ -4,13 +4,14 @@ import { expect, test, type Page } from "@playwright/test";
 const desktop = { width: 1280, height: 800 };
 const mobile = { width: 375, height: 740 };
 
-// The symbol is 63 of the horizontal lockup's 240 units (its viewBox).
+// The symbol is 192 of the horizontal lockup's 802.184 units (its viewBox):
+// the master's 464 units at the lockup's 0.41379310 scale.
 const symbolWidth = async (page: Page) => {
   const box = await page
     .getByRole("banner")
     .getByRole("img", { name: "Link & Signal" })
     .boundingBox();
-  return ((box?.width ?? 0) * 63) / 240;
+  return ((box?.width ?? 0) * 192) / 802.184;
 };
 
 const noSideScroll = (page: Page) =>

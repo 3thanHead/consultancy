@@ -91,3 +91,16 @@ test("a changed symbol fails the geometry check", () => {
   expect(symbolErrors(lockup.replace("M 534 206", "M 534 210"))).toEqual(["signal arc path"]);
   expect(symbolErrors("<svg xmlns='http://www.w3.org/2000/svg'></svg>")).toEqual(["no signal dot"]);
 });
+
+// The handoff has navy lockups; the white ones are derived from them by their
+// colour attribute alone, so the artwork can never drift apart.
+test.each(["horizontal", "stacked", "wordmark"])(
+  "the white %s logo differs from the navy one only in colour",
+  (kind) => {
+    const file = (colour: string) =>
+      readFileSync(repo(`docs/brand/logo-lockups/link-and-signal-${kind}-${colour}.svg`), "utf8");
+    const navy = file("navy");
+    expect(navy).toContain(' color="#111827" ');
+    expect(file("white")).toBe(navy.replace(' color="#111827" ', ' color="#FFFFFF" '));
+  },
+);
