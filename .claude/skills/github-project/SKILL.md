@@ -113,24 +113,24 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 - When moving an issue to another epic, remove its old epic label.
 
 ### Priority
-- Priority is the order on the board; there is no Priority field. **Home lab models come first:** #310 (models) and #301 (tunnel), with their sub-issues, sit above everything, MVP work included, so development can use free local models (2026-12-13). **Then MVP work:** every `MVP` ticket, parent or sub-issue, sits above every other ticket, so each board column starts with MVP work. Each group is ordered in rings: foundations, core services and the business flow first, then the complex GCP work, then delivery, and the periphery (growth tooling, the home lab, AI agents and plugins) last. The `epic: system` node tickets go last: they're done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-12, which changes the rings; 2026-12-11 for MVP first).
-- Within a ring, order by dependency. Within each group, a parent is followed by its sub-issues, and sub-issues of sub-issues follow theirs; the board's hierarchy view nests them under their parent.
-- Re-run the order with `scripts/reorder.sh` (below) after adding parents or changing the `MVP` label, passing every open top-level parent in the ring order below. The script does the rest: it walks each parent's sub-issues, nested ones included, and moves every `MVP` ticket above the others. Pass the system nodes in a second run with `--after` the last item, so they stay at the bottom. Then run `scripts/reorder.sh 310 301` on its own, which puts the home lab models back on top.
+- Priority is the order on the board; there is no Priority field. **MVP work comes first:** every `MVP` ticket, parent or sub-issue, sits above every other ticket, so each board column starts with MVP work. The MVP is the most minimal working total solution: every business flow in the [system architecture](../../../docs/system-architecture.md) works once, at its thinnest, with the platform deployed to the cloud first so each piece goes live as it lands (see "MVP label" below). Inside the MVP, order follows the flows: live in the cloud, shared basics, lead to contract, onboarding and the portal, client requests, delivery, managed service and offboarding, then the home lab link. After the MVP comes everything else, then the `epic: system` node tickets, which are done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-22).
+- Within a group, order by dependency. A parent is followed by its sub-issues, and sub-issues of sub-issues follow theirs; the board's hierarchy view nests them under their parent.
+- Re-run the order with `scripts/reorder.sh` (below) after adding parents or changing the `MVP` label, passing every open top-level parent in the order below. The script does the rest: it walks each parent's sub-issues, nested ones included, and moves every `MVP` ticket above the others. Pass the system nodes in a second run with `--after` the last item, so they stay at the bottom. Each run moves every item one at a time and takes over 10 minutes, so run it in the background.
 
-The rings (2026-12-12), with parents in the order to pass them:
+The order (2026-12-22), with parents in the order to pass them. A new parent goes in the group its flow belongs to:
 
-0. **Above MVP (2026-12-13), its own run:** #310 models, #301 tunnel.
-1. **Foundations:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #289 monorepo layout, #177 migrations, #185 tenancy, #198 ADRs, #189 API contracts.
-2. **Core services:** #4 workflows service, #266, #11 lifecycle, #213 object storage, #340 admin service.
-3. **Business flow:** #321 lead service, #9 email, #19 intake and scheduling, #20 pricing, #435 business model, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #18 client operations team, #28 login, #31 customer portal, #438 client request pipeline, #3 website, #14 video calls.
-4. **Cloud runtime and operations:** #10 sanity, end-to-end and Playwright tests, #194 images in CI, #29 Cloud Run, #294 edge routing decision (load balancer cost, gateway), #27 IAP and IAM, #206 gateway hardening, #21 production deployment, #201 observability, #220 backups, #210 audit logging.
-5. **Delivery:** #12 onboarding and kickoff, #26 access, #8 infra split and client projects, #2 multi-cloud access, #38 agentic delivery, #36 release, #162 handoff and export, #32 documents and IP, #39 managed support.
-6. **Growth and tooling:** #325 outreach, #330 social content, #217 dependency updates and releases, #17 feature flags.
-7. **Home lab:** #305 home lab service, #317 IoT.
-8. **AI agents and plugins:** #313 agents service and review, #15 lead research agent, #100 AI assessment, #223 LLM options.
-9. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
+1. **Live in the cloud:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #29 Cloud Run deploys, #177 migrations, #294 edge routing and gateway decision, #21 production deployment and domain, #27 IAP and IAM, #10 sanity tests and required checks, #201 logs and error alerts, #220 backups.
+2. **Shared basics:** #185 tenancy, #213 object storage, #206 gateway headers.
+3. **Lead to contract:** #3 website, #19 intake and booking, #330 social posts with their images and video, #9 email, #321 lead service, #15 leads agent, #20 pricing, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #4 workflows service, #11 lifecycle, #18 client operations team.
+4. **Onboarding and the portal:** #340 admin service, #28 login, #31 customer portal.
+5. **Client requests:** #438 client request pipeline.
+6. **Delivery:** #8 client projects in Terraform, #38 client repos, boards, skills and CI, #36 release.
+7. **Managed service and offboarding:** #39 managed support, #162 handoff and export.
+8. **Home lab link:** #301 tunnel, #310 models.
+9. **Everything else:** #289 monorepo layout, #266 placeholder service removal, #194 images in CI, #198 ADRs, #189 API contracts, #12 onboarding, #26 access, #2 multi-cloud access, #32 documents and IP, #14 video calls, #435 business model, #100 AI assessment, #325 outreach, #217 dependency updates, #210 audit logging, #17 feature flags, #223 LLM options, #305 home lab service, #313 agents service and review, #317 IoT, #541 session board, #543 parent-QA script.
+10. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
 
-Todo holds the business flow work that runs locally. A cloud-only sub-issue (a Terraform, deploy or bucket ticket) stays in Backlog even when its parent is in Todo. The exception is the home lab tunnel (#302 relay VM, #303 tunnel), which is in Todo with the models; Cloud Run egress (#304) and the dev agents' tunnel route (#538) wait for the first Cloud Run deploy (#29).
+Take the next ticket from the top of Todo. When Todo has no MVP work left, move the next MVP tickets from the top of Backlog into Todo. Cloud tickets are no exception, because deploying comes first, but anything that can cost money still needs the owner's approval before it's added or applied (`infra` skill).
 
 ### Bug label
 `bug` marks a defect in a feature that already works, or did: a regression, or something that never met its acceptance criteria. It tells bugs apart from new work on the board and in `gh issue list --label bug`.
@@ -139,7 +139,16 @@ Todo holds the business flow work that runs locally. A cloud-only sub-issue (a T
 - A bug's acceptance criteria say what works again, and that a test (`playwright-tests` skill) covers it.
 
 ### MVP label
-`MVP` marks the work needed for the minimum viable product. In the MVP, a prospect can find the live site, submit intake, book a discovery call, get a written plan with a price, tier and exit terms, sign the MSA and SOW (Documenso), pay a deposit and log in to the portal, on secure production infrastructure. Staff work leads and proposals on the lead dashboard behind IAP. Delivery after signing (onboarding, backlog, QA, UAT, handoff, support) is done manually for MVP, and so are the prospect workspace and the client request pipeline: the first written plan is drafted by hand from discovery. See [decisions.md](../../../docs/decisions.md) (2026-12-11).
+`MVP` marks the functional necessities for the most minimal working total solution: every business flow in the [system architecture](../../../docs/system-architecture.md) works once, at its thinnest, deployed in dev and prod. In the MVP:
+- the platform deploys from `develop` and releases to prod, on the domain, with staff behind IAP, logs and alerts;
+- social posts, with images and video made on the home lab, and the live site bring prospects; the intake form makes a lead; the leads agent adds more;
+- staff work leads, send a written plan with a price and exit terms, and the client signs in Documenso and pays a deposit;
+- the client logs in to the portal, submits and approves requests, which reach their project's board, and accepts what's delivered;
+- delivery runs in a client repo from the template, deploying to the client's own dev and prod projects;
+- a managed client gets uptime checks, a monthly bill and a monthly report, and can export their code and data, or take their repos and projects at offboarding;
+- the agents in the cloud reach the home lab's models through the relay and the tunnel.
+
+Where a step is a person's work in the flows, a person does it by hand: qualifying intake, publishing approved posts, sizing requests, onboarding. Polish and the pieces no flow needs yet wait: branding, the AI request assistant and LLM gateway, preview environments per request, access to client-hosted infrastructure, the system monitor dashboard, IoT and the other agents. See [decisions.md](../../../docs/decisions.md) (2026-12-22).
 - Label sub-issues individually. A parent gets `MVP` if any of its sub-issues has it.
 - The label sits alongside the epic label; it is not an epic. Add or remove it only when the user asks or agrees.
 
