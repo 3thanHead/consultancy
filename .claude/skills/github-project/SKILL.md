@@ -113,15 +113,17 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 - When moving an issue to another epic, remove its old epic label.
 
 ### Priority
-- Priority is the order on the board; there is no Priority field. **MVP work comes first:** every `MVP` ticket, parent or sub-issue, sits above every other ticket, so each board column starts with MVP work. The MVP is the most minimal working total solution: every business flow in the [system architecture](../../../docs/system-architecture.md) works once, at its thinnest, with the platform deployed to the cloud first so each piece goes live as it lands (see "MVP label" below). Inside the MVP, order follows the flows: live in the cloud, shared basics, lead to contract, onboarding and the portal, client requests, delivery, managed service and offboarding, then the home lab link. After the MVP comes everything else, then the `epic: system` node tickets, which are done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-22).
+- Priority is the order on the board; there is no Priority field. **MVP work comes first:** every `MVP` ticket, parent or sub-issue, sits above every other ticket, so each board column starts with MVP work. The MVP is the most minimal working total solution: every business flow in the [system architecture](../../../docs/system-architecture.md) works once, at its thinnest, with the platform deployed to the cloud early so each piece goes live as it lands (see "MVP label" below). Inside the MVP, the public site comes first (the domain is already bought), then the order follows the flows: live in the cloud, shared basics, lead to contract, onboarding and the portal, client requests, delivery, managed service and offboarding, then the home lab link. After the MVP comes everything else, then the `epic: system` node tickets, which are done when the tickets that build them are done. See [decisions.md](../../../docs/decisions.md) (2026-12-22).
 - Within a group, order by dependency. A parent is followed by its sub-issues, and sub-issues of sub-issues follow theirs; the board's hierarchy view nests them under their parent.
 - Re-run the order with `scripts/reorder.sh` (below) after adding parents or changing the `MVP` label, passing every open top-level parent in the order below. The script does the rest: it walks each parent's sub-issues, nested ones included, and moves every `MVP` ticket above the others. Pass the system nodes in a second run with `--after` the last item, so they stay at the bottom. Each run moves every item one at a time and takes over 10 minutes, so run it in the background.
 
 The order (2026-12-22), with parents in the order to pass them. A new parent goes in the group its flow belongs to:
 
+0. **Public site, first:** #3 website, branded as Link & Signal (#547) and readable by search engines (#553), on linkandsignal.com.
+
 1. **Live in the cloud:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #29 Cloud Run deploys, #177 migrations, #294 edge routing and gateway decision, #21 production deployment and domain, #27 IAP and IAM, #10 sanity tests and required checks, #201 logs and error alerts, #220 backups.
 2. **Shared basics:** #185 tenancy, #213 object storage, #206 gateway headers.
-3. **Lead to contract:** #3 website, #19 intake and booking, #330 social posts with their images and video, #9 email, #321 lead service, #15 leads agent, #20 pricing, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #4 workflows service, #11 lifecycle, #18 client operations team.
+3. **Lead to contract:** #19 intake and booking, #330 social posts with their images and video, #9 email, #321 lead service, #15 leads agent, #20 pricing, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #4 workflows service, #11 lifecycle, #18 client operations team.
 4. **Onboarding and the portal:** #340 admin service, #28 login, #31 customer portal.
 5. **Client requests:** #438 client request pipeline.
 6. **Delivery:** #8 client projects in Terraform, #38 client repos, boards, skills and CI, #36 release.
@@ -141,14 +143,14 @@ Take the next ticket from the top of Todo. When Todo has no MVP work left, move 
 ### MVP label
 `MVP` marks the functional necessities for the most minimal working total solution: every business flow in the [system architecture](../../../docs/system-architecture.md) works once, at its thinnest, deployed in dev and prod. In the MVP:
 - the platform deploys from `develop` and releases to prod, on the domain, with staff behind IAP, logs and alerts;
-- social posts, with images and video made on the home lab, and the live site bring prospects; the intake form makes a lead; the leads agent adds more;
+- the branded public site on linkandsignal.com, which search engines can read, and social posts, with images and video made on the home lab, bring prospects; the intake form makes a lead; the leads agent adds more;
 - staff work leads, send a written plan with a price and exit terms, and the client signs in Documenso and pays a deposit;
 - the client logs in to the portal, submits and approves requests, which reach their project's board, and accepts what's delivered;
 - delivery runs in a client repo from the template, deploying to the client's own dev and prod projects;
 - a managed client gets uptime checks, a monthly bill and a monthly report, and can export their code and data, or take their repos and projects at offboarding;
 - the agents in the cloud reach the home lab's models through the relay and the tunnel.
 
-Where a step is a person's work in the flows, a person does it by hand: qualifying intake, publishing approved posts, sizing requests, onboarding. Polish and the pieces no flow needs yet wait: branding, the AI request assistant and LLM gateway, preview environments per request, access to client-hosted infrastructure, the system monitor dashboard, IoT and the other agents. See [decisions.md](../../../docs/decisions.md) (2026-12-22).
+Where a step is a person's work in the flows, a person does it by hand: qualifying intake, publishing approved posts, sizing requests, onboarding. Polish and the pieces no flow needs yet wait: the AI request assistant and LLM gateway, preview environments per request, access to client-hosted infrastructure, the system monitor dashboard, IoT and the other agents. See [decisions.md](../../../docs/decisions.md) (2026-12-22).
 - Label sub-issues individually. A parent gets `MVP` if any of its sub-issues has it.
 - The label sits alongside the epic label; it is not an epic. Add or remove it only when the user asks or agrees.
 
