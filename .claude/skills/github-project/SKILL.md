@@ -127,10 +127,10 @@ The order (2026-12-22), with parents in the order to pass them. A new parent goe
 6. **Delivery:** #8 client projects in Terraform, #38 client repos, boards, skills and CI, #36 release.
 7. **Managed service and offboarding:** #39 managed support, #162 handoff and export.
 8. **Home lab link:** #301 tunnel, #310 models.
-9. **Everything else:** #289, #266, #194 images in CI, #198 ADRs, #189 API contracts, #12 onboarding, #26 access, #2 multi-cloud access, #32 documents and IP, #14 video calls, #435 business model, #100 AI assessment, #325 outreach, #217 dependency updates, #210 audit logging, #17 feature flags, #223 LLM options, #305 home lab service, #313 agents service and review, #317 IoT, #541, #543.
+9. **Everything else:** #289 monorepo layout, #266 placeholder service removal, #194 images in CI, #198 ADRs, #189 API contracts, #12 onboarding, #26 access, #2 multi-cloud access, #32 documents and IP, #14 video calls, #435 business model, #100 AI assessment, #325 outreach, #217 dependency updates, #210 audit logging, #17 feature flags, #223 LLM options, #305 home lab service, #313 agents service and review, #317 IoT, #541 session board, #543 parent-QA script.
 10. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
 
-Take the next ticket from the top of Todo. When Todo has no MVP work left, move the next MVP tickets from the top of Backlog into Todo. Cloud tickets are no exception: deploying comes first.
+Take the next ticket from the top of Todo. When Todo has no MVP work left, move the next MVP tickets from the top of Backlog into Todo. Cloud tickets are no exception, because deploying comes first, but anything that can cost money still needs the owner's approval before it's added or applied (`infra` skill).
 
 ### Bug label
 `bug` marks a defect in a feature that already works, or did: a regression, or something that never met its acceptance criteria. It tells bugs apart from new work on the board and in `gh issue list --label bug`.
