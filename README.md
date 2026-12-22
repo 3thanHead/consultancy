@@ -34,12 +34,15 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ├── docs/initial-architecture.md # the original whiteboards (Mermaid)
 ├── docs/business-process.md  # client journey, request pipeline, revenue model
 ├── docs/decisions.md    # why the platform is built the way it is
+├── docs/brand/          # the Link & Signal brand: logo files, colours, type
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI
 ├── docker-compose.yml
 ├── go.work
 └── Makefile
 ```
+
+The public site and everything we publish use the Link & Signal brand: its logo files, colours, type and usage rules are in [docs/brand](docs/brand/README.md).
 
 Everything that runs is a project in `apps/`, and everything shared is in `packages/` ([decisions](docs/decisions.md), 2026-12-12). The manifest says what a project is: a `go.mod` makes it a Go service, a `package.json` a web app. Names are unique across `apps/`:
 
