@@ -119,11 +119,11 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 
 The order (2026-12-22), with parents in the order to pass them. A new parent goes in the group its flow belongs to:
 
-0. **Public site, first:** #3 website, branded as Link & Signal (#547) and readable by search engines (#553), on linkandsignal.com.
+0. **Public site, first:** #3 website, branded as Link & Signal (#547) and readable by search engines (#553), on linkandsignal.com, with the intake form (#93, part of #19) so its call to action makes a lead. #93 sits in another parent, so after the first run, order the group by hand: `reorder.sh 547 68 70 93 69 553 --after 3`.
 
 1. **Live in the cloud:** #169 GCP bootstrap, #22 environments, #173 database, #181 secrets, #29 Cloud Run deploys, #177 migrations, #294 edge routing and gateway decision, #21 production deployment and domain, #27 IAP and IAM, #10 sanity tests and required checks, #201 logs and error alerts, #220 backups.
 2. **Shared basics:** #185 tenancy, #213 object storage, #206 gateway headers.
-3. **Lead to contract:** #19 intake and booking, #330 social posts with their images and video, #9 email, #321 lead service, #15 leads agent, #20 pricing, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #4 workflows service, #11 lifecycle, #18 client operations team.
+3. **Lead to contract:** #19 booking (its intake form is in group 0), #330 social posts with their images and video, #9 email, #321 lead service, #15 leads agent, #20 pricing, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #4 workflows service, #11 lifecycle, #18 client operations team.
 4. **Onboarding and the portal:** #340 admin service, #28 login, #31 customer portal.
 5. **Client requests:** #438 client request pipeline.
 6. **Delivery:** #8 client projects in Terraform, #38 client repos, boards, skills and CI, #36 release.
