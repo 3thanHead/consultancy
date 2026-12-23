@@ -42,7 +42,7 @@ func TestAgentRunsStreamThroughTheGateway(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	auth, _ := NewStaffAuth("local", "ana@example.com", false)
-	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL}, nil, auth)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL, Intake: upstream.URL}, nil, auth, Edge{})
 	if err != nil {
 		t.Fatal(err)
 	}

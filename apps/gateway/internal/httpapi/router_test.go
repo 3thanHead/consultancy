@@ -27,7 +27,7 @@ func TestProxiesToUpstream(t *testing.T) {
 	defer upstream.Close()
 
 	tokens := &fakeTokens{}
-	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL}, tokens, nobody)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL, Intake: upstream.URL}, tokens, nobody, Edge{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestNoTokenSourceSendsNoServerlessAuth(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL}, nil, nobody)
+	router, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL, Intake: upstream.URL}, nil, nobody, Edge{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestNoTokenSourceSendsNoServerlessAuth(t *testing.T) {
 }
 
 func TestInvalidUpstream(t *testing.T) {
-	if _, err := NewRouter(Upstreams{Workflows: "not a url"}, nil, nobody); err == nil {
+	if _, err := NewRouter(Upstreams{Workflows: "not a url"}, nil, nobody, Edge{}); err == nil {
 		t.Fatal("expected error for invalid upstream URL")
 	}
 }

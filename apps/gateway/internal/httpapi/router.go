@@ -20,6 +20,7 @@ type Upstreams struct {
 	Workflows string
 	Lead      string
 	Agents    string
+	Intake    string
 }
 
 // NewRouter builds the gateway router. Requests to /api/v1/<resource>
@@ -27,18 +28,25 @@ type Upstreams struct {
 // When tokens is non-nil, each upstream request carries a Google ID token
 // for that upstream (required for private Cloud Run services).
 // Only those staff identifies reach the staff resources, and the service is
-// told who they are in StaffHeader.
-func NewRouter(u Upstreams, tokens TokenSource, staff StaffAuth) (http.Handler, error) {
+// told who they are in StaffHeader. The public intake form, at /api/v1/intake,
+// goes to the intake service, rate-limited per visitor as edge says.
+func NewRouter(u Upstreams, tokens TokenSource, staff StaffAuth, edge Edge) (http.Handler, error) {
+	if edge.Intake == (Rate{}) {
+		edge.Intake = DefaultIntakeRate(edge.BehindProxy)
+	}
 	routes := []struct {
 		resource, upstream string
 		staff              bool
+		// limit caps each visitor's POSTs at edge.Intake.
+		limit bool
 		// long is how long a response may take to write, if longer than
 		// the server's 30s: an agent run streams for minutes.
 		long time.Duration
 	}{
-		{"workflows", u.Workflows, false, 0},
-		{"leads", u.Lead, true, 0},
-		{"agents", u.Agents, true, agentRunTimeout},
+		{"workflows", u.Workflows, false, false, 0},
+		{"leads", u.Lead, true, false, 0},
+		{"intake", u.Intake, false, true, 0},
+		{"agents", u.Agents, true, false, agentRunTimeout},
 	}
 
 	mux := http.NewServeMux()
@@ -61,6 +69,9 @@ func NewRouter(u Upstreams, tokens TokenSource, staff StaffAuth) (http.Handler, 
 		}
 		if route.staff {
 			proxy = staffOnly(staff, proxy)
+		}
+		if route.limit {
+			proxy = rateLimited(newLimiter(edge.Intake), edge.BehindProxy, proxy)
 		}
 		mux.Handle("/api/v1/"+route.resource, proxy)
 		mux.Handle("/api/v1/"+route.resource+"/", proxy)
