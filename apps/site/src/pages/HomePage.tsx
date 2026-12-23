@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { WorkflowMockup } from "@/components/home/WorkflowMockup";
 import { home } from "@/content/home";
-import { CONTACT_EMAIL, consultation, contactMailto } from "@/content/site";
+import { CONTACT_EMAIL, consultation } from "@/content/site";
 
 export function HomePage() {
   const { hero, automate, example, howItWorks, services, contact } = home;
@@ -96,7 +96,7 @@ export function HomePage() {
       >
         <h2 id={`${contact.id}-title`}>{contact.title}</h2>
         <p>{contact.lead}</p>
-        <a className="button-primary" href={contactMailto}>
+        <a className="button-primary" href={consultation.href}>
           {contact.action}
         </a>
         <p className="contact-note">

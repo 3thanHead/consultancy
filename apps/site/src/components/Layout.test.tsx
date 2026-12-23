@@ -22,7 +22,7 @@ test("the header links to each home section and the main action", () => {
   }
   expect(within(menu).getByRole("link", { name: consultation.label })).toHaveAttribute(
     "href",
-    "/#contact",
+    "/consultation",
   );
 });
 

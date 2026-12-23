@@ -22,7 +22,7 @@ test("leads with the hero headline and the main action", () => {
   const hero = section(home.hero.title);
   expect(within(hero).getByRole("link", { name: consultation.label })).toHaveAttribute(
     "href",
-    "/#contact",
+    "/consultation",
   );
 });
 
@@ -82,17 +82,13 @@ test("how it works shows three steps, then the build and maintenance blocks", ()
   }
 });
 
-test("the contact button opens an email with a prefilled brief", () => {
+test("the contact button opens the intake form, and the email address stays", () => {
   render(<HomePage />);
   const contact = section(home.contact.title);
-  const href = within(contact)
-    .getByRole("link", { name: consultation.label })
-    .getAttribute("href")!;
-  const url = new URL(href);
-  expect(url.protocol).toBe("mailto:");
-  expect(url.pathname).toBe(CONTACT_EMAIL);
-  expect(url.searchParams.get("subject")).toBe("Free consultation");
-  expect(url.searchParams.get("body")).toContain("What we do by hand today:");
+  expect(within(contact).getByRole("link", { name: consultation.label })).toHaveAttribute(
+    "href",
+    "/consultation",
+  );
   expect(within(contact).getByRole("link", { name: CONTACT_EMAIL })).toHaveAttribute(
     "href",
     `mailto:${CONTACT_EMAIL}`,

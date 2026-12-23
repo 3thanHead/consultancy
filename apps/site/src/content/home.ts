@@ -133,6 +133,6 @@ export const home = {
     title: "Tell us about one workflow",
     lead: "A free call to look at one process you'd like off your team's plate. You'll leave with an honest view of whether it's worth automating.",
     action: "Book a free consultation",
-    emailNote: "Opens an email with a short brief to fill in. Or write to us at",
+    emailNote: "Or write to us at",
   },
 };
