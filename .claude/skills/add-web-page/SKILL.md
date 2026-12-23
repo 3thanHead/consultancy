@@ -59,3 +59,7 @@ For app `<name>` (lowercase, as in the layout table in the README):
 ## Shared code between apps
 
 TypeScript that two or more apps use (an API client, UI components) goes in `packages/<name>/` as its own workspace: a `package.json` with `"name": "@consultancy/<name>"`, `"private": true` and `"main": "src/index.ts"` (apps build it from source), added to each app's `dependencies` as `"@consultancy/<name>": "*"` and installed with `npm install` at the root. Don't create a package for code only one app uses.
+
+## When you open the PR
+
+Every page, dashboard section or app changes what a user sees, so its PR carries screenshots of each new or changed screen, at desktop and mobile, with local fake data only: follow step 0b of the `github-review` skill.
