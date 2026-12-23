@@ -3,6 +3,7 @@
 module "environment" {
   source = "../../modules/environment"
 
-  project_id = var.project_id
-  region     = var.region
+  project_id    = var.project_id
+  region        = var.region
+  deploy_branch = "main"
 }

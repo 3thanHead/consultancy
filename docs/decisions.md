@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-22: Give each environment its own CI deploy account
+
+**Decision:** CI pushes images and deploys Cloud Run as a `deploy` service account in each environment's own project (`infra/terraform/modules/environment/deploy.tf`), with no keys. It signs in through the GitHub Actions Workload Identity Federation pool in the admin project, and only runs on the environment's branch can use it: `develop` for dev, `main` for prod. It can push to its environment's image repo and deploy that project's Cloud Run services, nothing else. Terraform keeps running as the `terraform-*` accounts in the admin project.
+
+**Why:** the admin project's root applies only from `main`, so a deploy account there would leave dev unable to deploy until a release. In the environment's project, dev gets it on the merge to `develop`, which is what deploying first needs (#29), and it follows the rule that what runs per environment lives in `modules/environment`. The alternative, deploying as `terraform-dev` and `terraform-prod`, would give the image build owner rights on the whole project.
+
+**What it means:** the admin project still holds Terraform's accounts and the GitHub sign-in; each environment holds its own deploy account. A Cloud Run service added later (#47) grants the deploy account `roles/iam.serviceAccountUser` on that service's own account, so it can roll out revisions that run as it. (#45)
+
 ## 2026-12-22: Take the intake form in its own service, rate-limited at the gateway
 
 **Decision:** the public site's intake form goes to a new service, `apps/intake` (the consultancy web service on the system diagram), at the owner's choice, rather than to a public route on the lead service. The gateway's `/api/v1/intake` is open to anyone and limits each visitor's POSTs (5 per 10 minutes on Cloud Run, 60 locally, `INTAKE_RATE_LIMIT`). The intake service checks the form, answers a filled-in honeypot as if it were real without making a lead, and makes a `contact_us` lead through the lead service's `POST /v1/leads`. The site checks the same fields first. (#93)
