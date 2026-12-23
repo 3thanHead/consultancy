@@ -58,43 +58,44 @@ test(
 );
 
 test(
-  "every Book a free consultation button leads to the contact email",
-  { tag: "@ticket-68" },
+  "every Book a free consultation button opens the intake form",
+  { tag: ["@ticket-68", "@ticket-70"] },
   async ({ page }) => {
-    const contact = page.getByRole("region", { name: "Tell us about one workflow" });
-    await test.step("the header button scrolls to Contact", async () => {
+    const form = page.getByRole("heading", { level: 1, name: "Book a free consultation" });
+    await test.step("the header button opens the form", async () => {
       await page.goto("/");
       await page
         .getByRole("navigation", { name: "Main" })
         .getByRole("link", { name: "Book a free consultation" })
         .click();
-      await expect(page).toHaveURL("/#contact");
-      await expect(contact.getByRole("heading")).toBeInViewport();
+      await expect(page).toHaveURL("/consultation");
+      await expect(form).toBeVisible();
     });
-    await test.step("the hero button scrolls to Contact", async () => {
+    await test.step("the hero button opens the form", async () => {
       await page.goto("/");
       await page
         .getByRole("region", { name: "Put the busywork on autopilot." })
         .getByRole("link", { name: "Book a free consultation" })
         .click();
-      await expect(page).toHaveURL("/#contact");
-      await expect(contact.getByRole("heading")).toBeInViewport();
+      await expect(page).toHaveURL("/consultation");
+      await expect(form).toBeVisible();
     });
-    await test.step("from another page, the header button comes back to Contact", async () => {
+    await test.step("from another page, the header button opens the form", async () => {
       await page.goto("/no-such-page");
       await page
         .getByRole("navigation", { name: "Main" })
         .getByRole("link", { name: "Book a free consultation" })
         .click();
-      await expect(page).toHaveURL("/#contact");
-      await expect(contact.getByRole("heading")).toBeInViewport();
+      await expect(page).toHaveURL("/consultation");
+      await expect(form).toBeVisible();
     });
-    await test.step("Contact's button opens an email to hello@linkandsignal.com", async () => {
-      const href = await contact
-        .getByRole("link", { name: "Book a free consultation" })
-        .getAttribute("href");
-      expect(href).toMatch(/^mailto:hello@linkandsignal\.com\?subject=Free%20consultation&body=/);
+    await test.step("Contact's button opens the form, and the email address stays", async () => {
+      await page.goto("/");
+      const contact = page.getByRole("region", { name: "Tell us about one workflow" });
       await expect(contact.getByRole("link", { name: "hello@linkandsignal.com" })).toBeVisible();
+      await contact.getByRole("link", { name: "Book a free consultation" }).click();
+      await expect(page).toHaveURL("/consultation");
+      await expect(form).toBeVisible();
     });
   },
 );

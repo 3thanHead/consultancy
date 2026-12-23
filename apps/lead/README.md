@@ -2,7 +2,7 @@
 
 Keeps the leads: possible clients, where each came from, and the company and person behind it. It runs on port 8082.
 
-Leads hold people's contact details, so the gateway lets only staff reach it, at `/api/v1/leads`, and names them in the `X-Staff-Email` header. The service trusts that header, so nothing but the gateway and the workflows service may call it. Staff use it through the lead dashboard (`apps/staff`).
+Leads hold people's contact details, so the gateway lets only staff reach it, at `/api/v1/leads`, and names them in the `X-Staff-Email` header. The service trusts that header, so nothing but the gateway, the workflows service and the intake service (`apps/intake`, for the public intake form) may call it. Staff use it through the lead dashboard (`apps/staff`).
 
 ## API
 

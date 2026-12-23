@@ -19,6 +19,7 @@ func main() {
 		Workflows: config.String("WORKFLOWS_URL", "http://localhost:8081"),
 		Lead:      config.String("LEAD_URL", "http://localhost:8082"),
 		Agents:    config.String("AGENTS_URL", "http://localhost:8083"),
+		Intake:    config.String("INTAKE_URL", "http://localhost:8085"),
 	}
 
 	// On Cloud Run the backends are private; UPSTREAM_AUTH=google makes the
@@ -36,7 +37,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	router, err := httpapi.NewRouter(upstreams, tokens, staff)
+	// The intake form's limit per visitor; the default depends on where it runs.
+	onCloudRun := config.String("K_SERVICE", "") != ""
+	edge := httpapi.Edge{BehindProxy: onCloudRun, Intake: httpapi.DefaultIntakeRate(onCloudRun)}
+	if s := config.String("INTAKE_RATE_LIMIT", ""); s != "" {
+		if edge.Intake, err = httpapi.ParseRate(s); err != nil {
+			log.Error("invalid INTAKE_RATE_LIMIT", "err", err)
+			os.Exit(1)
+		}
+	}
+
+	router, err := httpapi.NewRouter(upstreams, tokens, staff, edge)
 	if err != nil {
 		log.Error("invalid upstream config", "err", err)
 		os.Exit(1)

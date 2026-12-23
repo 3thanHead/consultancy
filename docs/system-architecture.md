@@ -136,7 +136,7 @@ flowchart LR
     end
 
     subgraph RUN["Services (Cloud Run)"]
-        WSVC[Consultancy web service]
+        WSVC["Consultancy web service (intake)"]
         LSVC["Lead service and leads DB"]
         PORTAL[Customer portal]
         REQ[Client request pipeline]
@@ -184,7 +184,7 @@ flowchart LR
     BOARD["Project boards"]
 
     subgraph RUN["Services (Cloud Run)"]
-        WSVC[Consultancy web service]
+        WSVC["Consultancy web service (intake)"]
         LSVC["Lead service and leads DB"]
         ISVC["Integrations service (workflows)"]
         PORTAL[Customer portal]

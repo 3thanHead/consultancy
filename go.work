@@ -4,6 +4,7 @@ use (
 	./apps/agents
 	./apps/gateway
 	./apps/homelab-workers
+	./apps/intake
 	./apps/lead
 	./apps/workflows
 	./packages/go

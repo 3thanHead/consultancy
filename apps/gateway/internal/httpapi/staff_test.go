@@ -16,7 +16,7 @@ func staffRouter(t *testing.T, mode string) (http.Handler, *[]*http.Request) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL}, nil, auth)
+	h, err := NewRouter(Upstreams{Workflows: upstream.URL, Lead: upstream.URL, Agents: upstream.URL, Intake: upstream.URL}, nil, auth, Edge{})
 	if err != nil {
 		t.Fatal(err)
 	}

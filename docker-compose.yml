@@ -37,6 +37,7 @@ services:
       WORKFLOWS_URL: http://workflows:8081
       LEAD_URL: http://lead:8082
       AGENTS_URL: http://agents:8083
+      INTAKE_URL: http://intake:8085
     ports: ["8080:8080"]
 
   workflows:
@@ -93,6 +94,18 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["./docs:/docs:ro"]
     ports: ["8083:8083"]
+
+  # The public site's intake form, which makes leads in the lead service.
+  intake:
+    <<: *service
+    build:
+      {
+        context: .,
+        dockerfile: infra/docker/go.Dockerfile,
+        args: { SERVICE: intake },
+      }
+    environment: { <<: *service-env, PORT: "8085", LEAD_URL: "http://lead:8082" }
+    ports: ["8085:8085"]
 
   site:
     build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { APP: site } }
