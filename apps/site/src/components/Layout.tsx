@@ -1,7 +1,20 @@
+import { useEffect, useState } from "react";
 import { Link, Outlet } from "react-router";
+import { getStatus } from "@/api/client";
 import { BRAND_NAME, logo } from "@/brand/assets";
+import { apiStatusLabel, consultation, nav } from "@/content/site";
+
+type ApiState = "checking" | "online" | "offline";
 
 export function Layout() {
+  const [api, setApi] = useState<ApiState>("checking");
+
+  useEffect(() => {
+    getStatus()
+      .then(() => setApi("online"))
+      .catch(() => setApi("offline"));
+  }, []);
+
   return (
     <div className="layout">
       <a className="skip-link" href="#main">
@@ -11,6 +24,18 @@ export function Layout() {
         <Link to="/" className="brand">
           <img src={logo.horizontalNavy} alt={BRAND_NAME} width="216" height="37" />
         </Link>
+        <nav className="nav" aria-label="Main">
+          <ul className="nav-links">
+            {nav.map((item) => (
+              <li key={item.href}>
+                <a href={item.href}>{item.label}</a>
+              </li>
+            ))}
+          </ul>
+          <a className="button-primary button-small" href={consultation.href}>
+            {consultation.label}
+          </a>
+        </nav>
       </header>
       <main className="main" id="main" tabIndex={-1}>
         <Outlet />
@@ -21,6 +46,9 @@ export function Layout() {
         </Link>
         <p className="footer-note">
           © {new Date().getFullYear()} {BRAND_NAME}
+        </p>
+        <p className="footer-note">
+          {apiStatusLabel}: {api}
         </p>
       </footer>
     </div>

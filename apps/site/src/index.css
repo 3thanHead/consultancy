@@ -59,9 +59,39 @@ samp {
 }
 
 .header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
   padding: 0.75rem 2rem;
   border-bottom: 1px solid var(--divider);
   background: var(--surface);
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-links a {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.nav-links a:hover {
+  text-decoration: underline;
 }
 
 /* The horizontal lockup: its symbol is 192 of its 802 units, so 216 px puts
@@ -83,7 +113,7 @@ samp {
 .main {
   flex: 1;
   width: 100%;
-  max-width: 960px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 2rem;
   box-sizing: border-box;
@@ -132,6 +162,11 @@ samp {
   text-decoration: underline;
 }
 
+.button-small {
+  padding: 0.5rem 1.125rem;
+  font-size: 0.9375rem;
+}
+
 /* Centered layouts use the stacked lockup. */
 .centered {
   display: flex;
@@ -147,6 +182,344 @@ samp {
   height: auto;
 }
 
+/* The home page (src/pages/HomePage.tsx). */
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.home section[id] {
+  scroll-margin-top: 1rem;
+}
+
+.home :where(h2) {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  margin: 0 0 0.5rem;
+}
+
+.home :where(h3) {
+  font-size: 1.125rem;
+  margin: 0 0 0.375rem;
+}
+
+.home :where(p) {
+  margin: 0 0 1rem;
+}
+
+.home :where(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 3rem;
+  align-items: center;
+  padding: 2rem 0 3rem;
+}
+
+.hero h1 {
+  font-size: clamp(2.25rem, 1.6rem + 2.8vw, 3.5rem);
+  margin: 0 0 1rem;
+}
+
+.hero-lead {
+  font-size: 1.25rem;
+}
+
+.hero .button-primary {
+  margin: 0.5rem 0 1rem;
+}
+
+.mockup {
+  margin: 0;
+}
+
+.mockup-card {
+  padding: 1.25rem;
+  border: 1px solid var(--divider-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--surface-dark) 12%, transparent);
+}
+
+.mockup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--divider);
+}
+
+.mockup-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.mockup-record,
+.mockup-time {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.mockup-time {
+  font-family: var(--font-mono);
+}
+
+/* Each step: a dot on the orange connector, the label, the time and a badge. */
+.mockup-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+}
+
+.mockup-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(0.5rem - 1px);
+  top: calc(50% + 0.5rem);
+  height: calc(100% - 1rem);
+  border-left: 2px solid var(--action);
+}
+
+.mockup-step[data-status="waiting"] .mockup-label {
+  color: var(--text-muted);
+}
+
+.mockup-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: 0.125rem;
+  border-radius: 50%;
+  background: var(--action);
+}
+
+.mockup-step[data-status="waiting"] .mockup-dot {
+  background: var(--surface);
+  border: 2px solid var(--divider-strong);
+  box-sizing: border-box;
+}
+
+.mockup-caption {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  font-style: italic;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.status {
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-done {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.status-needs-approval {
+  background: var(--action);
+  color: var(--action-text);
+}
+
+.status-waiting {
+  border: 1px solid var(--divider-strong);
+  color: var(--text-muted);
+}
+
+.section {
+  padding: 3rem 0;
+  border-top: 1px solid var(--divider);
+}
+
+.section-lead {
+  font-size: 1.125rem;
+  color: var(--text-muted);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+
+.tag {
+  padding: 0.125rem 0.75rem;
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.cards,
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.card {
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.card p {
+  margin: 0;
+}
+
+/* The example's four steps, joined by an orange connector. */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 1.5rem 0;
+  counter-reset: flow;
+}
+
+.flow-step {
+  position: relative;
+  padding-top: 3rem;
+  counter-increment: flow;
+}
+
+.flow-step::before {
+  content: counter(flow);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--surface-dark);
+  color: var(--text-on-dark);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.flow-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(1.125rem - 1px);
+  left: 2.75rem;
+  right: -0.75rem;
+  border-top: 2px solid var(--action);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+  counter-reset: step;
+}
+
+.step {
+  counter-increment: step;
+}
+
+.step h3::before {
+  content: counter(step) ". ";
+}
+
+.service-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.5rem 2rem;
+  margin-top: 1.5rem;
+}
+
+.service-list li {
+  padding-left: 1rem;
+  border-left: 3px solid var(--action);
+}
+
+.service-list p {
+  margin: 0;
+}
+
+.contact {
+  margin: 1rem 0 2rem;
+  padding: 3rem 2rem;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface-dark);
+  color: var(--text-on-dark);
+  text-align: center;
+}
+
+.contact h2 {
+  color: var(--text-on-dark);
+}
+
+.contact p {
+  max-width: 40rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.contact .button-primary {
+  margin: 0.5rem 0 1.25rem;
+}
+
+.contact-note {
+  font-size: 0.9375rem;
+  color: var(--text-muted-on-dark);
+}
+
+.contact a:not(.button-primary) {
+  color: var(--text-on-dark);
+}
+
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flow-step {
+    padding: 0 0 0 3.25rem;
+    min-height: 2.25rem;
+  }
+
+  .flow-step:not(:last-child)::after {
+    top: 2.75rem;
+    bottom: -0.75rem;
+    left: calc(1.125rem - 1px);
+    right: auto;
+    border-top: 0;
+    border-left: 2px solid var(--action);
+  }
+
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 640px) {
   .header,
   .footer {
@@ -160,5 +533,28 @@ samp {
 
   .main {
     padding: 1.5rem 1rem;
+  }
+
+  .nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .nav-links {
+    width: 100%;
+    column-gap: 0.625rem;
+    font-size: 0.875rem;
+  }
+
+  .contact {
+    padding: 2rem 1.25rem;
+  }
+
+  .mockup-step {
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+  }
+
+  .mockup-time {
+    display: none;
   }
 }
