@@ -1,7 +1,7 @@
 // The public site's copy. Components render what's here and hold no copy of
 // their own, so wording changes happen in src/content only. The order and the
 // hero follow the Link & Signal brief (docs/brand/Link-and-Signal-Claude-Code-Brief.md);
-// the services come from docs/services.md (home.test.ts keeps them in step).
+// the services are in services.ts, shared with the services page.
 
 import type { Status } from "./site";
 
@@ -103,29 +103,8 @@ export const home = {
     id: "services",
     title: "More we build",
     lead: "Automation is where most clients start. When a workflow needs more, we build that too.",
-    // The `##` headings of docs/services.md, in order (home.test.ts checks).
-    items: [
-      {
-        title: "Custom business apps",
-        body: "Web apps built around how you work, replacing the spreadsheet at the center of the business.",
-      },
-      {
-        title: "Customer portals",
-        body: "A place where your customers book, order, track jobs and see documents without calling.",
-      },
-      {
-        title: "Integrations and automation",
-        body: "Connect the tools you already use so data moves by itself.",
-      },
-      {
-        title: "AI assistants",
-        body: "AI that answers questions, drafts documents and sorts requests, with a person approving the result.",
-      },
-      {
-        title: "Managed hosting and support",
-        body: "We run what we build, with monitoring, backups and a monthly report. You keep the code and data.",
-      },
-    ],
+    // The services themselves are in services.ts, shared with /services.
+    more: "See what each service includes",
   },
 
   contact: {
