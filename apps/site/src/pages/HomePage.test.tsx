@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { home } from "@/content/home";
+import { services } from "@/content/services";
 import { CONTACT_EMAIL, consultation } from "@/content/site";
 import { HomePage } from "./HomePage";
 
@@ -104,6 +105,7 @@ test("every page string comes from the content file", () => {
     else if (value && typeof value === "object") Object.values(value).forEach(collect);
   };
   collect(home);
+  collect(services);
   // Every visible line is one of the content strings, so nothing is hard-coded.
   const rendered = [...container.querySelectorAll("h1, h2, h3, p, span, a, figcaption, li code")]
     .filter((el) => el.children.length === 0)
@@ -135,4 +137,20 @@ test("arriving without an anchor doesn't scroll", () => {
   Element.prototype.scrollIntoView = scroll;
   render(<HomePage />);
   expect(scroll).not.toHaveBeenCalled();
+});
+
+test("each service links to its part of the services page", () => {
+  render(<HomePage />);
+  const more = section(home.services.title);
+  for (const s of services) {
+    expect(within(more).getByRole("link", { name: s.title })).toHaveAttribute(
+      "href",
+      `/services#${s.id}`,
+    );
+    expect(within(more).getByText(s.summary)).toBeInTheDocument();
+  }
+  expect(within(more).getByRole("link", { name: home.services.more })).toHaveAttribute(
+    "href",
+    "/services",
+  );
 });

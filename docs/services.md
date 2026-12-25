@@ -1,6 +1,6 @@
 # Services
 
-What the consultancy sells, who each service is for, and the signs that a business needs it. Sales, the website and the AI agents all work from this page: the leads agent (`apps/agents`) reads it on every run to decide which companies to look for and why they'd buy. Each `##` heading is one service, and the leads agent tags every lead with the heading it matched, so keep the headings short and stable.
+What the consultancy sells, who each service is for, and the signs that a business needs it. Sales, the website and the AI agents all work from this page: the leads agent (`apps/agents`) reads it on every run to decide which companies to look for and why they'd buy. Each `##` heading is one service, and the leads agent tags every lead with the heading it matched, so keep the headings short and stable. The website's services page and home page (`apps/site/src/content/services.ts`) list the same services in the same order, in words written for visitors; a test fails if they drift.
 
 This is a first draft for the owner to edit. How the work is sold, priced and delivered is in [business-process.md](business-process.md).
 
