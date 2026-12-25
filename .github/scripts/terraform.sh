@@ -56,10 +56,23 @@ plan=$RUNNER_TEMP/tfplan
 note=""
 status=0
 
-# Runs terraform, appending its output to $out; sets rc to its exit code.
+# The repo is public, so its logs, job summaries and PR comments are too. Hides
+# people's email addresses, the billing account and the organization; service
+# accounts (\x01 keeps their @) stay readable.
+redact() {
+  sed -uE \
+    -e 's/@([A-Za-z0-9.-]+\.gserviceaccount\.com)/\x01\1/g' \
+    -e 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/<email hidden>/g' \
+    -e 's/\x01/@/g' \
+    -e 's/[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}/<billing account hidden>/g' \
+    -e 's#(organizations/|org_id *= *")[0-9]+#\1<org hidden>#g'
+}
+
+# Runs terraform, appending its redacted output to $out; sets rc to its exit
+# code (pipefail).
 tf() {
   rc=0
-  terraform -chdir="$dir" "$@" -no-color 2>&1 | tee -a "$out" || rc=$?
+  terraform -chdir="$dir" "$@" -no-color 2>&1 | redact | tee -a "$out" || rc=$?
 }
 
 tf init -lock-timeout=5m
@@ -82,7 +95,7 @@ destroys=""
 if ((status == 0 && changes)); then
   # "forget" (a removed block) is not a delete, so it isn't caught here.
   destroys=$(terraform -chdir="$dir" show -json "$plan" |
-    jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | .address')
+    jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | .address' | redact)
   if [[ -n $destroys ]]; then
     note="**This plan deletes or replaces resources:**"$'\n'"$(sed 's/^/- `/; s/$/`/' <<<"$destroys")"$'\n\n'
     if [[ $mode == apply && ${ALLOW_DESTROY:-} != true ]]; then
