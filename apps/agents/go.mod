@@ -4,6 +4,8 @@ go 1.27
 
 require (
 	github.com/3thanHead/consultancy/packages/go v0.0.0
+	github.com/google/jsonschema-go v0.4.3
+	github.com/jackc/pgx/v5 v5.13.0
 	github.com/temoto/robotstxt v1.1.2
 	golang.org/x/net v0.65.0
 	google.golang.org/adk v1.11.0
@@ -25,6 +27,9 @@ require (
 	github.com/googleapis/enterprise-certificate-proxy v0.3.15 // indirect
 	github.com/googleapis/gax-go/v2 v2.22.0 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.68.0 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect
@@ -33,6 +38,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/api v0.279.0 // indirect

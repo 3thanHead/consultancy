@@ -80,7 +80,6 @@ flowchart LR
 
     subgraph GCP["GCP organization (free tier by default, with budgets and org policies)"]
         ADMINP["consultancy-admin: shared operations (Terraform state, CI identities, domain and DNS)"]
-        AGP["consultancy-agents: AI API keys (Gemini), no billing"]
         subgraph INT["Internal projects"]
             CDEV[consultancy-dev]
             CPROD[consultancy-prod]
@@ -94,7 +93,6 @@ flowchart LR
     end
 
     TF -->|state| ADMINP
-    TF -.->|main| AGP
     TF -.->|develop| CDEV
     TF -.->|main, approved| CPROD
     TF -.-> EDEV
@@ -134,16 +132,18 @@ flowchart LR
             HLDASH[Home lab admin dashboard]
             SYS[System monitor dashboard]
         end
+        AGWEB["Agents chat app (#558)"]
     end
 
     subgraph RUN["Services (Cloud Run)"]
-        WSVC[Consultancy web service]
+        WSVC["Consultancy web service (intake)"]
         LSVC["Lead service and leads DB"]
         PORTAL[Customer portal]
         REQ[Client request pipeline]
         ADMIN[Admin service]
         ISVC["Integrations service (workflows)"]
         HLSVC[Home lab service]
+        AGSVC[Agents service]
     end
 
     PREV["Preview environments (one per request)"]
@@ -166,6 +166,7 @@ flowchart LR
     IAP --> IDASH --> ISVC
     IAP --> HLDASH --> HLSVC
     IAP --> SYS
+    IAP --> AGWEB -->|runs, through the gateway| AGSVC
     IAP --> ADMIN
     IAP -->|staff sizing| REQ
     SYS -.->|health| RUN
@@ -183,7 +184,7 @@ flowchart LR
     BOARD["Project boards"]
 
     subgraph RUN["Services (Cloud Run)"]
-        WSVC[Consultancy web service]
+        WSVC["Consultancy web service (intake)"]
         LSVC["Lead service and leads DB"]
         ISVC["Integrations service (workflows)"]
         PORTAL[Customer portal]
@@ -204,13 +205,14 @@ flowchart LR
     end
 
     WP["AI web plugin (staff browser)"]
+    AGWEB["Agents chat app (staff)"]
 
     subgraph EXT["External providers"]
         PAY[Payment provider]
         CAL["Calendar and video meetings"]
         SOC["Social media, LinkedIn and paid ads"]
         CLAUDE["Claude API"]
-        GEMINI["Gemini API (free tier)"]
+        OPENAI["OpenAI API (gpt-6-luna)"]
     end
 
     SOC -->|visitors, through the website| WSVC
@@ -233,9 +235,10 @@ flowchart LR
     LLM -->|open-source models| HLSVC
     ISVC -->|scheduled runs| AGENTS
     WP --> AG1
+    AGWEB -->|"any agent, through the gateway"| AGENTS
     AG1 -->|unreviewed leads| LSVC
     AG2 -->|after approval| SOC
-    AGENTS -->|Gemini Flash-Lite| GEMINI
+    AGENTS -.->|"customer chatbots and automations, paid, owner-approved"| OPENAI
     AG3 -->|open-source models| LLM
 ```
 
@@ -281,7 +284,7 @@ flowchart LR
 
 ## Home lab
 
-How Cloud Run reaches the home network, and what runs there: the open-source models, the workers that serve them, and the IoT network. The agents run in the agents service on Cloud Run, and reach home lab models only through the LLM gateway. Ticket: #410.
+How Cloud Run reaches the home network, and what runs there: the open-source models, the workers that serve them, and the IoT network. The agents run in the agents service on Cloud Run. For now they call the home lab's Ollama directly, through the relay VM and the tunnel (#538); once the LLM gateway and the home lab service exist, they reach home lab models only through them (#312). Ticket: #410.
 
 ```mermaid
 flowchart LR
@@ -303,6 +306,7 @@ flowchart LR
     end
 
     AGENTS -->|open-source models| LLM
+    AGENTS -.->|"for now, #538"| EG
     LLM --> HLSVC
     HLSVC --> EG -->|IAP| CE
     CE <--> RSSH
@@ -353,8 +357,8 @@ Each flow, traced through the nodes it uses. Steps done by a person are marked "
 4. **Delivery.** Claude Code skills and subagents work in the client repos, created from the client template. Actions runs the QA pipelines, the Claude review and the Cost check, then deploys through Terraform to the client's dev project, and after the client's acceptance and an approval, to their prod project. Access to the client's identity, network, version control and documents is granted for the engagement and recorded in the admin service.
 5. **Managed service or offboarding.** A managed-hosting client's services run in their prod project as a managed service, with uptime checks and support billed monthly. Each month a scheduled workflow sends the client a report (requests delivered, allowance used, uptime and their project's cloud costs from the client cost data) by email and in the portal. A client can run the data export job at any time to get their code and data. At offboarding the repos and projects are transferred to the client and our access is removed.
 6. **Platform deployment.** A merge to `develop` deploys consultancy-dev, and a merged release PR to `main` deploys consultancy-prod, through Workload Identity Federation and Terraform, with images from Artifact Registry. Terraform state lives in consultancy-admin.
-7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run the open-source models; the LLM gateway uses them, or the Claude API, by config.
-8. **Agent runs.** Every agent runs in the agents service on Cloud Run, built with ADK for Go on free-tier Gemini Flash-Lite. Staff start a run, or a scheduled workflow in the integrations service does. An agent that needs an open-source model, such as the image generation agent, reaches it through the LLM gateway. What an agent produces (leads, posts, images, research notes) goes to the service that owns it as a draft, and a person approves it before it is sent or published.
+7. **Home lab jobs.** Cloud Run services reach the home lab only through the home lab service: egress to the relay VM through IAP, then the reverse SSH tunnel to the local APIs. Workers run the open-source models; the LLM gateway uses them, or the Claude API, by config. Until the gateway exists, the agents service reaches the workers' Ollama directly through the relay and the tunnel (#538).
+8. **Agent runs.** Every agent runs in the agents service on Cloud Run, built with ADK for Go, on open-weight models on Ollama (`gpt-oss:20b`): locally, and through the tunnel to the home lab (#536, #538). Customer chatbots and automations will use OpenAI's `gpt-6-luna`, which costs money per call, so the owner approves it first. Staff start a run from the agents chat app (`apps/agents-web`, through the gateway), or a scheduled workflow in the integrations service does. An agent that needs an open-source model, such as the image generation agent, reaches it through the LLM gateway. What an agent produces (leads, posts, images, research notes) goes to the service that owns it as a draft, and a person approves it before it is sent or published.
 9. **Monitoring.** Every service logs to Cloud Logging. Uptime, error and budget alerts reach the owner, and the system monitor dashboard shows the health of every node.
 
 ## Node catalog
@@ -396,7 +400,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 
 | Ticket | Node | Built by |
 |---|---|---|
-| #370 | Keep the GCP organization, billing and budget alerts in Terraform, with the agents' AI API keys in consultancy-agents, a project with no billing | #169, #171, #172, #531 |
+| #370 | Keep the GCP organization, billing and budget alerts in Terraform | #169, #171, #172, #531, #539 |
 | #371 | Run what dev and prod share in the consultancy-admin project: Terraform state, CI identities, and shared operations such as the domain | #169 (`infra/terraform/projects/admin.tf`, `state.tf`) |
 | #372 | Run the internal apps in the consultancy-dev project | #22, #44 |
 | #373 | Run production in the consultancy-prod project | #22, #21, #65 |
@@ -416,7 +420,7 @@ Each node's `epic: system` ticket, and the tickets that build it. A node's ticke
 
 ### Serve the public site and dashboards from Cloud Storage (#382)
 
-The public website (`apps/site`) and the staff app (`apps/staff`) are separate builds. The four staff dashboards are sections of the one staff app, behind IAP ([decisions](decisions.md), 2026-12-10).
+The public website (`apps/site`), the staff app (`apps/staff`) and the agents chat app (`apps/agents-web`) are separate builds. The four staff dashboards are sections of the one staff app, behind IAP ([decisions](decisions.md), 2026-12-10). The agents chat app, where staff talk to any agent, is its own app, also behind IAP ([decisions](decisions.md), 2026-12-20).
 
 | Ticket | Node | Built by |
 |---|---|---|
@@ -426,6 +430,7 @@ The public website (`apps/site`) and the staff app (`apps/staff`) are separate b
 | #386 | Run the integrations dashboard on the workflows service | #299 |
 | #387 | Run the home lab admin dashboard on the home lab service | #309 |
 | #388 | Show every node's health on the system monitor dashboard | #300, #201 |
+| #558 | Run the agents chat app for staff on the agents service | #557 |
 
 ### Run the domain services on Cloud Run (#389)
 

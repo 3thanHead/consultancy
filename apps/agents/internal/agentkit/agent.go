@@ -9,6 +9,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	"github.com/google/jsonschema-go/jsonschema"
 )
 
 // Agent is one agent the service runs. Run takes the agent's own JSON input
@@ -22,6 +24,8 @@ type Agent interface {
 type Info struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// Input is the JSON Schema of a run's input (see InputSchema).
+	Input *jsonschema.Schema `json:"input"`
 }
 
 // InputError is a problem with a run's input; the caller gets a 400 with its

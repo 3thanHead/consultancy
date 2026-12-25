@@ -1,0 +1,45 @@
+/*
+ * Link & Signal design tokens (docs/brand). Every colour and font on the
+ * site comes from here; components use the role tokens, never the literals.
+ *
+ * Contrast (WCAG): Ink on Cool White 16.96:1, Ink on Mist 14.08:1, navy on
+ * Signal Orange 6.26:1, Cool White on Deep Navy 16.96:1, Slate on Cool White
+ * 7.24:1, Slate on Mist 6.01:1, Mist on Deep Navy 14.08:1, orange on Deep
+ * Navy 6.26:1. Orange on Cool White is only 2.71:1, so orange is never used
+ * for text or focus rings on light surfaces.
+ */
+:root {
+  /* The four brand colours. */
+  --color-deep-navy: #111827;
+  --color-cool-white: #f8fafc;
+  --color-signal-orange: #ff6b35;
+  --color-mist: #dde6f1;
+  /* Ink is Deep Navy used for body text on light surfaces. */
+  --color-ink: #111827;
+  /* Derived for secondary text and dividers, not brand colours: AA on Cool White and Mist. */
+  --color-slate: #475569;
+  --color-rule: #64748b;
+
+  /* Roles. */
+  --surface: var(--color-cool-white);
+  --surface-dark: var(--color-deep-navy);
+  --panel: var(--color-mist);
+  --text: var(--color-ink);
+  --text-muted: var(--color-slate);
+  --text-on-dark: var(--color-cool-white);
+  --text-muted-on-dark: var(--color-mist);
+  --heading: var(--color-deep-navy);
+  --action: var(--color-signal-orange);
+  --action-text: var(--color-deep-navy);
+  --divider: var(--color-mist);
+  --divider-strong: var(--color-rule);
+  --focus-ring: var(--color-deep-navy);
+  --focus-ring-on-dark: var(--color-signal-orange);
+
+  /* Fonts. Poppins is self-hosted (@fontsource/poppins, SIL OFL); Corbel and
+     Consolas are used only where the visitor has them installed. */
+  --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-body:
+    Corbel, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: Consolas, ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+}

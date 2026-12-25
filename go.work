@@ -3,6 +3,8 @@ go 1.27.5
 use (
 	./apps/agents
 	./apps/gateway
+	./apps/homelab-workers
+	./apps/intake
 	./apps/lead
 	./apps/workflows
 	./packages/go

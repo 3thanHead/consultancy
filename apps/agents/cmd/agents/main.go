@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -20,7 +21,9 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 	"github.com/3thanHead/consultancy/apps/agents/internal/registry"
 	"github.com/3thanHead/consultancy/apps/agents/internal/search"
-	"github.com/3thanHead/consultancy/apps/agents/internal/web"
+	"github.com/3thanHead/consultancy/apps/agents/internal/usage"
+	"github.com/3thanHead/consultancy/apps/agents/internal/usage/postgres"
+	"github.com/3thanHead/consultancy/apps/agents/internal/webpage"
 	"github.com/3thanHead/consultancy/packages/go/config"
 	"github.com/3thanHead/consultancy/packages/go/logging"
 	"github.com/3thanHead/consultancy/packages/go/server"
@@ -39,20 +42,26 @@ func main() {
 // web, search, the consultancy's docs and the lead service), then each
 // agent from those, then the registry that runs them.
 func run(cfg config.Config, log *slog.Logger) error {
+	modelName := config.String("AGENTS_MODEL", "fake")
 	base, err := llm.New(context.Background(), llm.Config{
-		Kind:         config.String("AGENTS_MODEL", "fake"),
-		GeminiModel:  config.String("GEMINI_MODEL", llm.DefaultGeminiModel),
-		GeminiAPIKey: config.SecretString("GEMINI_API_KEY", ""),
+		Model:         modelName,
+		OllamaURL:     config.String("AGENTS_OLLAMA_URL", llm.DefaultOllamaURL),
+		OllamaAPIKey:  config.SecretString("AGENTS_OLLAMA_API_KEY", ""),
+		OllamaTimeout: config.Duration("AGENTS_OLLAMA_TIMEOUT", llm.DefaultOllamaTimeout),
+		OpenAIURL:     config.String("AGENTS_OPENAI_URL", llm.DefaultOpenAIURL),
+		OpenAIAPIKey:  config.SecretString("AGENTS_OPENAI_API_KEY", ""),
+		OpenAITimeout: config.Duration("AGENTS_OPENAI_TIMEOUT", llm.DefaultOpenAITimeout),
 	})
 	if err != nil {
 		return fmt.Errorf("model: %w", err)
 	}
 	perMinute := config.Int("AGENTS_MAX_REQUESTS_PER_MINUTE", 10)
 	perDay := config.Int("AGENTS_MAX_REQUESTS_PER_DAY", 400)
-	model := llm.Limit(base, perMinute, perDay)
-	log.Info("agents model", "model", model.Name(), "max_per_minute", perMinute, "max_per_day", perDay)
+	// Every call's tokens are counted, for the session the run is part of.
+	model := llm.Limit(usage.Count(base, modelName), perMinute, perDay)
+	log.Info("agents model", "setting", modelName, "model", model.Name(), "max_per_minute", perMinute, "max_per_day", perDay)
 
-	fetcher := web.NewFetcher(web.FetcherConfig{
+	fetcher := webpage.NewFetcher(webpage.FetcherConfig{
 		UserAgent: config.String("AGENTS_USER_AGENT", "ConsultancyBot/0.1"),
 		Timeout:   config.Duration("AGENTS_FETCH_TIMEOUT", 10*time.Second),
 	})
@@ -68,6 +77,39 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	log.Info("agents docs", "dir", docsDir, "services", docs.Services)
 	leadStore := lead.NewClient(config.String("LEAD_URL", "http://localhost:8082"))
+	// AGENTS_SEARCH picks web search: "langsearch" searches the whole web
+	// with LangSearch, free within a daily allowance, with a key (#568);
+	// "osm" searches OpenStreetMap, which is free and needs no key (#529);
+	// "none" (the default) has no search, so a leads run checks the companies
+	// in its brief.
+	searchKind := config.String("AGENTS_SEARCH", "none")
+	var searcher search.Searcher
+	switch searchKind {
+	case "none":
+		searcher = search.Unavailable{}
+	case "langsearch":
+		key := config.SecretString("AGENTS_LANGSEARCH_API_KEY", "")
+		if !key.IsSet() {
+			return errors.New("AGENTS_SEARCH=langsearch needs AGENTS_LANGSEARCH_API_KEY (agents README, \"Web search\")")
+		}
+		if searcher, err = search.NewLangSearch(search.LangSearchConfig{
+			URL:     config.String("AGENTS_LANGSEARCH_URL", search.DefaultLangSearchURL),
+			APIKey:  key,
+			Timeout: config.Duration("AGENTS_SEARCH_TIMEOUT", 45*time.Second),
+		}); err != nil {
+			return err
+		}
+	case "osm":
+		searcher = search.NewOSM(search.OSMConfig{
+			NominatimURL: config.String("AGENTS_OSM_NOMINATIM_URL", search.DefaultNominatimURL),
+			OverpassURLs: strings.Split(config.String("AGENTS_OSM_OVERPASS_URLS", strings.Join(search.DefaultOverpassURLs, ",")), ","),
+			UserAgent:    config.String("AGENTS_USER_AGENT", "ConsultancyBot/0.1"),
+			Timeout:      config.Duration("AGENTS_SEARCH_TIMEOUT", 45*time.Second),
+		})
+	default:
+		return fmt.Errorf("AGENTS_SEARCH=%q: use none, langsearch or osm", searchKind)
+	}
+	log.Info("agents search", "search", searchKind)
 
 	helloAgent, err := hello.New(model)
 	if err != nil {
@@ -75,7 +117,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 	leadsAgent, err := leads.New(leads.Config{
 		Model:     model,
-		Search:    search.NewGemini(model),
+		Search:    searcher,
 		Fetch:     fetcher,
 		Leads:     leadStore,
 		Knowledge: docs,
@@ -88,5 +130,28 @@ func run(cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
-	return server.Run(cfg, log, httpapi.NewRouter(agents, log))
+	sessions, closeSessions, ready, err := newSessionStore(context.Background(), cfg, config.String("AGENTS_STORE", "memory"))
+	if err != nil {
+		return fmt.Errorf("agents store: %w", err)
+	}
+	defer closeSessions()
+	return server.Run(cfg, log, httpapi.NewRouter(agents, sessions, log), ready...)
+}
+
+// newSessionStore returns where each session's token total is kept, as
+// AGENTS_STORE says: "memory" (the default, lost on restart) or "postgres",
+// the agents database on the server in DATABASE_URL. With postgres, it also
+// returns a /readyz check that pings the database.
+func newSessionStore(ctx context.Context, cfg config.Config, kind string) (usage.Store, func(), []server.Check, error) {
+	switch kind {
+	case "memory":
+		return usage.NewMemoryStore(), func() {}, nil, nil
+	case "postgres":
+		s, err := postgres.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return s, s.Close, []server.Check{s.Ping}, nil
+	}
+	return nil, nil, nil, fmt.Errorf(`AGENTS_STORE is %q: use "memory" or "postgres"`, kind)
 }

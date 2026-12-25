@@ -17,5 +17,17 @@
       "Bash(gcloud billing*)",
       "Bash(gcloud * add-iam-policy-binding*)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/skills/session-board/scripts/board.sh\"; [ -x \"$f\" ] && \"$f\" show --brief --hook || true"
+          }
+        ]
+      }
+    ]
   }
 }

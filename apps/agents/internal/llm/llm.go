@@ -1,51 +1,98 @@
 // Package llm picks the language model every agent uses: a fake one by
-// default, so the agents run locally and in tests with no key or network, or
-// Gemini.
+// default, so the agents run locally and in tests with no key or network,
+// an open-weight model on Ollama (local or on the home lab), or one from a
+// hosted OpenAI-compatible API. Nothing switches between them by itself.
 package llm
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"google.golang.org/adk/model"
-	"google.golang.org/adk/model/gemini"
-	"google.golang.org/genai"
 
 	"github.com/3thanHead/consultancy/packages/go/config"
 )
 
-// DefaultGeminiModel is the free-tier Flash-Lite model (#521).
-const DefaultGeminiModel = "gemini-3.1-flash-lite"
+// Ollama's defaults: its own address, and gpt-oss-20b, the model the owner
+// tests agents on locally (it runs on a 12 GB GPU, partly on the CPU).
+const (
+	DefaultOllamaURL     = "http://localhost:11434"
+	DefaultOllamaModel   = "gpt-oss:20b"
+	DefaultOllamaTimeout = 3 * time.Minute
+)
+
+// DefaultOpenAIURL is OpenAI's API. AGENTS_OPENAI_URL points the adapter at
+// another OpenAI-compatible API instead.
+const DefaultOpenAIURL = "https://api.openai.com/v1"
+
+// DefaultOpenAITimeout caps one call to a hosted API.
+const DefaultOpenAITimeout = 2 * time.Minute
 
 // Config chooses the model.
 type Config struct {
-	// Kind is "fake" (the default) or "gemini".
-	Kind         string
-	GeminiModel  string
-	GeminiAPIKey config.Secret
+	// Model is AGENTS_MODEL: "fake" (the default), "ollama/<model>" or
+	// "openai/<model>", such as "ollama/gpt-oss-agents" or
+	// "openai/gpt-6-luna". Plain "ollama" means DefaultOllamaModel. A hosted
+	// model is always named, because every call can cost money.
+	Model string
+	// OllamaURL is Ollama's address, without /v1.
+	OllamaURL string
+	// OllamaAPIKey is a bearer token, for a proxy in front of Ollama (#311).
+	OllamaAPIKey config.Secret
+	// OllamaTimeout caps one model call.
+	OllamaTimeout time.Duration
+	// OpenAIURL is a hosted OpenAI-compatible API's root, usually ending in /v1.
+	OpenAIURL    string
+	OpenAIAPIKey config.Secret
+	// OpenAITimeout caps one model call.
+	OpenAITimeout time.Duration
 }
 
-// New returns the model that cfg.Kind names.
+// New returns the model that cfg.Model names.
 func New(ctx context.Context, cfg Config) (model.LLM, error) {
-	switch cfg.Kind {
+	provider, name, _ := strings.Cut(cfg.Model, "/")
+	switch provider {
 	case "", "fake":
+		if name != "" {
+			break
+		}
 		return Fake{}, nil
-	case "gemini":
-		if !cfg.GeminiAPIKey.IsSet() {
-			return nil, errors.New("AGENTS_MODEL is gemini but GEMINI_API_KEY is not set")
+	case "ollama":
+		if name == "" {
+			name = DefaultOllamaModel
 		}
-		if cfg.GeminiModel == "" {
-			return nil, errors.New("AGENTS_MODEL is gemini but GEMINI_MODEL is empty")
+		if cfg.OllamaURL == "" {
+			return nil, fmt.Errorf("AGENTS_MODEL is %s but AGENTS_OLLAMA_URL is empty", cfg.Model)
 		}
-		m, err := gemini.NewModel(ctx, cfg.GeminiModel, &genai.ClientConfig{
-			APIKey:  cfg.GeminiAPIKey.Reveal(),
-			Backend: genai.BackendGeminiAPI,
+		root := strings.TrimRight(cfg.OllamaURL, "/")
+		return NewOpenAI(OpenAIConfig{
+			Provider:   "ollama",
+			BaseURL:    root + "/v1",
+			OllamaRoot: root,
+			Model:      name,
+			APIKey:     cfg.OllamaAPIKey,
+			Timeout:    cfg.OllamaTimeout,
 		})
-		if err != nil {
-			return nil, fmt.Errorf("gemini: %w", err)
+	case "openai":
+		if name == "" {
+			return nil, errors.New("AGENTS_MODEL is openai without a model: name one, such as openai/gpt-6-luna")
 		}
-		return m, nil
+		if !cfg.OpenAIAPIKey.IsSet() {
+			return nil, fmt.Errorf("AGENTS_MODEL is %s but AGENTS_OPENAI_API_KEY is not set", cfg.Model)
+		}
+		if cfg.OpenAIURL == "" {
+			return nil, fmt.Errorf("AGENTS_MODEL is %s but AGENTS_OPENAI_URL is empty", cfg.Model)
+		}
+		return NewOpenAI(OpenAIConfig{
+			Provider: "openai",
+			BaseURL:  cfg.OpenAIURL,
+			Model:    name,
+			APIKey:   cfg.OpenAIAPIKey,
+			Timeout:  cfg.OpenAITimeout,
+		})
 	}
-	return nil, fmt.Errorf(`AGENTS_MODEL is %q: use "fake" or "gemini"`, cfg.Kind)
+	return nil, fmt.Errorf(`AGENTS_MODEL is %q: use "fake", "ollama/<model>" or "openai/<model>"`, cfg.Model)
 }

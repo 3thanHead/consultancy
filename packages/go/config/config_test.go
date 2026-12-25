@@ -31,3 +31,17 @@ func TestLoadOverrides(t *testing.T) {
 		t.Errorf("Env = %q, want production", cfg.Env)
 	}
 }
+
+func TestAddr(t *testing.T) {
+	for _, tc := range []struct{ host, want string }{
+		{"", ":9999"},
+		{"127.0.0.1", "127.0.0.1:9999"},
+		{"::1", "[::1]:9999"},
+	} {
+		t.Setenv("LISTEN_HOST", tc.host)
+		t.Setenv("PORT", "")
+		if got := Load("test", 9999).Addr(); got != tc.want {
+			t.Errorf("LISTEN_HOST=%q: Addr() = %q, want %q", tc.host, got, tc.want)
+		}
+	}
+}

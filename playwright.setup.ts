@@ -2,6 +2,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FullConfig } from "@playwright/test";
 
+// Services whose /readyz needs something outside the local stack, so waiting
+// for it would block every test: wait only until they're up (/healthz).
+// homelab-workers is ready only when Ollama runs on this machine.
+const upIsEnough = new Set(["homelab-workers"]);
+
 // Every Go service's readiness URL, on the default port its main.go passes to
 // config.Load, so a new service needs no change to this file.
 function serviceURLs(): string[] {
@@ -11,7 +16,8 @@ function serviceURLs(): string[] {
     if (!dir.isDirectory() || !existsSync(main)) return [];
     const port = readFileSync(main, "utf8").match(/config\.Load\("[^"]+",\s*(\d+)\)/)?.[1];
     if (!port) throw new Error(`${main} doesn't call config.Load with a port`);
-    return [`http://localhost:${port}/readyz`];
+    const check = upIsEnough.has(dir.name) ? "healthz" : "readyz";
+    return [`http://localhost:${port}/${check}`];
   });
 }
 

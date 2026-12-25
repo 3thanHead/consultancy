@@ -19,10 +19,13 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ├── apps/                # everything that runs: one folder per project
 │   ├── agents/          # Go: every AI agent, built with ADK
 │   ├── gateway/         # Go: public API, proxies to internal services
+│   ├── homelab-workers/ # Go: on a home lab worker, Ollama behind a token
+│   ├── intake/          # Go: the site's intake form, which makes leads
 │   ├── lead/            # Go: leads: source, stage, company and contact
 │   ├── workflows/       # Go: business process state machine
 │   ├── site/            # web: the public website
-│   └── staff/           # web: the staff dashboards
+│   ├── staff/           # web: the staff dashboards
+│   └── agents-web/      # web: chat with the agents, for staff
 ├── packages/            # code shared by two or more apps
 │   └── go/              # Go library (config, logging, server)
 ├── infra/docker/        # shared image builds: go.Dockerfile, web.Dockerfile
@@ -32,6 +35,7 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 ├── docs/initial-architecture.md # the original whiteboards (Mermaid)
 ├── docs/business-process.md  # client journey, request pipeline, revenue model
 ├── docs/decisions.md    # why the platform is built the way it is
+├── docs/brand/          # the Link & Signal brand: logo files, colours, type
 ├── .claude/skills/      # Claude Code project skills
 ├── .github/workflows/   # CI
 ├── docker-compose.yml
@@ -39,12 +43,14 @@ Consultancy platform: finds leads, books appointments, handles contract e-signat
 └── Makefile
 ```
 
+The public site and everything we publish use the Link & Signal brand: its logo files, colours, type and usage rules are in [docs/brand](docs/brand/README.md).
+
 Everything that runs is a project in `apps/`, and everything shared is in `packages/` ([decisions](docs/decisions.md), 2026-12-12). The manifest says what a project is: a `go.mod` makes it a Go service, a `package.json` a web app. Names are unique across `apps/`:
 
 | Kind | Folder | Examples |
 |---|---|---|
 | Go service on Cloud Run | `apps/<name>/` | gateway, workflows, lead, website, portal, admin, homelab |
-| Web app on Cloud Storage | `apps/<name>/`, or `apps/<service>-web/` when a service has that name | site (the public website), staff (one app for every staff dashboard), portal-web |
+| Web app on Cloud Storage | `apps/<name>/`, or `apps/<service>-web/` when a service has that name | site (the public website), staff (one app for every staff dashboard), agents-web (chat with the agents), portal-web |
 | AI agent (ADK for Go) | `apps/agents/internal/agents/<name>/`, all in one agents app | hello, leads |
 | Code that runs on the home lab | `apps/homelab-<part>/` | homelab-tunnel, homelab-workers |
 | Go shared by two or more services | `packages/go/` | config, logging, server |
@@ -66,11 +72,12 @@ cp .env.example .env  # optional; make loads it
 make dev            # all services + web apps, Ctrl-C stops all
                     #   site     http://localhost:5173 (each app sets its own port)
                     #   staff    http://localhost:5174
+                    #   agents   http://localhost:5175 (agents-web)
                     #   gateway  http://localhost:8080
 
 make help           # list all commands
 make run-workflows  # run a single service (:8081)
-make up             # optional: full stack + Postgres in Docker (site on :3000, staff on :3001); needs psql
+make up             # optional: full stack + Postgres in Docker (site on :3000, staff on :3001, agents-web on :3002; agents on the AGENTS_MODEL in .env); needs psql
 make ci             # lint + test + build + security (same as CI on every PR)
 ```
 
@@ -180,7 +187,7 @@ Setup (once, by the owner): the workflow's own token can't edit a user-owned pro
 
 Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terraform.yml) plans every PR that touches `infra/terraform/`. Each root applies from one branch only: a merge to `develop` applies `environments/dev`, and a merge to `main` applies the shared `projects` root and `environments/prod`. Every other run plans. Each root is a separate job, with its own check and its own PR comment showing its plan. Merging is the approval (into `develop` for dev, the release PR into `main` for the shared root), so every infrastructure PR must show its plan and cost. Each apply runs the exact plan it prints, and refuses a plan that deletes or replaces anything unless the workflow is run by hand with **allow_destroy** ticked. A weekly scheduled run fails if any root has drifted from its code (`main` for `projects` and prod, `develop` for dev).
 
-- `infra/terraform/projects/` is the shared root. It holds the admin project (`consultancy-admin-960073`), one GCP project per environment (`consultancy-dev-960073` and `consultancy-prod-960073`), the agents' project for AI APIs, with no billing (`consultancy-agents-960073`, see "Gemini API key"), the domain's DNS zones (see "Domain and DNS"), a $1/month budget alert, Terraform's service accounts, GitHub's keyless sign-in, and the state bucket. The admin project holds what the consultancy runs once and shares between dev and prod: what Terraform runs on, and shared operations such as the domain and its DNS. What runs per environment (services, databases, secrets) stays in dev and prod.
+- `infra/terraform/projects/` is the shared root. It holds the admin project (`consultancy-admin-960073`), one GCP project per environment (`consultancy-dev-960073` and `consultancy-prod-960073`), the domain's DNS zones (see "Domain and DNS"), a $1/month budget alert, Terraform's service accounts, GitHub's keyless sign-in, and the state bucket. The admin project holds what the consultancy runs once and shares between dev and prod: what Terraform runs on, and shared operations such as the domain and its DNS. What runs per environment (services, databases, secrets) stays in dev and prod.
 - `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both), and the `database-url` secret in Secret Manager (see "Database connection strings").
 
 Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
@@ -189,7 +196,7 @@ Resources are added when they are needed, not as placeholders. See [.claude/skil
 
 | Service account | Can do | Used by |
 |---|---|---|
-| `terraform-shared` | Owner of the admin, dev, prod and agents projects; links billing and manages the budget | CI applies of `projects`, from `main` only |
+| `terraform-shared` | Owner of the admin, dev and prod projects; links billing and manages the budget | CI applies of `projects`, from `main` only |
 | `terraform-dev` | Owner of the dev project; writes only the `environments/dev/` state | CI applies of `environments/dev`, from `develop` only |
 | `terraform-prod` | Owner of the prod project; writes only the `environments/prod/` state | CI applies of `environments/prod`, from `main` only |
 | `terraform-plan` | Reads everything, changes nothing | Pull requests, drift checks, and the people in `admins` |
@@ -247,20 +254,7 @@ The free tier covers 6 active secret versions across the billing account, so aft
 
 ### Gemini API key
 
-The agents use the Gemini API on its free tier only (`AGENTS_MODEL=gemini`). Gemini bills the project an API key comes from, so the key comes from `consultancy-agents-960073`, a project with **no billing account**. There, going over the free limits gets rate-limit errors (429), never charges, whatever billing the other projects have. Terraform creates the project and enables the API (`infra/terraform/projects/agents.tf`), and its plan fails if a billing account is ever linked to it. Terraform doesn't make the key, so its value never lands in Terraform state or in git. Admins can create and rotate keys there, and do nothing else (`roles/serviceusage.apiKeysAdmin`).
-
-To create a key, after the `projects` root has applied, sign in as yourself (`make auth` impersonates the read-only planner):
-
-```sh
-gcloud config unset auth/impersonate_service_account
-gcloud billing projects describe consultancy-agents-960073   # must say billingEnabled: false
-gcloud services api-keys create --project=consultancy-agents-960073 --display-name=agents \
-  --api-target=service=generativelanguage.googleapis.com
-gcloud services api-keys get-key-string KEY_ID --project=consultancy-agents-960073   # KEY_ID from the line above
-make auth   # back to the planner
-```
-
-Put the key string in `.env` as `GEMINI_API_KEY` (never in git), and restart the agents service. The key works only for the Gemini API. To rotate it, create a new key, switch `.env` to it, then delete the old one with `gcloud services api-keys delete`.
+There is none, and the agents no longer support Gemini: it was removed from the code on 2026-12-20, and the hosted model for customer work is OpenAI's `gpt-6-luna` (agents README, "The model"). The unbilled project that held the old key, `consultancy-agents-960073`, was removed (#539). **Never create a Gemini key in the admin, dev or prod project**: Gemini bills the project a key comes from, and those three have billing. See decisions.md (2026-12-13) for how the old setup worked.
 
 ### Domain and DNS
 

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"google.golang.org/adk/model"
 
 	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
@@ -24,7 +25,7 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/lead"
 	"github.com/3thanHead/consultancy/apps/agents/internal/llm"
 	"github.com/3thanHead/consultancy/apps/agents/internal/search"
-	"github.com/3thanHead/consultancy/apps/agents/internal/web"
+	"github.com/3thanHead/consultancy/apps/agents/internal/webpage"
 )
 
 const (
@@ -43,10 +44,11 @@ const (
 type Agent struct {
 	model  model.LLM
 	search search.Searcher
-	fetch  *web.Fetcher
+	fetch  *webpage.Fetcher
 	leads  lead.Store
 	know   knowledge.Base
 	limits Limits
+	input  *jsonschema.Schema // of Input, for Info
 	// instruction is the system instruction, prompts/instruction.md with
 	// the docs in it. The docs are read at startup, so it's rendered once.
 	instruction string
@@ -56,7 +58,7 @@ type Agent struct {
 type Config struct {
 	Model     model.LLM
 	Search    search.Searcher
-	Fetch     *web.Fetcher
+	Fetch     *webpage.Fetcher
 	Leads     lead.Store
 	Knowledge knowledge.Base
 	// Limits defaults to DefaultLimits.
@@ -81,37 +83,67 @@ func New(cfg Config) (*Agent, error) {
 	return &Agent{
 		model: cfg.Model, search: cfg.Search, fetch: cfg.Fetch, leads: cfg.Leads,
 		know: cfg.Knowledge, limits: cfg.Limits, instruction: instruction,
+		input: inputSchema(cfg.Knowledge.Services),
 	}, nil
+}
+
+// inputSchema describes Input, with the limits parseInput checks and the
+// services a run can be limited to.
+func inputSchema(services []string) *jsonschema.Schema {
+	s := agentkit.InputSchema[Input]()
+	p := s.Properties
+	p["criteria"].MaxLength = jsonschema.Ptr(maxCriteriaLen)
+	p["location"].MaxLength = jsonschema.Ptr(maxLocationLen)
+	for _, list := range []string{"industries", "services"} {
+		p[list].MaxItems = jsonschema.Ptr(maxListItems)
+		p[list].Items.MaxLength = jsonschema.Ptr(maxItemLen)
+	}
+	for _, name := range services {
+		p["services"].Items.Enum = append(p["services"].Items.Enum, name)
+	}
+	p["max_leads"].Minimum = jsonschema.Ptr(1.0)
+	p["max_leads"].Maximum = jsonschema.Ptr(float64(maxLeads))
+	p["companies"].MaxItems = jsonschema.Ptr(maxCompanies)
+	p["companies"].Items.Properties["name"].MaxLength = jsonschema.Ptr(maxNameLen)
+	p["companies"].Items.Properties["website"].MaxLength = jsonschema.Ptr(maxWebsiteLen)
+	p["thinking"].Enum = []any{"off", "low", "medium", "high"}
+	// Most runs need only criteria, location and max_leads.
+	agentkit.Advanced(s, "industries", "services", "companies", "dry_run", "thinking")
+	return s
 }
 
 // Input is a run's input: the brief. Every field is optional.
 type Input struct {
 	// Criteria describe who to look for, in plain words.
-	Criteria   string   `json:"criteria"`
-	Location   string   `json:"location"`
-	Industries []string `json:"industries"`
+	Criteria   string   `json:"criteria" jsonschema:"Who to look for, in plain words."`
+	Location   string   `json:"location" jsonschema:"Where the companies are, such as a city and state."`
+	Industries []string `json:"industries" jsonschema:"Industries to look in."`
 	// Services limits the run to these services from services.md.
-	Services []string `json:"services"`
+	Services []string `json:"services" jsonschema:"Only find companies that need these services. Leave empty for any."`
 	// MaxLeads is how many leads to find: 1 to 10, 5 if not given.
-	MaxLeads int `json:"max_leads"`
+	MaxLeads int `json:"max_leads" jsonschema:"How many leads to find: 1 to 10, 5 if left empty."`
 	// Companies are checked first, before searching.
-	Companies []Company `json:"companies"`
+	Companies []Company `json:"companies" jsonschema:"Companies to check first, before searching."`
 	// DryRun finds and reports leads but saves none, and doesn't use the
 	// lead service at all.
-	DryRun bool `json:"dry_run"`
+	DryRun bool `json:"dry_run" jsonschema:"Find and report leads, but save none."`
+	// Thinking is how much the model thinks before each step: off (the
+	// default), low, medium or high.
+	Thinking string `json:"thinking" jsonschema:"How much the model thinks before each step: off (the default), low, medium or high."`
 }
 
 // Company is a company to check.
 type Company struct {
-	Name    string `json:"name"`
-	Website string `json:"website"`
+	Name    string `json:"name" jsonschema:"The company's name."`
+	Website string `json:"website" jsonschema:"Its website."`
 }
 
 // Output is a run's output.
 type Output struct {
 	Leads []Lead `json:"leads"`
-	// Summary is the agent's own summary for staff: what it searched, and
-	// the companies it passed over and why.
+	// PassedOver is every company the agent looked at and didn't save.
+	PassedOver []Passed `json:"passed_over"`
+	// Summary is the agent's own short summary for staff.
 	Summary string `json:"summary"`
 	// Stopped says why the run stopped before the agent finished, if it did.
 	Stopped string `json:"stopped,omitempty"`
@@ -120,10 +152,13 @@ type Output struct {
 
 // Lead is a company the agent found.
 type Lead struct {
-	Name     string   `json:"name"`
-	Website  string   `json:"website"`
-	Domain   string   `json:"domain"`
-	Service  string   `json:"service"`
+	Name    string `json:"name"`
+	Website string `json:"website"`
+	Domain  string `json:"domain"`
+	Service string `json:"service"`
+	// Quote is the words on its site that show it needs the service. They
+	// were checked against the pages the agent read.
+	Quote    string   `json:"quote"`
 	Why      string   `json:"why_it_fits"`
 	Evidence []string `json:"evidence"`
 	// Outcome is added (saved to the lead service) or candidate (dry run).
@@ -148,6 +183,7 @@ func (a *Agent) Info() agentkit.Info {
 	return agentkit.Info{
 		Name:        "leads",
 		Description: "Searches the web for companies that fit the consultancy's services, reads their websites, and saves good fits as unreviewed leads.",
+		Input:       a.input,
 	}
 }
 
@@ -172,7 +208,26 @@ func (a *Agent) Run(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	summary, err := agentkit.RunText(ctx, runner, msg)
+	conv := agentkit.NewConversation(runner)
+	summary, err := conv.Send(ctx, msg)
+	// A small model sometimes ends its turn with an empty reply, partway
+	// through. It's asked once to carry on; if it ends empty again, Stopped
+	// says so, rather than the run looking finished.
+	if _, spent := r.budget.Spent(); err == nil && !spent && strings.TrimSpace(summary) == "" {
+		r.mu.Lock()
+		pending := r.pending
+		r.mu.Unlock()
+		nudge, nerr := prompts.Render("carry_on.md", struct{ Pending string }{pending})
+		if nerr != nil {
+			return nil, nerr
+		}
+		summary, err = conv.Send(ctx, nudge)
+		if err == nil && strings.TrimSpace(summary) == "" {
+			r.mu.Lock()
+			r.stopf("the model stopped without finishing, twice")
+			r.mu.Unlock()
+		}
+	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -193,8 +248,8 @@ func stopReason(err error) string {
 
 func notes(in Input, l Lead) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Found by the leads agent (AI-drafted, not reviewed).\nService: %s\nWhy it fits: %s\nEvidence: %s",
-		l.Service, l.Why, strings.Join(l.Evidence, " "))
+	fmt.Fprintf(&b, "Found by the leads agent (AI-drafted, not reviewed).\nService: %s\nIts site says: \"%s\"\nWhy it fits: %s\nEvidence: %s",
+		l.Service, l.Quote, l.Why, strings.Join(l.Evidence, " "))
 	if in.Criteria != "" {
 		fmt.Fprintf(&b, "\nBrief: %s", in.Criteria)
 	}
@@ -206,7 +261,7 @@ func notes(in Input, l Lead) string {
 
 func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 	var in Input
-	shape := `{"criteria": "...", "location": "...", "industries": ["..."], "services": ["..."], "max_leads": 5, "companies": [{"name": "...", "website": "..."}], "dry_run": false}`
+	shape := `{"criteria": "...", "location": "...", "industries": ["..."], "services": ["..."], "max_leads": 5, "companies": [{"name": "...", "website": "..."}], "dry_run": false, "thinking": "off"}`
 	if len(raw) == 0 || string(raw) == "null" {
 		raw = json.RawMessage(`{}`)
 	}
@@ -221,6 +276,12 @@ func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 		return in, agentkit.Invalid("location must be at most %d characters", maxLocationLen)
 	}
 	var err error
+	if in.Thinking == "" {
+		in.Thinking = "off"
+	}
+	if _, err = agentkit.Thinking(in.Thinking); err != nil {
+		return in, err
+	}
 	if in.Industries, err = cleanList("industries", in.Industries); err != nil {
 		return in, err
 	}
@@ -251,7 +312,7 @@ func (a *Agent) parseInput(raw json.RawMessage) (Input, error) {
 		if c.Website == "" || len(c.Website) > maxWebsiteLen {
 			return in, agentkit.Invalid("companies[%d].website must be 1 to %d characters", i, maxWebsiteLen)
 		}
-		if _, err := web.ParseURL(c.Website); err != nil {
+		if _, err := webpage.ParseURL(c.Website); err != nil {
 			return in, agentkit.Invalid("companies[%d].website: %v", i, err)
 		}
 		in.Companies[i] = c

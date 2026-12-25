@@ -1,6 +1,6 @@
 ---
 name: github-review
-description: Open pull requests linked to their tickets (Refs #N in every commit, Closes or Refs in the description), get the Claude review that CI runs on every PR (or review by hand when it skips), fix the important findings and reply to every thread, then leave the PR for the owner. Use when asked to review a PR, add review comments, address or fix review feedback, open or put up a PR, or as the review step after opening a PR.
+description: Open pull requests linked to their tickets (Refs #N in every commit, Closes or Refs in the description, screenshots when it changes the UI), get the Claude review that CI runs on every PR (or review by hand when it skips), fix the important findings and reply to every thread, then leave the PR for the owner. Use when asked to review a PR, add review comments, address or fix review feedback, open or put up a PR, or as the review step after opening a PR.
 ---
 
 # Pull request review
@@ -12,7 +12,7 @@ Run this after opening a PR, or when asked to review one. Open a PR only when th
 **Release PRs (`develop` → `main`) get no review.** Their code was already reviewed in its own PR into `develop`, so the CI review skips them, and you don't post findings or review comments on them. They get the Release QA check (the Playwright suite) instead: if it fails, the PR is back in draft; read its comment and fix the failing tests on `develop`, never by marking the PR ready. `review.sh post` refuses a PR into `main`. Step 0 (ticket links) still applies.
 
 - **Repo:** `3thanHead/consultancy`. PRs always go into `develop`: open them with `gh pr create --base develop`, because the repo's default branch is `main` and `gh` targets it otherwise. The only exception: when the owner explicitly says "open PR to main", open a release PR from `develop` into `main` (`gh pr create --base main --head develop`), never from a feature branch.
-- **Script:** [scripts/review.sh](scripts/review.sh) (Bash with `gh` and `jq`) posts a manual review, lists the threads and replies to them.
+- **Scripts:** [scripts/review.sh](scripts/review.sh) (Bash with `gh` and `jq`) posts a manual review, lists the threads and replies to them; [scripts/screenshots.sh](scripts/screenshots.sh) uploads screenshots for the PR description (step 0b).
 
 ## 0. Open the PR linked to its tickets
 
@@ -26,6 +26,27 @@ Every PR is tied to the board tickets it works on, so each issue shows the PR an
 - **Find the numbers first:** use the `github-project` skill's board snapshot. If a change has no ticket, ask whether to create one (in Backlog) rather than leaving it unlinked.
 - **The default branch is `main`, and PRs go into `develop`.** Because of that, `Closes #N` neither closes the issue nor adds the PR to the issue's Development panel when the PR merges into `develop`. Until the ticket is moved to Done, the timeline links are what connect the issue to the PR. The Board status workflow moves the tickets the PR closes: In Review when the PR opens, QA when it merges (tickets it only `Refs` keep their status), and a release only comments on its tickets: Done is set by hand (or a separate QA process) after QA, so use `Closes` only for tickets the PR finishes. If the workflow is skipped (no `PROJECT_TOKEN` secret), move them with the `github-project` skill.
 - **Don't rewrite pushed commits** just to add a reference. Put the missing `Refs #N` in the PR description and in later commits.
+
+## 0b. Add screenshots when the PR changes the UI
+
+A PR that changes what a user sees in a web app (a page, component, style, image or `index.html` under `apps/<app>/`) shows it in its description, so the owner can review it without running it. A PR that changes only code behind the screen, tests or docs needs none.
+
+- **What to capture:** each page or state the PR adds or changes, at desktop (1280×800) and mobile (iPhone 13, 390×844), at 2× or 3× pixel density so text stays sharp when GitHub scales the image down; a 1× screenshot looks blurry there. Capture the states the change is about: an empty list, an error, a filled form, a keyboard focus ring. For a change to an existing screen, add a before shot too.
+- **Only fake data: the repo is public, and so is every screenshot.** Capture the local stack with its fake or local implementations and data you made up. Never show a real lead, person, email address, client name, token or anything from the owner's own accounts. Look at every image before you upload it.
+- **Capture** from your worktree's dev server (`make web-dev APP=<app>` under the `stack` lock, or `npx vite --port <free port> --strictPort` in `apps/<app>` when the stack is someone else's) with [scripts/capture.mjs](scripts/capture.mjs), which writes `<prefix>-desktop.png` (at 2×) and `<prefix>-mobile.png` (at 3×), full page:
+  ```sh
+  SHOTS=<scratchpad>/shots-<PR>; mkdir -p "$SHOTS"
+  node .claude/skills/github-review/scripts/capture.mjs http://localhost:5173/ "$SHOTS/home"
+  ```
+  It uses the Chromium that `make web-e2e-install` installs; `npx playwright screenshot --device` always uses WebKit, which isn't installed. For before shots, run the same on a dev server started from a worktree on `origin/develop` (another claim's, or a temporary one), or take them before you change anything. For a state that needs clicks or typing, copy the script to an untracked file at the repo root (it must sit inside the repo to find Playwright), add the steps before `page.screenshot`, run it and delete it; keep its `deviceScaleFactor`, and crop a small state with `clip` rather than shrinking the page. Name files `<page>[-<state>][-before]-<desktop|mobile>.png`, and keep them in the scratchpad, never in the repo.
+- **Upload** with [scripts/screenshots.sh](scripts/screenshots.sh) once the PR exists, since the PR number names their folder:
+  ```sh
+  .claude/skills/github-review/scripts/screenshots.sh N "$SHOTS"/*.png --dry-run
+  .claude/skills/github-review/scripts/screenshots.sh N "$SHOTS"/*.png
+  ```
+  It commits them to the `pr-screenshots` branch under `pr-N/`, without touching your worktree or branch, and prints a Markdown image link for each, pinned to that commit. The branch holds only images, runs no CI and is never merged.
+- **Description:** put them in a `## Screenshots` section above the ticket lines, a `###` heading per screen. Under each, a table with a Before column (for a changed screen) and an After column, the desktop shots in one row and the mobile shots in the next. Write each as `<img src="URL" alt="what it shows" width="420">` (200 for mobile): two desktop shots fit side by side, and the high-density images stay sharp at those widths, even on a high-density screen. Add it with the REST PATCH in "Gotchas", keeping the Cost check section, before you start step 2.
+- **Keep them current:** when a review fix or a later push changes the screen, capture and upload again, and replace the links. Same-named files replace the old ones on the branch.
 
 ## 1. Gather context
 
@@ -142,14 +163,14 @@ Reply only in inline threads. Don't post a PR comment that answers the review su
 
 ## 6. Hand off
 
-- Update the PR description if what the PR does changed, and tick its checks.
+- Update the PR description if what the PR does changed, and tick its checks. If the PR changes the UI, check its `## Screenshots` show the screens as they are now (step 0b).
 - Wait for CI with `gh pr checks N --watch`. Your fix push starts a new CI review: read what it posts, and handle any new important findings the same way. Stop after a round with no new important findings.
 - Tell the user:
   - whether the CI review ran or you reviewed by hand;
   - how many findings there were, and of what severity;
   - which were fixed;
   - which are waiting on them;
-  - the PR link.
+  - the PR link, and, for a UI change, that its screenshots are in the description.
 - If the PR adds a migration, ask about running it (step 7).
 
 Then stop. Don't approve, merge or apply infrastructure. The owner reviews and merges, and infrastructure is applied only after the merge (see the `infra` skill).
@@ -169,7 +190,7 @@ For example: "`0002_track_stages.sql` adds the lead stage history. Do you want m
 - **Run only what the owner picks**, then run that environment's check again and report the result. A yes covers the migrations you named, so ask again for later ones.
 - **Why dev waits for the merge:** an applied file never runs again, so a fix made in review wouldn't reach a database that already has it. Before the merge, offer local only, and say you'll ask about dev afterwards. If a file changes after it ran locally, tell the owner the local database needs it redone.
 - **Never offer prod here.** The owner asks for it, after dev has been checked.
-- **Connection strings hold passwords.** Make reads them from `.env`; never `source`, print or paste them. A git worktree has no `.env`, so run the target where the owner's `.env` is, or give them the command.
+- **Connection strings hold passwords.** Make reads them from `.env`; never `source`, print or paste them. A claim's worktree links `.env` from the main checkout (`session-board` skill); another worktree may have no `.env`, so run the target where the owner's `.env` is, or give them the command.
 
 ## Gotchas
 

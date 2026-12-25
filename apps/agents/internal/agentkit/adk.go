@@ -30,18 +30,43 @@ func NewRunner(a agent.Agent) (*runner.Runner, error) {
 }
 
 // RunText sends message to r's agent in a new session, so each run starts
-// with no history, and returns the text of its final reply.
+// with no history, and returns the text of its final reply. With a context
+// from WithStream, it also sends what happens on the way.
 func RunText(ctx context.Context, r *runner.Runner, message string) (string, error) {
+	return NewConversation(r).Send(ctx, message)
+}
+
+// Conversation is one session with a runner's agent: each Send carries on
+// from the last, so a harness can ask a model that stopped early to go on.
+type Conversation struct {
+	r  *runner.Runner
+	id string
+}
+
+// NewConversation starts a session with no history.
+func NewConversation(r *runner.Runner) *Conversation {
+	return &Conversation{r: r, id: "run-" + newID()}
+}
+
+// Send sends message and returns the text of the agent's final reply, as
+// RunText does.
+func (c *Conversation) Send(ctx context.Context, message string) (string, error) {
 	var reply strings.Builder
 	msg := genai.NewContentFromText(message, genai.RoleUser)
-	for event, err := range r.Run(ctx, "api", "run-"+newID(), msg, agent.RunConfig{}) {
+	stream := streamer{emit: streamFrom(ctx)}
+	var cfg agent.RunConfig
+	if stream.emit != nil {
+		cfg.StreamingMode = agent.StreamingModeSSE
+	}
+	for event, err := range c.r.Run(ctx, "api", c.id, msg, cfg) {
 		if err != nil {
 			return "", err
 		}
 		if event.ErrorCode != "" {
 			return "", fmt.Errorf("model error %s: %s", event.ErrorCode, event.ErrorMessage)
 		}
-		if !event.IsFinalResponse() || event.Content == nil {
+		stream.event(event)
+		if event.Partial || !event.IsFinalResponse() || event.Content == nil {
 			continue
 		}
 		for _, p := range event.Content.Parts {
