@@ -11,7 +11,7 @@ description: Manage the "Consultancy" GitHub project board and its issues. Cover
 
 ## Before you start
 
-1. **Check access.** Run `gh auth status`. Board work needs the `project` scope. If it's missing, ask the user to run `gh auth refresh -s project`. It opens a browser, so you can't run it for them.
+1. **Check access.** In a cloud session (`CLAUDE_CODE_REMOTE=true`), follow [Cloud sessions](#cloud-sessions) instead of the `gh project` commands here. Otherwise, run `gh auth status`. Board work needs the `project` scope. If it's missing, ask the user to run `gh auth refresh -s project`. It opens a browser, so you can't run it for them.
 2. **Snapshot the board first. Always.** The user edits it while you work: new drafts appear, issues get converted and titles change. Re-read it right before any bulk change, and never act on an old listing:
    ```bash
    gh project item-list 9 --owner 3thanHead --limit 1000 --format json \
@@ -240,6 +240,17 @@ gh issue edit N --repo 3thanHead/consultancy --title "..."
 gh api repos/3thanHead/consultancy/issues/PARENT/sub_issues
 gh api -X POST repos/3thanHead/consultancy/issues/PARENT/sub_issues -F sub_issue_id=$(gh api repos/3thanHead/consultancy/issues/CHILD --jq .id)
 ```
+
+## Cloud sessions
+
+Claude Code cloud sessions refuse GraphQL, the `users/.../projectsV2` REST endpoints and the `gh project`, `gh issue` and `gh pr` commands. Use these instead:
+
+- **Read the board:** `projects_list` from the `github-projects` MCP server (`.mcp.json`), with `method: list_project_items`, `owner: 3thanHead`, `project_number: 9`, `field_names: ["Status"]` and `perPage: 50`. Pass `pageInfo.nextCursor` as `after` until there are no more pages. Narrow it with `query`, for example `status:"In Progress","In Review",QA`. Don't assume the results are in board order; if priority matters, say you couldn't confirm it.
+- **Change a status:** `projects_write` with `method: update_project_item`, `owner: 3thanHead`, `project_number: 9`, `item_owner: 3thanHead`, `item_repo: consultancy`, `issue_number: N` and `updated_field: {"name": "Status", "value": "In Progress"}`. Read the item back afterwards.
+- **Issues, labels, sub-issues and PRs:** the REST API, `gh api repos/3thanHead/consultancy/...`.
+- **Not available:** reordering the board, converting drafts, and every script in `scripts/`. Tell the owner these need their PC or GitHub's website.
+
+The server's token is a network secret for `api.githubcopilot.com` on the cloud environment (a classic token with only the `project` scope), added to requests by the proxy. Never put it in `.mcp.json`. If the tools are missing or return 401, say so and ask the owner to check that secret; don't guess the board's state. On the owner's PC this server has no token, so use `gh project` there.
 
 ## Gotchas
 
