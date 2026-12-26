@@ -3,11 +3,14 @@ import { Link, Outlet } from "react-router";
 import { getStatus } from "@/api/client";
 import { BRAND_NAME, logo } from "@/brand/assets";
 import { apiStatusLabel, consultation, nav } from "@/content/site";
+import { usePageHead } from "@/hooks/usePageHead";
 
 type ApiState = "checking" | "online" | "offline";
 
 export function Layout() {
   const [api, setApi] = useState<ApiState>("checking");
+
+  usePageHead();
 
   useEffect(() => {
     getStatus()
@@ -44,7 +47,8 @@ export function Layout() {
         <Link to="/" className="brand">
           <img src={logo.horizontalWhite} alt={BRAND_NAME} width="160" height="27" />
         </Link>
-        <p className="footer-note">
+        {/* The ready-made HTML has the build's year, which can differ. */}
+        <p className="footer-note" suppressHydrationWarning>
           © {new Date().getFullYear()} {BRAND_NAME}
         </p>
         <p className="footer-note">

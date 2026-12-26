@@ -16,7 +16,7 @@ Web apps live in `apps/<name>/` next to the Go services (a `package.json` marks 
 For app `<app>` and page `<Name>`:
 
 1. Create `apps/<app>/src/pages/<Name>Page.tsx` exporting a named component `<Name>Page`.
-2. Register the route in `apps/<app>/src/router.tsx` under the `Layout` children (keep the `*` not-found route last).
+2. Register the route in `apps/<app>/src/router.tsx` under the `Layout` children (keep the `*` not-found route last). On the public site the file is `apps/site/src/routes.tsx`, and the page also needs an entry in `apps/site/src/content/pages.ts` (address, title, description): the build makes its ready-made HTML and its sitemap line from it, and `pages.test.ts` fails without one. Such a page is rendered at build time, so read `window` or `document` only in effects and event handlers.
 3. If it needs data, add a typed function to `apps/<app>/src/api/client.ts` using `apiFetch<T>("/<resource>")`. Paths are relative to `/api/v1`, and the Vite dev server proxies `/api` to the gateway on :8080. Each app calls the backend only through its own `client.ts`.
 4. Add a colocated test `apps/<app>/src/pages/<Name>Page.test.tsx` (Vitest + Testing Library; mock `fetch` with `vi.spyOn(globalThis, "fetch")`, see `apps/site/src/pages/HomePage.test.tsx`). Wrap in `MemoryRouter` from `react-router` if the page uses `Link` or router hooks.
    Write its Playwright tests as you build the page, with the `playwright-tests` skill: `apps/<app>/e2e/<name>.spec.ts`, one test per acceptance criterion a user can see, each tagged with its ticket (`{ tag: "@ticket-N" }`).
@@ -43,6 +43,7 @@ For app `<name>` (lowercase, as in the layout table in the README):
    - `apps/<name>/vite.config.ts`: give `server.port` the next free port, so `make dev` can run every app at once. Ports in use: `grep -h "port:" apps/*/vite.config.ts` (the site is 5173; use 5174 and up).
    - `apps/<name>/index.html`: set the `<title>`.
    - `apps/<name>/src/`: replace the site's pages with the app's own `HomePage` (and its test) and change the brand text in `components/Layout.tsx`. Keep `NotFoundPage`, `api/client.ts` (and its test), `test/setup.ts`, `main.tsx` and `index.css`.
+   - Unless search engines should read the app, remove what makes the site's ready-made HTML: `prerender.ts` (and its two plugins, import and `appType` in `vite.config.ts`, and its entry in `tsconfig.json`), `public/robots.txt`, and in `src/` `entry-server.*`, `seo.ts`, `content/pages.*` and `hooks/usePageHead.*` (and its call in `Layout.tsx`). Take `nginx.conf` from `apps/staff`, which sends every address to `index.html`.
    - `apps/<name>/e2e/`: replace the site's specs with one for the app's home page, tagged with the app's ticket (see the `playwright-tests` skill). The site's specs check the site's content and tickets, so never keep copies of them.
 3. **Add it to the workspace lockfile:** run `npm install` at the repo root (never inside the app), and commit the updated `package-lock.json`.
 4. **docker-compose:** add a block like `site`'s, with `args: { APP: <name> }` and the next free host port (the site is on 3000):

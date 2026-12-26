@@ -2,6 +2,22 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-26: Keep dev behind IAP, and the public site offline until the owner approves the launch
+
+**Decision:** in dev, the public site runs on Cloud Run with IAP turned on directly, like the staff apps, at its `run.app` address, and `dev.linkandsignal.com` redirects there from Firebase Hosting. In production, the public site isn't put online, or built with `SITE_INDEXABLE=true`, until the owner says the MVP is ready. This replaces the recommendation in `docs/research/edge-routing.md` to serve dev's public site from Firebase Hosting; production's is still planned there. (#553, #295)
+
+**Why:** the owner wants to use what's in dev without showing an unfinished site to visitors or search engines. Asking not to be listed isn't enough: anyone with the address could still open it, and some crawlers ignore the request. IAP is free but, directly on Cloud Run, works only at the `run.app` address; IAP on our own domain needs a load balancer, about $18.25 a month for each environment. That is charged for every hour it exists, so it can't scale to zero, while Cloud Run can. The redirect gives a short address to type for $0.
+
+**What it means:** the deploys (#47, #48) and IAP (#27) set this up; nothing is deployed yet. Before building it, recheck Google's pages on IAP for Cloud Run, including whether it now supports custom domains and whether the owner's Google account needs extra setup. Dev doesn't exercise Firebase Hosting's serving of the site, so test that before the launch. The launch is its own step with the owner's approval.
+
+## 2026-12-26: Make the public site's HTML at build time
+
+**Decision:** `apps/site`'s build renders each public page to its own HTML file, with its title, description and text, and React takes the page over in the browser. The same step writes `sitemap.xml`, `404.html` and the home page's schema.org data (`apps/site/prerender.ts`). Pages tell search engines not to list them unless the build has `SITE_INDEXABLE=true`. (#553)
+
+**Why:** a crawler that doesn't run JavaScript saw an empty page. The result is still static files, so it fits Firebase Hosting at $0; rendering on each request would need a server. React Router's framework mode can do the same, but would restructure the app and its tests for three pages, while one small Vite plugin uses what's already installed. Not listing is the default, so a dev copy can't compete with the real site by accident; `robots.txt` lets crawlers in everywhere, because a page they may not read can't tell them not to list it.
+
+**What it means:** a new page needs an entry in `apps/site/src/content/pages.ts`, and a test fails without it. `SITE_INDEXABLE=true` is a launch step the owner approves, not part of the first deploy (see the entry above). The images CI pushes today aren't listable, so the site can't be promoted from dev to prod as one image. On Firebase Hosting, turn on `cleanUrls`, which serves `/services` from `services.html`, and add no rewrite of every address to `index.html`, so unknown addresses stay a 404.
+
 ## 2026-12-26: Build the images docker-compose builds, reproducibly, in GitHub Actions
 
 **Decision:** every merge to `develop` builds the images of the `docker-compose.yml` services that have a `build:`, and pushes them to dev's Artifact Registry tagged with the commit SHA (`.github/workflows/images.yml`). Builds are reproducible, and the registry deletes versions older than a day, except each image's newest 3. (#46)

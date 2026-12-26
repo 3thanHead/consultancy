@@ -1,0 +1,7 @@
+# Everyone may read the public pages, AI crawlers included. A site that
+# shouldn't be listed says so in its pages (SITE_INDEXABLE), which crawlers
+# only see if they may read them.
+User-agent: *
+Allow: /
+
+Sitemap: https://linkandsignal.com/sitemap.xml
