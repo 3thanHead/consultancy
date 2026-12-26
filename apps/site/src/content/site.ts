@@ -21,6 +21,7 @@ export const nav = [
   { label: "What we automate", href: "/#automate" },
   { label: "Example", href: "/#example" },
   { label: "How it works", href: "/#how-it-works" },
+  { label: "Services", href: "/services" },
 ];
 
 // The footer's check that the site reaches the gateway (#51's smoke test).

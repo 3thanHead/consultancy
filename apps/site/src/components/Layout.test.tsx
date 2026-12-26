@@ -13,7 +13,7 @@ const renderLayout = () =>
     />,
   );
 
-test("the header links to each home section and the main action", () => {
+test("the header links to each home section, the services page and the main action", () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
   renderLayout();
   const menu = screen.getByRole("navigation", { name: "Main" });

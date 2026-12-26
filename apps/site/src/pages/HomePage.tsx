@@ -1,17 +1,14 @@
-import { useEffect } from "react";
 import { WorkflowMockup } from "@/components/home/WorkflowMockup";
 import { home } from "@/content/home";
+import { services as serviceList } from "@/content/services";
 import { CONTACT_EMAIL, consultation } from "@/content/site";
+import { useScrollToHash } from "@/hooks/useScrollToHash";
 
 export function HomePage() {
   const { hero, automate, example, howItWorks, services, contact } = home;
 
-  // Arriving at /#contact from another page: the browser looks for the anchor
-  // before React has rendered it, so scroll to it once the page is here.
-  useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1));
-    if (id) document.getElementById(id)?.scrollIntoView();
-  }, []);
+  // Arriving at /#contact from another page.
+  useScrollToHash();
 
   return (
     <div className="home">
@@ -80,13 +77,18 @@ export function HomePage() {
         <h2 id={`${services.id}-title`}>{services.title}</h2>
         <p className="section-lead">{services.lead}</p>
         <ul className="service-list">
-          {services.items.map((item) => (
-            <li key={item.title}>
-              <h3>{item.title}</h3>
-              <p>{item.body}</p>
+          {serviceList.map((s) => (
+            <li key={s.id}>
+              <h3>
+                <a href={`/services#${s.id}`}>{s.title}</a>
+              </h3>
+              <p>{s.summary}</p>
             </li>
           ))}
         </ul>
+        <p className="section-more">
+          <a href="/services">{services.more}</a>
+        </p>
       </section>
 
       <section
