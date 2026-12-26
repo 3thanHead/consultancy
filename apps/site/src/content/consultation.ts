@@ -26,6 +26,7 @@ export const consultationPage = {
   failed: "Your request couldn't be sent. Please try again, or email us at",
   tooMany:
     "Too many requests from your network. Please wait a few minutes and try again, or email us at",
+  noScript: "This form needs JavaScript. Without it, email us at",
   // The honeypot: hidden from people, so only bots fill it in.
   trapLabel: "Leave this field empty",
   done: {

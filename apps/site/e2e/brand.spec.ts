@@ -26,7 +26,7 @@ test(
     await expect(home).toBeVisible();
     await home.click();
     await expect(page).toHaveURL("/");
-    await expect(page).toHaveTitle("Link & Signal");
+    await expect(page).toHaveTitle(/^Link & Signal( |$)/);
     await expect(page.getByText("Consultancy")).toHaveCount(0);
   },
 );

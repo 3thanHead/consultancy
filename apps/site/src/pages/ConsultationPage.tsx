@@ -10,6 +10,7 @@ import {
   validateIntake,
 } from "@/content/consultation";
 import { CONTACT_EMAIL } from "@/content/site";
+import { useHydrated } from "@/hooks/useHydrated";
 
 type Errors = Partial<Record<IntakeField, string>>;
 type State = "editing" | "sending" | "sent";
@@ -26,6 +27,7 @@ const empty: IntakeValues = {
 };
 
 export function ConsultationPage() {
+  const hydrated = useHydrated();
   const [values, setValues] = useState(empty);
   const [trap, setTrap] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -134,6 +136,8 @@ export function ConsultationPage() {
             maxLength: f.max,
             autoComplete: f.autoComplete,
             required: Boolean(f.required),
+            // React would clear anything typed before it runs.
+            readOnly: !hydrated,
             "aria-invalid": error ? true : undefined,
             "aria-describedby": describedBy,
             onChange: (e: { target: { value: string } }) =>
@@ -180,7 +184,19 @@ export function ConsultationPage() {
           />
         </div>
 
-        <button className="button-primary" type="submit" disabled={state === "sending"}>
+        <noscript>
+          <p>
+            {copy.noScript} <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          </p>
+        </noscript>
+
+        {/* Off until React runs: before that, the browser would send the form
+            itself and put what was typed in the page's address. */}
+        <button
+          className="button-primary"
+          type="submit"
+          disabled={!hydrated || state === "sending"}
+        >
           {state === "sending" ? copy.sending : copy.submit}
         </button>
       </form>
