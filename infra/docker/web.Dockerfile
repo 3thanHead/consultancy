@@ -1,8 +1,9 @@
 # Builds one static web app from apps/<APP> and serves it with nginx, for
 # docker-compose and the Images workflow. Build from the repo root, since the npm workspace and its
 # lockfile live there: docker build -f infra/docker/web.Dockerfile --build-arg APP=site .
-# How each app is served in the cloud is still open (#48, #294); nginx.conf
-# proxies /api to docker-compose's gateway.
+# In the cloud it runs beside its gateway (environments/dev/site.tf). Each app's
+# nginx.conf proxies /api to GATEWAY_URL, which is docker-compose's gateway
+# unless it's set.
 
 # Picks out what the build needs from the repo: every workspace manifest
 # (package.json), so the root lockfile matches the workspaces it lists, and
@@ -28,5 +29,7 @@ RUN npm run build --workspace "apps/${APP}"
 
 FROM nginx:1.29-alpine
 ARG APP
-COPY apps/${APP}/nginx.conf /etc/nginx/conf.d/default.conf
+# The image fills in GATEWAY_URL when it starts, and leaves nginx's own $names.
+ENV GATEWAY_URL=http://gateway:8080 NGINX_ENVSUBST_FILTER=^GATEWAY_URL$
+COPY apps/${APP}/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/${APP}/dist /usr/share/nginx/html

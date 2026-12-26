@@ -12,3 +12,8 @@ output "deploy_service_account" {
   description = "The account CI deploys as (service_account in google-github-actions/auth)."
   value       = module.environment.deploy_service_account
 }
+
+output "site_url" {
+  description = "Where dev's public site is. It asks for a Google sign-in."
+  value       = google_cloud_run_v2_service.site.uri
+}

@@ -6,7 +6,10 @@ name: Images
 # broken Dockerfile fails before it merges. Built here, not with Cloud Build,
 # whose minutes can cost money.
 #
-# The push runs as dev's deploy account, which GCP lets only develop use
+# The merge's site and gateway images then go live on dev's site (Terraform
+# owns everything else about it: infra/terraform/environments/dev/site.tf).
+#
+# The push and the deploy run as dev's deploy account, which GCP lets only develop use
 # (infra/terraform/modules/environment/deploy.tf).
 
 on:
@@ -68,3 +71,33 @@ jobs:
         run: |
           docker login -u oauth2accesstoken --password-stdin "https://${REGISTRY%%/*}" <<<"$TOKEN"
           .github/scripts/images.sh push
+
+  deploy-dev:
+    name: Deploy dev
+    needs: images
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One at a time, newest last.
+    concurrency:
+      group: deploy-dev
+    env:
+      PROJECT: consultancy-dev-960073
+      REGION: us-central1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: deploy@consultancy-dev-960073.iam.gserviceaccount.com
+      - name: Deploy the site
+        run: |
+          # A slow build of an older merge must not replace a newer one.
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)
+          if [[ $tip != "$TAG" ]]; then
+            echo "::notice::develop has moved on to $tip, whose own run deploys it"
+            exit 0
+          fi
+          gcloud run services update site --project "$PROJECT" --region "$REGION" --quiet \
+            --container site --image "$REGISTRY/site:$TAG" \
+            --container gateway --image "$REGISTRY/gateway:$TAG"
