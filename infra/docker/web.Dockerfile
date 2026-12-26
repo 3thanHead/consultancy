@@ -1,7 +1,8 @@
 # Builds one static web app from apps/<APP> and serves it with nginx, for
-# docker-compose. Build from the repo root, since the npm workspace and its
+# docker-compose and the Images workflow. Build from the repo root, since the npm workspace and its
 # lockfile live there: docker build -f infra/docker/web.Dockerfile --build-arg APP=site .
-# In the cloud, apps are static files on Cloud Storage, not this image.
+# How each app is served in the cloud is still open (#48, #294); nginx.conf
+# proxies /api to docker-compose's gateway.
 
 # Picks out what the build needs from the repo: every workspace manifest
 # (package.json), so the root lockfile matches the workspaces it lists, and

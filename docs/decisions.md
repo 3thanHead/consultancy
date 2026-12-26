@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-26: Build the images docker-compose builds, reproducibly, in GitHub Actions
+
+**Decision:** every merge to `develop` builds the images of the `docker-compose.yml` services that have a `build:`, and pushes them to dev's Artifact Registry tagged with the commit SHA (`.github/workflows/images.yml`). Builds are reproducible, and the registry deletes versions older than a day, except each image's newest 3. (#46)
+
+**Why:** the registry's free 0.5 GB is shared by dev and prod. A full set is about 60 MB, but the old 7-day rule kept every version from a week of merges, which could pass the limit. With fixed file times and no provenance record, an app that didn't change gets the same digest, so it stores nothing new. Reading the list from docker-compose means the cloud gets the images `make up` runs, with no second list to keep in step. GitHub Actions costs nothing here, while Cloud Build is free only up to a monthly limit.
+
+**What it means:** a new service joins once it's in `docker-compose.yml`; `homelab-workers` stays out, because it runs on a home lab worker. A dev version more than a day old, and not among its image's newest 3, can't be rolled back to by its tag: revert in Git instead, which builds it again. Nothing runs the images yet (#47, #48), and prod gets none until deploys need them.
+
 ## 2026-12-22: Give each environment its own CI deploy account
 
 **Decision:** CI pushes images and deploys Cloud Run as a `deploy` service account in each environment's own project (`infra/terraform/modules/environment/deploy.tf`), with no keys. It signs in through the GitHub Actions Workload Identity Federation pool in the admin project, and only runs on the environment's branch can use it: `develop` for dev, `main` for prod. It can push to its environment's image repo and deploy that project's Cloud Run services, nothing else. Terraform keeps running as the `terraform-*` accounts in the admin project.
