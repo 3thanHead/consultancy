@@ -110,14 +110,14 @@ Work happens on feature branches off `develop`. Each branch maps to one environm
 | Step | Branch | What CI does | Tickets |
 |---|---|---|---|
 | Feature PR, open | `feature/*` → `develop` | Plans every root; review and cost check | In Review |
-| Feature PR, merged | `develop` | Applies `environments/dev` to the dev project | QA: verify in dev |
+| Feature PR, merged | `develop` | Applies `environments/dev` to the dev project; pushes the images | QA: verify in dev |
 | Release PR, merged | `develop` → `main` | Applies `projects`, then `environments/prod` | QA → Done if Release QA passed on the merged commit; otherwise stay in QA. Each gets a release comment |
 | QA passed outside a release | | | Moved to Done by hand |
 
 - A release PR is `develop` → `main`. Its description lists the infrastructure changes it will apply. Merging it is the approval for production.
 - Every PR into `main` gets the **Release QA** check ([release-qa.yml](.github/workflows/release-qa.yml)): the whole Playwright suite against the local stack built from the PR. On failure the PR goes back to draft, which GitHub won't merge, with a comment listing the failing tests by ticket; failing tickets in QA go back to In Progress and regressions get a `BUG:` ticket, as in the nightly run. Fix on `develop`, and a passing run comments that the release can be marked ready. The workflow never merges. It's a soft gate because GitHub Free has no branch protection ([decisions](docs/decisions.md)).
 - `main` never applies dev, and nothing is committed to `main` directly.
-- Today only infrastructure deploys. The services and web app join the same flow when CI builds images (#194) and deploys them to Cloud Run (#29).
+- A merge to `develop` also builds every service's and web app's container image and pushes it to dev's Artifact Registry, tagged with the commit SHA ([images.yml](.github/workflows/images.yml)). The images are the ones `docker-compose.yml` builds; PRs that touch them build them without pushing. Nothing runs them yet: deploying them to Cloud Run is next (#47, #48), and so is getting a release's images into prod.
 
 ### Rollback
 

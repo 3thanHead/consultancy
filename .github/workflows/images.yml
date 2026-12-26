@@ -1,0 +1,70 @@
+name: Images
+
+# Builds the container image of every service and web app
+# (.github/scripts/images.sh). A merge to develop pushes them to dev's Artifact
+# Registry, tagged with the commit SHA; a pull request only builds them, so a
+# broken Dockerfile fails before it merges. Built here, not with Cloud Build,
+# whose minutes can cost money.
+#
+# The push runs as dev's deploy account, which GCP lets only develop use
+# (infra/terraform/modules/environment/deploy.tf).
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "infra/docker/**"
+      - "docker-compose.yml"
+      - ".dockerignore"
+      - "go.work"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/images.yml"
+      - ".github/scripts/images.sh"
+  workflow_dispatch:
+
+# A newer push to a PR replaces its build. Each merge to develop gets its own
+# group, so every one of its commits has images.
+concurrency:
+  group: images-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  id-token: write # Workload Identity Federation
+
+env:
+  PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+  REGISTRY: us-central1-docker.pkg.dev/consultancy-dev-960073/consultancy
+  TAG: ${{ github.sha }}
+
+jobs:
+  images:
+    name: Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - run: .github/scripts/images.sh build
+      - name: Sign in to Google Cloud
+        id: auth
+        if: env.PUSH == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: deploy@consultancy-dev-960073.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Push
+        if: env.PUSH == 'true'
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          docker login -u oauth2accesstoken --password-stdin "https://${REGISTRY%%/*}" <<<"$TOKEN"
+          .github/scripts/images.sh push

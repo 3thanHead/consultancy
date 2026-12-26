@@ -12,6 +12,13 @@ resource "google_project_service" "iam" {
   disable_on_destroy = false
 }
 
+# GitHub Actions gets the deploy account's short-lived token from this API.
+resource "google_project_service" "iamcredentials" {
+  project            = var.project_id
+  service            = "iamcredentials.googleapis.com"
+  disable_on_destroy = false
+}
+
 resource "google_service_account" "deploy" {
   project      = var.project_id
   account_id   = "deploy"
