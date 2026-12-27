@@ -9,3 +9,14 @@ variable "region" {
   type        = string
   default     = "us-central1"
 }
+
+variable "dev_users" {
+  description = "People who may open dev's sites, as user:EMAIL, with accounts in our Google organization. Nobody until it's set."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for m in var.dev_users : can(regex("^user:[^@:\\s]+@[^@:\\s]+\\.[a-z]+$", m))])
+    error_message = "Set dev_users to a list such as [\"user:you@example.com\"]."
+  }
+}

@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-26: Run the gateway beside each dev web app, in the same Cloud Run service
+
+**Decision:** dev's site is one Cloud Run service with two containers: the site's nginx, which takes the traffic, and the gateway, which nginx reaches on `localhost`. IAP covers the whole service. (#48)
+
+**Why:** a gateway of its own would need its own way in. Made public, anyone could call dev's API around IAP; kept private, nginx can't call it, because it can't get the ID token Cloud Run asks for. Side by side, the gateway has no address at all, one sign-in covers the page and its API, and there is one cold start instead of two. We also looked at having the gateway serve the pages itself, which would tie every app's build to the gateway's.
+
+**What it means:** the staff apps get the same shape next (#47, #27), each with its own copy of the gateway, which reads who signed in from IAP. In memory limits such as the intake form's count per copy. Behind nginx the gateway sees nginx's proxy, not the visitor, as the last address, so that limit must be looked at when dev gets the intake service. Prod's public site is still planned on Firebase Hosting with a public gateway, so whether the gateway stays there is still open (#296).
+
 ## 2026-12-26: Keep dev behind IAP, and the public site offline until the owner approves the launch
 
 **Decision:** in dev, the public site runs on Cloud Run with IAP turned on directly, like the staff apps, at its `run.app` address, and `dev.linkandsignal.com` redirects there from Firebase Hosting. In production, the public site isn't put online, or built with `SITE_INDEXABLE=true`, until the owner says the MVP is ready. This replaces the recommendation in `docs/research/edge-routing.md` to serve dev's public site from Firebase Hosting; production's is still planned there. (#553, #295)

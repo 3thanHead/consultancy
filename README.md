@@ -117,7 +117,7 @@ Work happens on feature branches off `develop`. Each branch maps to one environm
 - A release PR is `develop` → `main`. Its description lists the infrastructure changes it will apply. Merging it is the approval for production.
 - Every PR into `main` gets the **Release QA** check ([release-qa.yml](.github/workflows/release-qa.yml)): the whole Playwright suite against the local stack built from the PR. On failure the PR goes back to draft, which GitHub won't merge, with a comment listing the failing tests by ticket; failing tickets in QA go back to In Progress and regressions get a `BUG:` ticket, as in the nightly run. Fix on `develop`, and a passing run comments that the release can be marked ready. The workflow never merges. It's a soft gate because GitHub Free has no branch protection ([decisions](docs/decisions.md)).
 - `main` never applies dev, and nothing is committed to `main` directly.
-- A merge to `develop` also builds every service's and web app's container image and pushes it to dev's Artifact Registry, tagged with the commit SHA ([images.yml](.github/workflows/images.yml)). The images are the ones `docker-compose.yml` builds; PRs that touch them build them without pushing. Nothing runs them yet: deploying them to Cloud Run is next (#47, #48), and so is getting a release's images into prod.
+- A merge to `develop` also builds every service's and web app's container image and pushes it to dev's Artifact Registry, tagged with the commit SHA ([images.yml](.github/workflows/images.yml)). The images are the ones `docker-compose.yml` builds; PRs that touch them build them without pushing. The same run then deploys the merge's `site` and `gateway` images to dev's site (see "Dev's site"). The other images don't run anywhere yet (#47), and a release's images don't reach prod yet.
 
 ### Rollback
 
@@ -189,6 +189,8 @@ Infrastructure is applied by CI. The [Terraform workflow](.github/workflows/terr
 
 - `infra/terraform/projects/` is the shared root. It holds the admin project (`consultancy-admin-960073`), one GCP project per environment (`consultancy-dev-960073` and `consultancy-prod-960073`), the domain's DNS zones (see "Domain and DNS"), a $1/month budget alert, Terraform's service accounts, GitHub's keyless sign-in, and the state bucket. The admin project holds what the consultancy runs once and shares between dev and prod: what Terraform runs on, and shared operations such as the domain and its DNS. What runs per environment (services, databases, secrets) stays in dev and prod.
 - `infra/terraform/environments/dev/` and `environments/prod/` are the per-environment roots. Both use `infra/terraform/modules/environment/`: an Artifact Registry Docker repo in a free-tier region, with a cleanup policy that keeps it small (the 0.5 GB free limit is shared by both), and the `database-url` secret in Secret Manager (see "Database connection strings").
+
+**Dev's site:** the public site runs on Cloud Run in the dev project, with the gateway beside it, behind a Google sign-in (IAP). Only the people in the `TF_VAR_DEV_USERS` secret can open it: a JSON list such as `["user:you@example.com"]`, of accounts in our Google organization. After changing the secret, run the Terraform workflow by hand on `develop`; removing someone needs **allow_destroy** ticked. The address is the `site_url` output at the end of dev's Terraform run. Prod has no site until the launch ([decisions](docs/decisions.md)).
 
 Resources are added when they are needed, not as placeholders. See [.claude/skills/infra/SKILL.md](.claude/skills/infra/SKILL.md) for the free-tier catalog and the cost-approval rule.
 
@@ -374,6 +376,7 @@ If you have no `terraform.tfvars` yet, copy `terraform.tfvars.example` and fill 
    gh secret set TF_VAR_ORG_ID            # paste ORG_ID
    gh secret set TF_VAR_BILLING_ACCOUNT   # paste BILLING_ACCOUNT
    gh secret set TF_VAR_ADMINS            # paste the admins list as JSON, such as ["user:you@gmail.com"]
+   gh secret set TF_VAR_DEV_USERS         # who may open dev's site, in the same form ("Dev's site")
    ```
    `gh secret set` with no `--body` prompts for the value, so it stays out of your shell history.
 8. Run the Terraform workflow (Actions → Terraform → Run workflow) on `main`, which applies the prod environment and shows the `projects` root has no changes, and on `develop`, which applies the dev environment. Leave **allow_destroy** off. From the terminal:

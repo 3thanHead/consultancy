@@ -99,6 +99,10 @@ jobs:
       fail-fast: false
       matrix:
         env: [dev, prod]
+    env:
+      # Only dev has it; Terraform ignores a TF_VAR_ no root declares. Without
+      # the secret, nobody can open dev.
+      TF_VAR_dev_users: ${{ secrets.TF_VAR_DEV_USERS || '[]' }}
     steps:
       # Scheduled runs start on main, but dev is applied from develop, so its
       # drift check compares GCP with develop's code.
