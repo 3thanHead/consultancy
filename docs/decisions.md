@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-28: Build client solutions in a software factory, with the owner leading feature work
+
+**Decision:** a new `epic: software factory` holds how we build client solutions fast: GCP ready for client projects (#605), one workflow that sets up a client's repo, board and projects (#610), automatic deploys from merge to release (#615), a template project for each product in `docs/services.md`, and Claude Code skills and subagents for client work (#628). The owner starts and leads every feature change in Claude Code. Agents work on their own only to fix `BUG:` tickets (#623), running as GitHub Actions jobs on a self-hosted runner on the home lab (#619); the owner still merges every fix. The client Terraform (#8) and client dev workflow (#38) parents moved into the epic from platform init and delivery, which keeps access, release, support and offboarding. (#634)
+
+**Why:** each client gets a solution made for them, and the owner wants to stay in charge of what gets built while agents do the heavy lifting. Fixing bugs is narrow and checked by the failing test, so it can run unattended. A home lab runner uses no Actions minutes, and there it can run Claude Code on the owner's plan. We looked at agents that build labelled feature tickets on their own, and at GitHub-hosted runners or cloud sessions.
+
+**What it means:** the MVP takes only the thinnest path: the architecture decisions (#600), GCP readiness, client setup and client deploys. The runner, automatic fixes and product templates come after. The CI Claude review stays comment-only: the fix agent doesn't act on review findings. The nightly and release runs stay Playwright-only; they open `BUG:` tickets, and the fix agent picks them up. How the runner keeps each client's jobs apart (#603), and which GitHub account or organization holds the repos (#602), are still open.
+
 ## 2026-12-26: Run the gateway beside each dev web app, in the same Cloud Run service
 
 **Decision:** dev's site is one Cloud Run service with two containers: the site's nginx, which takes the traffic, and the gateway, which nginx reaches on `localhost`. IAP covers the whole service. (#48)

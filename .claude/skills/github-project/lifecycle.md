@@ -21,7 +21,7 @@ The business flow from the owner's whiteboards (2026-12-05), drawn in [docs/init
 | Engagement, onboarding | #12 onboarding and kickoff, #100 assessment |
 | Tech consult and demo | #438 request pipeline (previews and acceptance, #444), #14 video calls |
 | Access management | #26 client deployment access, #2 multi-cloud access, #8 client GCP projects |
-| Tech implementation, rapid agentic workflow, Claude skills and subagents | #38 agentic delivery workflow (client boards, #140; shared CI and QA, #345), #438 request pipeline (changes are requests) |
+| Tech implementation, rapid agentic workflow, Claude skills and subagents | #38 agentic delivery workflow (client boards, #140; shared CI and QA, #345), #610 one-command client setup, #628 product templates with Claude Code skills and subagents, #615 automatic client deploys, #623 automatic BUG fixes, #438 request pipeline (changes are requests) |
 | Customer portal, progress monitor | #31 portal, #445 request status and history, #346 progress, #28 login |
 | Deployment (self-hosted or client-hosted) | #36 release and deploy, #444 client acceptance |
 | Client offboarding, IP transfer, handoff | #162 handoff, #32 documents and IP |
