@@ -105,7 +105,8 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 | `epic: sales` | Lead to contract: lead service and dashboard, research and outbound agents, outreach, marketing, pricing, discovery, proposals, renewals. |
 | `epic: client experience` | Corporate website, customer portal, login, progress monitor, demos, video. |
 | `epic: operations` | Back office: the client operations team's tooling, admin service, agreements and e-signature, onboarding, billing. |
-| `epic: delivery` | Solution delivery for client projects: client repos and GCP projects, access, the agentic delivery workflow, QA, UAT, deployment, offboarding and IP transfer, managed support. |
+| `epic: delivery` | Solution delivery for client projects: access, QA, UAT, release, offboarding and IP transfer, managed support. |
+| `epic: software factory` | How we build client solutions fast: GCP readiness for client projects, one-command client setup, the client template and product templates, Claude Code skills and subagents, automatic client deploys, the home lab agent runner and automatic BUG fixes. |
 | `epic: home lab` | The home network and its link to GCP: reverse SSH tunnel, workers, open-source models, IoT. (The agents run on Cloud Run, in the agents service.) |
 | `epic: system` | The system architecture: one ticket per node of the [system diagram](../../../docs/system-architecture.md), with the node's spec and the tickets that build it under "Built by". |
 
@@ -126,10 +127,10 @@ The order (2026-12-22), with parents in the order to pass them. A new parent goe
 3. **Lead to contract:** #19 booking (its intake form is in group 0), #330 social posts with their images and video, #9 email, #321 lead service, #15 leads agent, #20 pricing, #104 proposals and the written plan, #30 agreements, #230 Documenso, #13 payments, #4 workflows service, #11 lifecycle, #18 client operations team.
 4. **Onboarding and the portal:** #340 admin service, #28 login, #31 customer portal.
 5. **Client requests:** #438 client request pipeline.
-6. **Delivery:** #8 client projects in Terraform, #38 client repos, boards, skills and CI, #36 release.
+6. **Delivery:** #600 software factory architecture, #605 GCP for client projects, #8 client projects in Terraform, #610 one-command client setup, #38 client repos, boards, skills and CI, #615 automatic client deploys, #36 release.
 7. **Managed service and offboarding:** #39 managed support, #162 handoff and export.
 8. **Home lab link:** #301 tunnel, #310 models.
-9. **Everything else:** #289 monorepo layout, #266 placeholder service removal, #194 images in CI, #198 ADRs, #189 API contracts, #12 onboarding, #26 access, #2 multi-cloud access, #32 documents and IP, #14 video calls, #435 business model, #100 AI assessment, #325 outreach, #217 dependency updates, #210 audit logging, #17 feature flags, #223 LLM options, #305 home lab service, #313 agents service and review, #317 IoT, #541 session board, #543 parent-QA script.
+9. **Everything else:** #289 monorepo layout, #266 placeholder service removal, #194 images in CI, #198 ADRs, #189 API contracts, #12 onboarding, #26 access, #2 multi-cloud access, #32 documents and IP, #14 video calls, #435 business model, #100 AI assessment, #325 outreach, #217 dependency updates, #210 audit logging, #17 feature flags, #223 LLM options, #305 home lab service, #313 agents service and review, #317 IoT, #541 session board, #543 parent-QA script, #619 home lab agent runner, #623 automatic BUG fixes, #628 product templates.
 10. **System nodes:** #350, #354, #365, #369, #376, #382, #389, #402, #407, #410, #418, #425, #430.
 
 Take the next ticket from the top of Todo. When Todo has no MVP work left, move the next MVP tickets from the top of Backlog into Todo. Cloud tickets are no exception, because deploying comes first, but anything that can cost money still needs the owner's approval before it's added or applied (`infra` skill).
