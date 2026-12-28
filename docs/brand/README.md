@@ -24,3 +24,7 @@ The wordmark is outlined Century Gothic Bold artwork with fixed letter spacing, 
 ## On the public site
 
 The site (`apps/site`) serves unchanged copies of the files it uses from `public/brand/`, and a unit test (`src/brand/brand.test.ts`) fails if one differs from this folder or its symbol differs from the master. Its colour and font tokens are in `src/tokens.css`. The PNG favicons are rendered from the square icon with `npm run icons --workspace apps/site`.
+
+## On GitHub
+
+The [link-and-signal](https://github.com/link-and-signal) GitHub organization, which holds our repos and client repos (`docs/decisions.md`, 2026-12-28), uses [link-and-signal-github-avatar.png](link-and-signal-github-avatar.png) as its profile picture: the square icon rendered at 500 × 500 px, since GitHub doesn't take SVG avatars. If the square icon changes, render it again the way `apps/site/scripts/render-icons.mjs` renders the favicons, and upload it in the organization's Settings → Profile.
