@@ -1,6 +1,6 @@
 # Consultancy
 
-A consultancy platform: lead generation and outreach, contracting and billing, a customer portal, solution delivery for client projects, AI agents, and a home lab for open-source models and IoT.
+A consultancy platform: lead generation and outreach, contracting and billing, a customer portal, solution delivery for client projects, AI agents, and a home lab for open-source models and IoT. The home lab runs only our own operations that would cost too much to run often on hosted models, such as lead generation and social media content; client work never runs there.
 
 This file holds the standards to follow. Where work stands lives on the project board, not here.
 

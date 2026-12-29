@@ -107,7 +107,7 @@ Epics are labels, and every issue has **exactly one**. Sub-issues take their par
 | `epic: operations` | Back office: the client operations team's tooling, admin service, agreements and e-signature, onboarding, billing. |
 | `epic: delivery` | Solution delivery for client projects: access, QA, UAT, release, offboarding and IP transfer, managed support. |
 | `epic: software factory` | How we build client solutions fast: GCP readiness for client projects, one-command client setup with a workflow template per project type, the client repo skeleton and each project type's starter services, Claude Code skills and subagents, automatic client deploys, coding agents in GitHub Actions jobs and automatic BUG fixes. |
-| `epic: home lab` | The home network and its link to GCP: reverse SSH tunnel, workers, open-source models, IoT. (The agents run on Cloud Run, in the agents service.) |
+| `epic: home lab` | The home network and its link to GCP: reverse SSH tunnel, workers, open-source models, IoT. It runs only the consultancy's own operations that would cost too much to run often on hosted models (lead generation, social media content), never client work. (The agents run on Cloud Run, in the agents service.) |
 | `epic: system` | The system architecture: one ticket per node of the [system diagram](../../../docs/system-architecture.md), with the node's spec and the tickets that build it under "Built by". |
 
 - Keep epics very high level. Only add a new epic, or split one (for example "delivery" out of operations), when the user agrees.
