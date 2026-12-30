@@ -31,6 +31,7 @@ func Run(t *testing.T, newStore func(t *testing.T) storage.Store) {
 		{"List", list},
 		{"InvalidKeys", invalidKeys},
 		{"InvalidMetadata", invalidMetadata},
+		{"InvalidContentType", invalidContentType},
 		{"LargeObject", largeObject},
 		{"EmptyObject", emptyObject},
 		{"UnusualKeys", unusualKeys},
@@ -238,6 +239,21 @@ func invalidMetadata(t *testing.T, s storage.Store) {
 	}
 	if _, err := s.Stat(context.Background(), "m.txt"); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("Stat after bad metadata = %v, want nothing stored", err)
+	}
+}
+
+func invalidContentType(t *testing.T, s storage.Store) {
+	for _, ct := range []string{"image/png\r\nX-Injected: 1", "text/plain\n", "not a type", "image/", strings.Repeat("a", storage.MaxContentTypeLen) + "/b"} {
+		if _, err := s.Put(context.Background(), "ct.txt", strings.NewReader("x"), storage.PutOptions{ContentType: ct}); !errors.Is(err, storage.ErrInvalidContentType) {
+			t.Errorf("Put with content type %.40q = %v, want ErrInvalidContentType", ct, err)
+		}
+	}
+	if _, err := s.Stat(context.Background(), "ct.txt"); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("Stat after bad content types = %v, want nothing stored", err)
+	}
+	obj := put(t, s, "ct.txt", "x", storage.PutOptions{ContentType: "text/plain; charset=utf-8"})
+	if obj.ContentType != "text/plain; charset=utf-8" {
+		t.Errorf("content type = %q, want it kept with its parameter", obj.ContentType)
 	}
 }
 

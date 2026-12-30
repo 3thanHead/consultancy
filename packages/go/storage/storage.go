@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"strings"
 	"time"
 	"unicode"
@@ -65,6 +66,9 @@ var (
 	// ErrInvalidMetadata means a metadata key or value isn't allowed (see
 	// ValidMetadata).
 	ErrInvalidMetadata = errors.New("storage: invalid metadata")
+	// ErrInvalidContentType means the content type isn't a well-formed
+	// media type (see CheckPut).
+	ErrInvalidContentType = errors.New("storage: invalid content type")
 )
 
 // MaxKeyLength is the longest key, in bytes. GCS allows 1024.
@@ -151,5 +155,16 @@ func CheckPut(key string, opts PutOptions) (string, error) {
 	if opts.ContentType == "" {
 		return DefaultContentType, nil
 	}
+	// A content type goes into a request header on GCS, so it must be a
+	// well-formed media type: no line breaks or other control characters.
+	if strings.ContainsFunc(opts.ContentType, unicode.IsControl) || len(opts.ContentType) > MaxContentTypeLen {
+		return "", fmt.Errorf("%w: %q", ErrInvalidContentType, opts.ContentType)
+	}
+	if _, _, err := mime.ParseMediaType(opts.ContentType); err != nil {
+		return "", fmt.Errorf("%w: %q: %v", ErrInvalidContentType, opts.ContentType, err)
+	}
 	return opts.ContentType, nil
 }
+
+// MaxContentTypeLen is the longest content type.
+const MaxContentTypeLen = 256

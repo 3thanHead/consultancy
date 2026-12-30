@@ -110,11 +110,19 @@ func (l *Local) Put(ctx context.Context, key string, r io.Reader, opts PutOption
 			return Object{}, fmt.Errorf("storage: put %q: %w (is part of the key an object already?)", key, err)
 		}
 	}
-	if err := writeFileAtomic(metaFile, meta); err != nil {
+	// Write the metadata beside its final place, then move the data and the
+	// metadata in, in that order: if moving the data fails, the old object
+	// keeps its own metadata.
+	metaTmp, err := writeTemp(filepath.Dir(metaFile), meta)
+	if err != nil {
 		return Object{}, fmt.Errorf("storage: put %q: %w", key, err)
 	}
+	defer os.Remove(metaTmp) // a no-op once it's moved into place
 	if err := os.Rename(tmp.Name(), data); err != nil {
 		return Object{}, fmt.Errorf("storage: put %q: %w", key, err)
+	}
+	if err := os.Rename(metaTmp, metaFile); err != nil {
+		return Object{}, fmt.Errorf("storage: put %q: the data was stored but not its metadata: %w", key, err)
 	}
 	return l.stat(key)
 }
@@ -270,22 +278,22 @@ func notFound(key string, err error) error {
 	return fmt.Errorf("storage: %q: %w", key, err)
 }
 
-// writeFileAtomic writes data to a temporary file beside path and moves it
-// into place.
-func writeFileAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".write-*")
+// writeTemp writes data to a new temporary file in dir and returns its path.
+func writeTemp(dir string, data []byte) (string, error) {
+	tmp, err := os.CreateTemp(dir, ".write-*")
 	if err != nil {
-		return err
+		return "", err
 	}
-	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return err
+		os.Remove(tmp.Name())
+		return "", err
 	}
 	if err := tmp.Close(); err != nil {
-		return err
+		os.Remove(tmp.Name())
+		return "", err
 	}
-	return os.Rename(tmp.Name(), path)
+	return tmp.Name(), nil
 }
 
 // readerWithContext stops a copy when ctx ends.

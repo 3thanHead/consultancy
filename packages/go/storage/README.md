@@ -12,7 +12,7 @@ Both pass the same contract tests, [`storagetest`](storagetest/storagetest.go). 
 ## Keys and metadata
 
 - A key is a slash-separated path, 1 to 1024 bytes: `social/images/2026/12/abc.png`. No empty segments, no segment starting with `.`, no backslashes or control characters (`storage.ValidKey`). So a key can't climb out of the local folder.
-- `PutOptions` takes a content type (default `application/octet-stream`) and metadata: up to 32 entries, keys of lower case letters, digits, `-` and `_`, such as `{"ai_generated": "true"}`.
+- `PutOptions` takes a content type, a well-formed media type such as `image/png` (default `application/octet-stream`), and metadata: up to 32 entries, keys of lower case letters, digits, `-` and `_`, such as `{"ai_generated": "true"}`.
 - `Get`, `Stat` and `Delete` return `storage.ErrNotFound` for a missing object, and every method returns `storage.ErrInvalidKey` for a bad key. `List` returns objects sorted by key.
 - A folder can't hold both an object `a` and an object `a/b` (a bucket can); `Local` refuses the second. Keys that end in a file name never meet this.
 
