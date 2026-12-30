@@ -53,7 +53,7 @@ Everything that runs is a project in `apps/`, and everything shared is in `packa
 | Web app on Cloud Storage | `apps/<name>/`, or `apps/<service>-web/` when a service has that name | site (the public website), staff (one app for every staff dashboard), agents-web (chat with the agents), portal-web |
 | AI agent (ADK for Go) | `apps/agents/internal/agents/<name>/`, all in one agents app | hello, leads |
 | Code that runs on the home lab | `apps/homelab-<part>/` | homelab-tunnel, homelab-workers |
-| Go shared by two or more services | `packages/go/` | config, logging, server |
+| Go shared by two or more services | `packages/go/` | config, logging, server, storage |
 | TypeScript shared by two or more web apps | `packages/<name>/` | API client, UI components |
 
 Scaffold a service with the `add-go-service` skill and a page, staff dashboard or app with `add-web-page`. The Makefile, `make dev`, CI and the Cost check find every service and app on their own, so a new one needs no edits to shared files beyond `go.work`, `package-lock.json` and docker-compose.
