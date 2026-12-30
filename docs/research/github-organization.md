@@ -4,6 +4,8 @@ Checked on 2026-12-28, for #602 Decide the GitHub organization layout for our re
 
 **Outcome (2026-12-28):** the owner chose option B and created the [link-and-signal](https://github.com/link-and-signal) organization on the Free plan, with the square icon as its profile picture (`docs/brand/link-and-signal-github-avatar.png`). The decision is in `docs/decisions.md`.
 
+**Update (2026-12-28):** coding agents run in GitHub-hosted Actions jobs, not on a self-hosted runner on the home lab (`docs/decisions.md`, #603). The home lab runner and runner groups below no longer apply. Option B still holds for its other reasons.
+
 ## The question
 
 Today everything is in the owner's personal account: `3thanHead/consultancy` is a **public** repo, with no branch protection and no deployment environments, and the board is a user project (project 9). The software factory (`docs/decisions.md`, 2026-12-28) adds a private repo for each client project, a board for each, a self-hosted runner on the home lab for agent jobs, a one-command setup that creates repos from a template, and a transfer of the repos to the client at offboarding (#347). Where should all of this live?
