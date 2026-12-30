@@ -10,6 +10,14 @@ Why the platform is built the way it is. Each entry records one decision: what w
 
 **What it means:** `reorder.sh` keeps this order: group 0 of the `github-project` skill starts with #213 and #330, and #330's image and video sub-issues come first in its list. The software factory and the public site follow unchanged.
 
+## 2026-12-30: Talk to Cloud Storage with the standard library, not Google's SDK
+
+**Decision:** the shared storage package (`packages/go/storage`, #214) gives services one interface for files, `storage.Store` (put, get, stat, delete, list), with two backends: `storage.Local`, a folder, for `make dev` and tests, and `storage/gcs`, a Cloud Storage bucket, in the cloud. The GCS backend is a small client over GCS's JSON API, written with the standard library, with access tokens from Cloud Run's metadata server. It doesn't use Google's SDK, `cloud.google.com/go/storage`. Both backends pass the same contract tests (`storage/storagetest`), on an in-process fake and, in CI, on the `fake-gcs-server` emulator.
+
+**Why:** the SDK talks to GCS over the same JSON API by default, but its package also carries its gRPC client, so every service that imports it compiles in gRPC and protobuf, with about 60 more dependencies, though we'd never use them. The owner wants protobuf out of the code (2026-12-30). We need five calls, plus signed download URLs (#215), which are V4 signing through the IAM `signBlob` API, also plain HTTP. `packages/go` stays without dependencies, as before. What we give up is the SDK's resumable uploads for very large files (a Put is one request) and its retry policy; the client retries network errors, 408, 429 and 5xx three times itself.
+
+**What it means:** media from the agents (images and clips, #332, #555, #642) and later documents and exports go through `storage.Store`, in a local folder with `make dev`. The `gcs` package runs only on Google Cloud; locally, a service uses `storage.Local`. Very large uploads (hundreds of MB and more) would need a resumable upload added to the client.
+
 ## 2026-12-28: Keep the home lab for the consultancy's own operations
 
 **Decision:** the home lab's models and workers run only work the owner runs for the consultancy's own operations, and only when it would cost too much to run often on hosted models: lead generation and research, outreach drafts, and social media images and video. Client work never runs there. Client solutions, customer chatbots and automations use hosted models (`gpt-6-luna`, with the owner's approval of its per-call cost), and client CI and coding agents use GitHub-hosted runners. (#603)
