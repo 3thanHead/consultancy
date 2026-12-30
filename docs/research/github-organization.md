@@ -87,5 +87,5 @@ Old URLs redirect, so links in issues keep working.
 
 ## Open questions for the owner
 
-- **Keep this repo public?** As a public repo it can't use the home lab runner safely, because pull requests from forks could reach it. That matters if the fix agent (#623) should fix BUG tickets here too. Making it private keeps the runner safe, but CI then counts against the $12 or $18 of monthly Actions compute. That could cost money unless its jobs move to the home lab runner too. #603 should settle this.
+- **Keep this repo public?** Settled on 2026-12-30: it stays public, so its CI stays free and the org's included minutes go to client repos (`docs/research/coding-agent-jobs.md`, #603). The original question: As a public repo it can't use the home lab runner safely, because pull requests from forks could reach it. That matters if the fix agent (#623) should fix BUG tickets here too. Making it private keeps the runner safe, but CI then counts against the $12 or $18 of monthly Actions compute. That could cost money unless its jobs move to the home lab runner too. #603 should settle this.
 - **Client access:** do clients ever get GitHub access during delivery, or only the portal? In an organization on Team, people with access to private repos may take paid seats. Check GitHub's billing rules for outside collaborators before giving any client GitHub access.
