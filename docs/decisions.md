@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-30: Put social media content first in the MVP, with object storage before it
+
+**Decision:** social media content moves to the top of the MVP, above the software factory and the public site: first #213 object storage, where the images and clips are kept, then #330's image and video work: images with FLUX 3 Image Klein (#332), video with FramePack (#555), video ad scripts by ad type (#641), a clip for each scene (#642) and an export to DaVinci Resolve (#643). Staff write the image prompts; each use has its own ComfyUI workflow, kept as a file, and ComfyUI runs headless on the home lab. A skit builder (#644) and post drafting (#331) come later in the MVP order. (#647)
+
+**Why:** the owner wants social media content working first. The posts are how prospects find the site, and the images and video cost nothing on the home lab. Media needs somewhere to live that outlasts a run, so object storage comes first, with a local folder for `make dev`. Scripts and clips per scene let the owner make video ads from several clips, put together in DaVinci Resolve, the editor they use.
+
+**What it means:** `reorder.sh` keeps this order: group 0 of the `github-project` skill starts with #213 and #330, and #330's image and video sub-issues come first in its list. The software factory and the public site follow unchanged.
+
 ## 2026-12-28: Keep the home lab for the consultancy's own operations
 
 **Decision:** the home lab's models and workers run only work the owner runs for the consultancy's own operations, and only when it would cost too much to run often on hosted models: lead generation and research, outreach drafts, and social media images and video. Client work never runs there. Client solutions, customer chatbots and automations use hosted models (`gpt-6-luna`, with the owner's approval of its per-call cost), and client CI and coding agents use GitHub-hosted runners. (#603)
