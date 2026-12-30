@@ -26,6 +26,11 @@ import (
 	"github.com/3thanHead/consultancy/packages/go/storage"
 )
 
+// ErrBucketNotFound means the bucket doesn't exist, or the service account
+// can't see it. Put and List return it for a 404; Get, Stat and Delete can't
+// tell it apart from a missing object, and return storage.ErrNotFound.
+var ErrBucketNotFound = errors.New("gcs: bucket not found")
+
 // DefaultEndpoint is Google Cloud Storage's API.
 const DefaultEndpoint = "https://storage.googleapis.com"
 
@@ -187,6 +192,9 @@ func (s *Store) Put(ctx context.Context, key string, r io.Reader, opts storage.P
 		req.Header.Set("Content-Type", "multipart/related; boundary="+mw.Boundary())
 		return req, nil
 	}, &o)
+	if errors.Is(err, storage.ErrNotFound) {
+		return storage.Object{}, fmt.Errorf("%w: %q (put %q)", ErrBucketNotFound, s.bucket, key)
+	}
 	if err != nil {
 		return storage.Object{}, fmt.Errorf("gcs: put %q: %w", key, err)
 	}
@@ -281,6 +289,9 @@ func (s *Store) List(ctx context.Context, prefix string) ([]storage.Object, erro
 		err := s.do(ctx, func() (*http.Request, error) {
 			return http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 		}, &resp)
+		if errors.Is(err, storage.ErrNotFound) {
+			return nil, fmt.Errorf("%w: %q (list %q)", ErrBucketNotFound, s.bucket, prefix)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("gcs: list %q: %w", prefix, err)
 		}
@@ -357,6 +368,14 @@ func (s *Store) send(ctx context.Context, newReq func() (*http.Request, error)) 
 		apiErr := readError(resp)
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("%w (%v)", storage.ErrNotFound, apiErr)
+		}
+		if resp.StatusCode == http.StatusUnauthorized {
+			// The kept token may have been revoked: get a new one and try again.
+			if inv, ok := s.tokens.(interface{ Invalidate() }); ok {
+				inv.Invalidate()
+				lastErr = apiErr
+				continue
+			}
 		}
 		if !retryable(resp.StatusCode) {
 			return nil, apiErr

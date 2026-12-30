@@ -38,7 +38,9 @@ jobs:
       - uses: actions/checkout@v5
       # A step, not a service: a service can't take the emulator's flags.
       - name: Start the GCS emulator
-        run: docker run -d --rm -p 4443:4443 fsouza/fake-gcs-server:1.56.1 -scheme http -port 4443 -backend memory
+        run: |
+          docker run -d --rm -p 4443:4443 fsouza/fake-gcs-server:1.56.1 -scheme http -port 4443 -backend memory
+          curl -sSf --retry 15 --retry-delay 1 --retry-connrefused -o /dev/null "http://localhost:4443/storage/v1/b?project=test"
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.work

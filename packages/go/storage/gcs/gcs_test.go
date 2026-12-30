@@ -436,3 +436,41 @@ func TestListPagesThroughEverything(t *testing.T) {
 		t.Errorf("List = %v, want %v", got, want)
 	}
 }
+
+func TestMissingBucket(t *testing.T) {
+	f, s := newFake(t)
+	f.bucket = "another-bucket" // the store's bucket no longer exists
+	ctx := context.Background()
+	if _, err := s.Put(ctx, "a.txt", strings.NewReader("x"), storage.PutOptions{}); !errors.Is(err, gcs.ErrBucketNotFound) || errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("Put = %v, want ErrBucketNotFound, not ErrNotFound", err)
+	}
+	if _, err := s.List(ctx, ""); !errors.Is(err, gcs.ErrBucketNotFound) {
+		t.Errorf("List = %v, want ErrBucketNotFound", err)
+	}
+}
+
+func TestNewTokenAfterA401(t *testing.T) {
+	var issued atomic.Int64
+	meta := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n := issued.Add(1)
+		tok := "revoked"
+		if n > 1 {
+			tok = testToken
+		}
+		_, _ = w.Write([]byte(`{"access_token":"` + tok + `","expires_in":3599}`))
+	}))
+	defer meta.Close()
+	f := &fakeGCS{bucket: "b-1", objs: map[string]fakeObject{}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	s, err := gcs.New(gcs.Config{Bucket: "b-1", Endpoint: srv.URL, Tokens: &gcs.MetadataTokens{URL: meta.URL}, TempDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Put(context.Background(), "a.txt", strings.NewReader("x"), storage.PutOptions{}); err != nil {
+		t.Fatalf("Put after a revoked token: %v", err)
+	}
+	if issued.Load() != 2 {
+		t.Errorf("tokens issued = %d, want 2 (a new one after the 401)", issued.Load())
+	}
+}

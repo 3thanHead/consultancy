@@ -42,6 +42,14 @@ type MetadataTokens struct {
 	expires time.Time
 }
 
+// Invalidate forgets the kept token, so the next Token asks the metadata
+// server again. The Store calls it when GCS answers 401.
+func (m *MetadataTokens) Invalidate() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.token = ""
+}
+
 // Token implements TokenSource.
 func (m *MetadataTokens) Token(ctx context.Context) (string, error) {
 	m.mu.Lock()
