@@ -35,13 +35,13 @@ A job can reach client data four ways. Each is isolated:
 | Way in | How it's isolated |
 |---|---|
 | The machine | A GitHub-hosted runner is a fresh VM for every job, thrown away afterwards. Nothing from one client's job is on disk in the next. |
-| The repo token (`GITHUB_TOKEN`) | GitHub issues it for one job and one repo, and it expires when the job ends. It can't read another repo. |
+| GitHub tokens | The job's own `GITHUB_TOKEN` is for one job and one repo, and expires when the job ends. The token the agent pushes with is minted by the workflows service for that one repo and expires after an hour (section 3). Neither can read another repo. |
 | Cloud access | None. Agent jobs get no GCP credentials. Only the deploy workflow, after the owner merges, uses the client's own deploy identity (#609), which reaches only that client's projects. |
 | The Claude token | It can only call the model, not read GitHub, GCP or claude.ai chats. A leak would use up the owner's plan limits but expose no client data. |
 
 What never goes into an agent job:
 
-- the factory's GitHub App token, which can reach every repo (it stays in the workflows service, #612);
+- the factory's GitHub App key, which can mint tokens for every repo (it stays in the workflows service, #612);
 - any secret that belongs to another client, or to more than one;
 - runs started by people outside the organization. Forking private repos is already off in link-and-signal (`members_can_fork_private_repositories: false`, checked 2026-12-30). Agent workflows never use `pull_request_target`, and the organization keeps "Send secrets to workflows from pull requests" off ([fork policies](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)).
 
@@ -53,14 +53,24 @@ What never goes into an agent job:
 
 ## 3. What starts a run, and what it may change
 
-**Choice: the owner starts each fix run by adding the `agent: fix` label to a `BUG:` ticket.** The nightly and release runs still open `BUG:` tickets on their own, but a run starts only when the owner labels one. Every run uses the Pro plan's limits, so the owner decides when a fix is worth it. #622 still caps runs and adds a kill switch. This replaces "with no one starting it" in #623.
+**Choice: fix runs start on their own at night, up to 3 a night across all repos, and each fix PR goes through the Claude review and up to 2 rounds of fixes before it reaches the owner.** The owner first chose to start each run with a label, then changed it the same day: nights are when the plan's limits go unused, and the owner doesn't want to manage runs.
 
-The job's repo token gets only what a fix needs: `contents: write` to push its branch, `pull-requests: write` to open the PR, `issues: write` to comment on the ticket, and nothing else. claude-code-action checks that the person who triggers it has write access, and rejects bot actors unless they're listed in `allowed_bots` ([GitHub Actions](https://code.claude.com/docs/en/github-actions)).
+**The nightly loop** is a scheduled workflow template in the workflows service (#4), which already runs templates on a schedule and holds the factory's GitHub App key (#612):
+
+1. **Pick:** after the nightly sanity runs (07:00 UTC), it lists every open `BUG:` ticket, whether a sanity run opened it or someone filed it by hand with the `bug` label. It skips tickets that already have an open fix PR. It takes them in priority order, which is the order on each ticket's project board. Across boards it takes the top ticket from each board in turn, so one client's backlog can't use every night's runs. It stops at 3 a night. The cap is one setting, shared by every repo, because every repo uses the owner's one Pro plan.
+2. **Token:** for each ticket, it mints a GitHub App installation token limited to **that one repo**, with `contents`, `pull-requests` and `issues` write and nothing else. The token expires after an hour. It stores the token as the repo's `AGENT_GITHUB_TOKEN` secret, then starts the repo's fix workflow. A PR opened with the job's own `GITHUB_TOKEN` would start no workflows, so CI and the Claude review would never run on it; the App token starts them as for any other PR. The App key itself never leaves the workflows service, because it can mint tokens for every repo.
+3. **Fix:** the job reproduces the failure, fixes it, and opens a PR into `develop` (not a draft) that closes the ticket. The job gets no cloud credentials.
+4. **Review rounds:** when CI and the Claude review finish, the loop starts a fix round with a fresh token. The agent fixes the important findings, replies to every review thread, and pushes, which starts a new review. It does at most 2 rounds, like a Claude Code session following the `github-review` skill. Then the PR is the owner's to review and merge, with any findings still open listed on the PR. The CI review itself stays comment-only: only the fix agent acts on it, and only on its own PRs.
+5. **Limits:** a job can't check how much of the plan's limits is left before it starts; it finds out when Claude refuses a request. When that happens, the job stops cleanly, the ticket stays open, and the next night picks it up. Overnight the 5-hour window is unused, but the weekly limit is shared with the owner's daytime work, which is what the cap of 3 protects. A night's use is up to 3 fixes, 6 review-fix rounds and the Claude reviews they start. #622 adds the kill switch and logs each run.
+
+Until the workflows service runs in the cloud, there is no nightly loop; `BUG:` tickets wait for the owner.
+
+**Who can start the fix workflow:** only the workflows service, with `workflow_dispatch` and a token that expires in an hour. claude-code-action checks that whoever triggers it has write access, and rejects bot actors unless they're listed in `allowed_bots` ([GitHub Actions](https://code.claude.com/docs/en/github-actions)), so the App must be listed there.
 
 **The gap on Free:** private repos on GitHub Free have no branch protection, so nothing enforces that an agent pushes only to its own branch. Its token could push to `develop`. Until the Team plan arrives with the prod gate (#617), these soften it:
 
-- claude-code-action works on its own branch;
-- pushes made with a job's `GITHUB_TOKEN` don't start other workflows, so a stray push doesn't deploy by itself;
+- the agent works on its own branch, and its token lasts an hour;
+- deploys start only from the owner's merges and releases (#615);
 - the owner reviews and merges every fix PR.
 
 The owner chose to accept this gap until #617 rather than pay about $4 a month for Team earlier.
@@ -109,5 +119,6 @@ When the first client repo is set up (#612, #614, #619):
 
 1. Organization, Actions, General: keep "Send write tokens to workflows from pull requests" and "Send secrets to workflows from pull requests" off for private repos.
 2. Organization, Billing: no payment method, or a $0 Actions budget with "Stop usage when budget limit is reached".
-3. Each client repo: its own `CLAUDE_CODE_OAUTH_TOKEN` repo secret, with no `ANTHROPIC_API_KEY`, and the `agent: fix` label.
-4. Agent workflow: triggered by the `agent: fix` label on an issue, with `contents`, `pull-requests` and `issues` set to `write` and every other permission off.
+3. Each client repo: its own `CLAUDE_CODE_OAUTH_TOKEN` repo secret, and no `ANTHROPIC_API_KEY`.
+4. Agent workflow: started only by `workflow_dispatch` from the workflows service. It pushes and opens its PR with the one-hour `AGENT_GITHUB_TOKEN`, its own `GITHUB_TOKEN` has every permission off except `contents: read`, and the factory App is listed in `allowed_bots`.
+5. Workflows service: the factory App can write repo secrets and start workflows, so it can store each run's token and start the fix workflow; the nightly cap is one setting, 3 to start.
