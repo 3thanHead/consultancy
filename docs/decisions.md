@@ -2,6 +2,14 @@
 
 Why the platform is built the way it is. Each entry records one decision: what we chose, what else we looked at, and what it means for the code. Add new ones at the top, and don't rewrite old ones: if a decision changes, add a new entry that says which one it replaces.
 
+## 2026-12-30: Put social media content first in the MVP, with object storage before it
+
+**Decision:** social media content moves to the top of the MVP, above the software factory and the public site: first #213 object storage, where the images and clips are kept, then #330's image and video work: images with FLUX 3 Image Klein (#332), video with FramePack (#555), video ad scripts by ad type (#641), a clip for each scene (#642) and an export to DaVinci Resolve (#643). Staff write the image prompts; each use has its own ComfyUI workflow, kept as a file, and ComfyUI runs headless on the home lab. A skit builder (#644) and post drafting (#331) come later in the MVP order. (#647)
+
+**Why:** the owner wants social media content working first. The posts are how prospects find the site, and the images and video cost nothing on the home lab. Media needs somewhere to live that outlasts a run, so object storage comes first, with a local folder for `make dev`. Scripts and clips per scene let the owner make video ads from several clips, put together in DaVinci Resolve, the editor they use.
+
+**What it means:** `reorder.sh` keeps this order: group 0 of the `github-project` skill starts with #213 and #330, and #330's image and video sub-issues come first in its list. The software factory and the public site follow unchanged.
+
 ## 2026-12-30: Fix bugs overnight on the owner's Pro plan, one token per client repo, within GitHub Free
 
 **Decision:** coding agent jobs sign in with the owner's Claude Pro plan token, with a separate token from `claude setup-token` as each client repo's own secret. Each night, after the sanity runs, a scheduled template in the workflows service picks up to 3 open `BUG:` tickets across all repos, in board priority order. For each, it mints a GitHub token for that one repo that expires in an hour, and starts the repo's fix workflow. The agent opens a fix PR, the Claude review runs on it, and the agent fixes the important findings for up to 2 rounds; then the owner reviews and merges it like any other PR. When the plan's limits refuse a request, the job stops and the ticket waits for the next night. Agent jobs get no cloud credentials. This repo stays public, and the link-and-signal organization's Actions spending stops at $0. Private repos have no branch protection until the Team plan arrives with the prod gate (#617). This replaces the shared organization secret for the plan token in "Run coding agents in GitHub-hosted Actions jobs, not on a home lab runner", and, for the fix agent's own PRs, "the fix agent doesn't act on review findings" in "Build client solutions in a software factory". (#603)
