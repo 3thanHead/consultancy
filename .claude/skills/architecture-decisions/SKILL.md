@@ -34,6 +34,7 @@ The owner makes every architecture decision. Sessions do the research, lay out t
    - Drop options that clearly lose, but say in a line why.
    - If an option conflicts with a recorded decision or a project rule (local-first, free tier, client isolation), say so.
 4. **Ask one decision at a time** with AskUserQuestion. Two or three closely linked questions can share a call. Each question names the ticket and the piece, and stands on its own, because the owner may see only the question dialog.
+   - **Running unattended** (a CI job, the nightly fix agent, or a workflow with no owner to answer): don't pick an option. Stop, and leave the open decision with its options and your recommendation where the owner will see it, such as a comment on the ticket or the PR.
 5. **Read the answer carefully.**
    - **A question back** ("how many can we have?"): answer it with facts, then ask again.
    - **A vague answer** ("yes", "that makes sense"): state how you read it, such as "I'm taking that as the recommended option", and go on. The owner can correct you.

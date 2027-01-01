@@ -40,7 +40,7 @@ Several Claude Code sessions often work at once. Before changing code, every ses
 
 ## Architecture decisions
 
-The owner makes every architecture decision: which service, provider or tool, data models, where code lives, how parts connect and are secured, anything that can cost money, and any change to `docs/decisions.md`. Before building or writing one up, walk the owner through it with the `architecture-decisions` skill: the facts, then the best options with a recommendation, one decision at a time. Write up only what the owner chose. What `CLAUDE.md`, a skill or `docs/decisions.md` already settles needs no asking.
+The owner makes every architecture decision. Before building or writing one up, walk the owner through it with the `architecture-decisions` skill, which says what counts: the facts, then the best options with a recommendation, one decision at a time. Write up only what the owner chose.
 
 ## Pull requests
 
