@@ -30,12 +30,28 @@ export default defineConfig({
     : "list",
   use: { trace: "retain-on-failure", screenshot: "only-on-failure" },
   // Starts the stack unless one is already running (locally, reuse `make dev`).
-  webServer: {
-    command: "./scripts/dev.sh",
-    url: "http://localhost:8080/healthz",
-    reuseExistingServer: !ci,
-    timeout: 180_000,
-  },
+  // CI has no GPU, so a fake of ComfyUI's API stands in there, on ComfyUI's
+  // address (apps/agents/internal/comfyui/comfyuitest): the image agent's
+  // tests check the flow, not the model. Locally they run on the real
+  // ComfyUI, which must have its models (the comfyui skill).
+  webServer: [
+    {
+      command: "./scripts/dev.sh",
+      url: "http://localhost:8080/healthz",
+      reuseExistingServer: !ci,
+      timeout: 180_000,
+    },
+    ...(ci
+      ? [
+          {
+            command: "go run ./apps/agents/internal/comfyui/comfyuitest/fakecomfyui",
+            url: "http://127.0.0.1:8188/system_stats",
+            reuseExistingServer: false,
+            timeout: 120_000,
+          },
+        ]
+      : []),
+  ],
   globalSetup: "./playwright.setup.ts",
   projects: apps.map((app) => ({
     name: app.name,

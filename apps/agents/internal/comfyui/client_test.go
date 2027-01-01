@@ -121,7 +121,7 @@ func TestClientRun(t *testing.T) {
 func TestClientSaysWhyComfyUIRefused(t *testing.T) {
 	w := mustLoad(t)
 	_, err := newClient(t, &fakeServer{refuse: true}, time.Minute).Run(context.Background(), w, values(t, w))
-	if err == nil || !strings.Contains(err.Error(), "missing.safetensors") || !strings.Contains(err.Error(), "UNETLoader") {
+	if err == nil || !strings.Contains(err.Error(), "missing.safetensors") || !strings.Contains(err.Error(), "UNETLoader") || !strings.Contains(err.Error(), "a model file is missing") {
 		t.Errorf("err = %v, want the node and the missing model", err)
 	}
 }
@@ -169,7 +169,7 @@ func TestClientUnreachable(t *testing.T) {
 	}
 	w := mustLoad(t)
 	_, err = c.Run(context.Background(), w, values(t, w))
-	if err == nil || !strings.Contains(err.Error(), "isn't reachable") || !strings.Contains(err.Error(), "AGENTS_IMAGES=fake") {
+	if err == nil || !strings.Contains(err.Error(), "isn't reachable") || !strings.Contains(err.Error(), "systemctl --user start comfyui") {
 		t.Errorf("err = %v, want advice on starting ComfyUI", err)
 	}
 }
@@ -179,17 +179,5 @@ func TestNewClientRefusesBadURL(t *testing.T) {
 		if _, err := NewClient(ClientConfig{URL: u}); err == nil {
 			t.Errorf("NewClient(%q) worked", u)
 		}
-	}
-}
-
-func TestFake(t *testing.T) {
-	w := mustLoad(t)
-	v, err := w.Resolve(map[string]any{"prompt": "a red door", "seed": int64(7), "width": int64(256)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := Fake{}.Run(context.Background(), w, v)
-	if err != nil || len(files) != 1 || files[0].ContentType != "image/png" {
-		t.Fatalf("got %+v, %v", files, err)
 	}
 }

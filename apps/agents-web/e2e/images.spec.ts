@@ -1,14 +1,17 @@
 import { expect, test } from "@playwright/test";
 
-// These run against the local stack with the fake image maker
-// (AGENTS_IMAGES=fake, the default), which draws a placeholder picture with
-// no ComfyUI, and the local media folder (AGENTS_STORAGE=local).
+// These check the flow, not the model: locally they run on the real ComfyUI
+// (it must be running with its models: the comfyui skill), and in CI, which
+// has no GPU, on the fake of its API that playwright.config.ts starts.
+// Pictures go to the local media folder (AGENTS_STORAGE=local).
 const tag = "@ticket-332";
 
 test(
   "staff make a picture from a prompt with the image agent and see it, marked AI-generated",
   { tag },
   async ({ page }) => {
+    // Locally the first picture loads the model, which takes longer.
+    test.slow();
     await page.goto("/");
     await page.getByRole("link", { name: /^images/ }).click();
     await expect(page.getByRole("heading", { name: "images" })).toBeVisible();
@@ -30,7 +33,9 @@ test(
       const thread = page.getByRole("list", { name: "Conversation" });
       const pictures = thread.getByRole("list", { name: "Pictures" });
       const img = pictures.getByRole("img", { name: "AI-generated picture 1" });
-      await expect(img).toBeVisible();
+      // On the real ComfyUI a picture takes about 30 seconds, more with the
+      // model loading.
+      await expect(img).toBeVisible({ timeout: 90_000 });
       await expect(pictures).toContainText("AI-generated, waiting for review with its post");
       await expect(
         thread
@@ -47,6 +52,7 @@ test(
   "the image agent refuses a use that doesn't exist, and a stored picture is served by its key",
   { tag },
   async ({ request }) => {
+    test.slow();
     await test.step("an unknown use is refused before anything runs", async () => {
       const res = await request.post("/api/v1/agents/images/runs", {
         data: { prompt: "a red door", use: "skit-builder" },

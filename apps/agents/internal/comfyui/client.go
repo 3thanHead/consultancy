@@ -39,8 +39,8 @@ type File struct {
 }
 
 // Runner runs a workflow with a run's values (from Workflow.Resolve) and
-// returns the files its output node made. Client runs it on ComfyUI; Fake
-// makes a placeholder.
+// returns the files its output node made. Client runs it on ComfyUI;
+// comfyuitest.Fake stands in for it in unit tests.
 type Runner interface {
 	Run(ctx context.Context, w *Workflow, values map[string]any) ([]File, error)
 }
@@ -144,7 +144,12 @@ func (c *Client) queue(ctx context.Context, graph map[string]Node) (string, erro
 		return "", err
 	}
 	if status != http.StatusOK || reply.PromptID == "" {
-		return "", fmt.Errorf("ComfyUI refused the workflow (HTTP %d): %s", status, refusal(reply.Error, reply.NodeErrors))
+		reason := refusal(reply.Error, reply.NodeErrors)
+		if strings.Contains(strings.ToLower(reason), "not in list") {
+			// A loader was given a file ComfyUI doesn't have.
+			reason += " (a model file is missing from ~/ComfyUI/models: install it with the comfyui skill)"
+		}
+		return "", fmt.Errorf("ComfyUI refused the workflow (HTTP %d): %s", status, reason)
 	}
 	return reply.PromptID, nil
 }
@@ -355,5 +360,5 @@ func (c *Client) unreachable(err error) error {
 	if errors.As(err, &ue) && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 		return ue.Err
 	}
-	return fmt.Errorf("ComfyUI isn't reachable at %s: start it (systemctl --user start comfyui; the comfyui skill), or set AGENTS_IMAGES=fake: %w", c.base, err)
+	return fmt.Errorf("ComfyUI isn't reachable at %s: start it with systemctl --user start comfyui (the comfyui skill): %w", c.base, err)
 }

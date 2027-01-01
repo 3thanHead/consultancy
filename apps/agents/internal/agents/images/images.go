@@ -65,7 +65,7 @@ func Workflows() (map[string]*comfyui.Workflow, error) {
 
 // Config is what the agent is built from.
 type Config struct {
-	// ComfyUI runs the workflows: a comfyui.Client, or comfyui.Fake.
+	// ComfyUI runs the workflows: a comfyui.Client (comfyuitest.Fake in tests).
 	ComfyUI comfyui.Runner
 	// Store keeps the images.
 	Store storage.Store

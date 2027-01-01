@@ -11,6 +11,7 @@ import (
 
 	"github.com/3thanHead/consultancy/apps/agents/internal/agentkit"
 	"github.com/3thanHead/consultancy/apps/agents/internal/comfyui"
+	"github.com/3thanHead/consultancy/apps/agents/internal/comfyui/comfyuitest"
 	"github.com/3thanHead/consultancy/packages/go/storage"
 )
 
@@ -32,7 +33,7 @@ func (r *recorder) Run(ctx context.Context, w *comfyui.Workflow, values map[stri
 	if r.files != nil {
 		return r.files, nil
 	}
-	return comfyui.Fake{}.Run(ctx, w, values)
+	return comfyuitest.Fake{}.Run(ctx, w, values)
 }
 
 func newAgent(t *testing.T, comfy comfyui.Runner) (*Agent, *storage.Local) {
@@ -201,7 +202,7 @@ func TestNewRefusesAUseWithNoPrompt(t *testing.T) {
 	w := *ws[DefaultUse]
 	w.Inputs = map[string]comfyui.Input{"width": w.Inputs["width"]}
 	store, _ := storage.NewLocal(t.TempDir())
-	if _, err := New(Config{ComfyUI: comfyui.Fake{}, Store: store, Workflows: map[string]*comfyui.Workflow{"bad": &w}}); err == nil {
+	if _, err := New(Config{ComfyUI: comfyuitest.Fake{}, Store: store, Workflows: map[string]*comfyui.Workflow{"bad": &w}}); err == nil {
 		t.Error("New took a use with no prompt input")
 	}
 }
@@ -215,7 +216,7 @@ func TestAFailedRunKeepsNoPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pictures, err := comfyui.Fake{}.Run(context.Background(), w[DefaultUse], v)
+	pictures, err := comfyuitest.Fake{}.Run(context.Background(), w[DefaultUse], v)
 	if err != nil {
 		t.Fatal(err)
 	}

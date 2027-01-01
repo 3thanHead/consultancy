@@ -1,8 +1,9 @@
 // Package comfyui runs ComfyUI workflows: the image and video models on the
 // home lab (FLUX 3 Image Klein now, FramePack next). A workflow is a file,
 // one per use, holding the graph ComfyUI's API takes and which of its node
-// inputs a run fills in; Client queues one on a ComfyUI server, and Fake
-// stands in for it in tests and make dev. The comfyui skill says how to add
+// inputs a run fills in; Client queues one on a ComfyUI server, which must
+// have the workflow's models: a run fails if it doesn't. The fakes for
+// tests are in comfyuitest. The comfyui skill says how to add
 // a workflow.
 package comfyui
 

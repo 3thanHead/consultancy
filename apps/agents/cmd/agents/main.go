@@ -134,7 +134,10 @@ func run(cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("agents storage: %w", err)
 	}
-	comfy, err := newComfyUI()
+	comfy, err := comfyui.NewClient(comfyui.ClientConfig{
+		URL:     config.String("AGENTS_COMFYUI_URL", comfyui.DefaultURL),
+		Timeout: config.Duration("AGENTS_COMFYUI_TIMEOUT", comfyui.DefaultTimeout),
+	})
 	if err != nil {
 		return err
 	}
@@ -142,7 +145,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("images agent: %w", err)
 	}
-	log.Info("agents images", "images", config.String("AGENTS_IMAGES", "fake"), "storage", config.String("AGENTS_STORAGE", "local"))
+	log.Info("agents images", "comfyui", config.String("AGENTS_COMFYUI_URL", comfyui.DefaultURL), "storage", config.String("AGENTS_STORAGE", "local"))
 
 	agents, err := registry.New(log, helloAgent, leadsAgent, imagesAgent)
 	if err != nil {
@@ -186,22 +189,5 @@ func newFileStore() (storage.Store, error) {
 		return gcs.New(gcs.Config{Bucket: config.String("AGENTS_STORAGE_BUCKET", "")})
 	default:
 		return nil, fmt.Errorf(`AGENTS_STORAGE is %q: use "local" or "gcs"`, kind)
-	}
-}
-
-// newComfyUI returns what runs the image workflows, as AGENTS_IMAGES says:
-// "fake" (the default) makes placeholder pictures with no ComfyUI; "comfyui"
-// runs them on the ComfyUI server at AGENTS_COMFYUI_URL (the comfyui skill).
-func newComfyUI() (comfyui.Runner, error) {
-	switch kind := config.String("AGENTS_IMAGES", "fake"); kind {
-	case "fake":
-		return comfyui.Fake{}, nil
-	case "comfyui":
-		return comfyui.NewClient(comfyui.ClientConfig{
-			URL:     config.String("AGENTS_COMFYUI_URL", comfyui.DefaultURL),
-			Timeout: config.Duration("AGENTS_COMFYUI_TIMEOUT", comfyui.DefaultTimeout),
-		})
-	default:
-		return nil, fmt.Errorf(`AGENTS_IMAGES is %q: use "fake" or "comfyui"`, kind)
 	}
 }
