@@ -90,6 +90,9 @@ services:
       AGENTS_STORE: postgres
       DATABASE_URL: postgres://app:app@postgres:5432/consultancy?sslmode=disable
       AGENTS_DOCS_DIR: /docs
+      # Pictures from the fake image maker, kept until the container goes.
+      AGENTS_IMAGES: fake
+      AGENTS_STORAGE_DIR: /tmp/media
     # Docker Desktop names the host on its own; this does it on Linux too.
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["./docs:/docs:ro"]

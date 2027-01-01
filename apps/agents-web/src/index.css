@@ -270,6 +270,30 @@ fieldset {
   padding-left: 1.25rem;
 }
 
+.pictures {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pictures figure {
+  margin: 0;
+}
+
+.pictures img {
+  display: block;
+  max-width: min(100%, 32rem);
+  height: auto;
+  border-radius: 4px;
+}
+
+.pictures figcaption {
+  color: #666;
+  font-size: 0.875rem;
+}
+
 .stopped {
   color: #8a5a00;
 }

@@ -46,7 +46,7 @@ func countedServer(t *testing.T) (string, *spy) {
 		t.Fatal(err)
 	}
 	store := &spy{MemoryStore: usage.NewMemoryStore()}
-	srv := httptest.NewServer(NewRouter(r, store, log))
+	srv := httptest.NewServer(NewRouter(r, store, newFiles(t), log))
 	t.Cleanup(srv.Close)
 	return srv.URL, store
 }

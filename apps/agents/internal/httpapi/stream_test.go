@@ -27,7 +27,7 @@ func serve(t *testing.T, agents ...agentkit.Agent) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(NewRouter(r, usage.NewMemoryStore(), log))
+	srv := httptest.NewServer(NewRouter(r, usage.NewMemoryStore(), newFiles(t), log))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }

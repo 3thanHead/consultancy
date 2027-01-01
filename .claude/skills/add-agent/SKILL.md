@@ -19,7 +19,7 @@ Shared code sits at the root of `apps/agents/internal/`, one package per job. An
 | Kit | `agentkit` | The `Agent` contract, `InputSchema`, `DecodeInput` and `Invalid`, prompt loading, the ADK runner (`NewRunner`, `RunText`), and harness pieces: `ModelBudget` and `LogToolErrors`. |
 | Profiler | `usage` | Counts every model call's tokens (`Count` wraps the model in `cmd/agents/main.go`), adds them to the run's session and saves its total (`Store`: memory or the `agents` Postgres database), and prices them on hosted models (`HostedPrices`). Agents need nothing for it: every call through the shared model is counted. |
 | Repository | `lead` | Leads, through the lead service's API (`Store`, `Client`, `MemoryStore`). Agents never reach another service's database. |
-| Integrations | `llm`, `search`, `webpage`, `knowledge` | The model (fake, Ollama or a hosted OpenAI-compatible API, with request caps), web search, reading web pages safely, and the consultancy's docs (`docs/services.md` and others). |
+| Integrations | `llm`, `search`, `webpage`, `knowledge`, `comfyui` | The model (fake, Ollama or a hosted OpenAI-compatible API, with request caps), web search, reading web pages safely, the consultancy's docs (`docs/services.md` and others), and ComfyUI workflows for pictures and video (the `comfyui` skill). |
 
 Dependency rules:
 

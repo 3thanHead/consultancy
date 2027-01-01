@@ -317,3 +317,44 @@ test("a run's result lists what it found, briefly", async () => {
   // The answer already said the summary, so it isn't repeated.
   expect(within(thread()).getAllByText(/saved 1 lead\./, { selector: "p" })).toHaveLength(1);
 });
+
+test("a run that made pictures shows each, marked AI-generated", async () => {
+  serve({
+    "POST /agents/leads/runs": () =>
+      lines({
+        type: "output",
+        output: {
+          summary: "Made a 1024×768 picture with text-to-image (seed 11) in 27s.",
+          images: [
+            {
+              key: "images/2027/01/01/a b.png",
+              width: 1024,
+              height: 768,
+              ai_generated: true,
+              review: "pending",
+            },
+            { key: 5 },
+          ],
+        },
+      }),
+  });
+  open("/leads");
+  fireEvent.click(
+    within(await screen.findByRole("form", { name: "Input" })).getByRole("button", { name: "Run" }),
+  );
+
+  const pictures = await within(thread()).findByRole("list", { name: "Pictures" });
+  // A picture without a key is left out.
+  expect(within(pictures).getAllByRole("listitem")).toHaveLength(1);
+  const img = within(pictures).getByRole("img", { name: "AI-generated picture 1" });
+  expect(img).toHaveAttribute("src", "/api/v1/agents/files/images/2027/01/01/a%20b.png");
+  expect(img).toHaveAttribute("width", "1024");
+  expect(within(pictures).getByRole("link")).toHaveAttribute(
+    "href",
+    "/api/v1/agents/files/images/2027/01/01/a%20b.png",
+  );
+  expect(pictures).toHaveTextContent("AI-generated, waiting for review with its post");
+  expect(
+    within(thread()).getByText(/Made a 1024×768 picture/, { selector: "p" }),
+  ).toBeInTheDocument();
+});

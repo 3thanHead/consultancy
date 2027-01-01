@@ -6,6 +6,7 @@ Every AI agent on the platform, built with Google's [Agent Development Kit (ADK)
 |---|---|
 | [`hello`](internal/agents/hello/hello.go) | Greets whoever writes to it. The hello-world agent. |
 | [`leads`](internal/agents/leads/leads.go) | From a brief, searches the web for companies that would buy our services ([`docs/services.md`](../../docs/services.md)), reads their websites, and saves good fits to the lead service as unreviewed leads (#87). |
+| [`images`](internal/agents/images/images.go) | Makes a picture for a social post from a prompt staff write, with a ComfyUI workflow (FLUX 3 Image Klein on the home lab), and keeps it in storage, marked AI-generated, for review with its post (#332). |
 
 ## Run it
 
@@ -22,6 +23,7 @@ curl -s localhost:8083/v1/agents/hello/runs -d '{"message": "Hi, I am Ada"}'
 | `POST /v1/agents/{name}/runs?stream=true` | The same run, as plain text while it happens (see "Watch a run") |
 | `POST /v1/agents/{name}/runs?stream=events` | The same run, as JSON lines while it happens, for a program such as the agents chat app (see "Watch a run") |
 | `POST /v1/agents/{name}/runs?session=<id>` | Adds the run's tokens to a session (see "Token usage"); works with every `stream` value. 400 unless the id is 8 to 64 letters, digits or dashes |
+| `GET /v1/agents/files/{key}` | A file an agent kept, such as a picture from `images`, by its storage key. Pictures and clips show in the browser; anything else downloads. 404 for a missing file or a bad key |
 
 ### Watch a run
 
@@ -99,6 +101,24 @@ The model decides where to look and who fits; the tools enforce the rules in cod
 - Pages are read only where robots.txt allows `ConsultancyBot`, and never from addresses inside our network (loopback, private ranges, the cloud metadata server).
 
 The output lists the `leads` (each with `name`, `website`, `domain`, `service`, `quote`, `why_it_fits`, `evidence`, and an `outcome` of `added`, or `candidate` with `dry_run`), `passed_over` (each company it read and didn't save, or couldn't read, with the reason), the agent's short `summary` for staff, `usage`, and `stopped` if the run ended early: its budget, the daily model cap, a model error, or a model that stopped without finishing twice. Leads saved before then are kept. It needs the lead service (`LEAD_URL`) unless `dry_run` is set.
+
+## The image agent
+
+`images` makes pictures for social posts. Staff write the prompt and pick a use; no model writes it, so the agent is a workflow in Go with no model call. It runs the use's ComfyUI workflow, stores each picture with the shared storage package ([`packages/go/storage`](../../packages/go/storage/README.md)) under `images/YYYY/MM/DD/`, and returns its key. The agents chat app shows it from `GET /v1/agents/files/{key}`.
+
+| Input | |
+|---|---|
+| `prompt` | Required, up to 1000 characters on one line: what the picture shows, the style and the colours. Say "no text": FLUX still writes garbled words sometimes, so check |
+| `use` | Which workflow, default `text-to-image` |
+| `width`, `height` | 256 to 2048, a multiple of 16; the use's default (1024) if left out |
+| `seed` | 0 to 2^53-1; random if left out. The same seed, prompt and size make the same picture |
+
+The output has a `summary`, the `use`, the `seed` and the `images`, each with its `key`, `content_type`, `size`, `width`, `height`, `ai_generated: true` and `review: "pending"`. The stored file carries the same marks in its metadata (with the prompt), for the post review queue (#331) to approve it with its post.
+
+- **Uses are files.** Each use is a workflow in [`internal/agents/images/workflows/`](internal/agents/images/workflows/): `text-to-image.json` is the use `text-to-image`. A file holds ComfyUI's API graph and which node inputs a run sets (`prompt`, `width`, `height`, `seed`), with their limits. Adding a use is adding a file; the service checks every file when it starts and stops on a broken one. An unknown use is refused before ComfyUI is called. The `comfyui` skill (`.claude/skills/comfyui`) says how to export a workflow and add it.
+- **Where it runs.** `AGENTS_IMAGES=fake` (the default) draws a placeholder at the size asked, with no ComfyUI. `AGENTS_IMAGES=comfyui` runs on ComfyUI at `AGENTS_COMFYUI_URL`, headless in WSL on the home lab GPU (the `comfyui` skill), so each picture costs nothing. In the cloud, the agents will reach it through the relay and the tunnel (#301), like Ollama.
+- **Cost and time.** $0: no paid image API is used, and adding one needs the owner's approval. FLUX 3 Image Klein's licence allows commercial use only under US$5M revenue (`docs/decisions.md`, 2026-12-20). A 1024×1024 picture takes about 30 seconds warm and 50 seconds with the model loading, on an RTX 5070 Ti. A job has `AGENTS_COMFYUI_TIMEOUT` (5 minutes) including its wait in ComfyUI's queue; one still queued when it runs out is taken off the queue, and one already running finishes in ComfyUI but isn't kept.
+- **Storage.** `AGENTS_STORAGE=local` (the default) keeps pictures in `AGENTS_STORAGE_DIR` (`apps/agents/.data/media` with make dev, gitignored); `gcs` keeps them in the bucket `AGENTS_STORAGE_BUCKET`, once #216 makes it.
 
 ## The model
 
@@ -197,6 +217,7 @@ Shared code sits at the root of `internal/`, one package per job; each agent's p
 | [`search`](internal/search/) | integration | Web search: `LangSearch` (the whole web, with `IsDirectory` and the sorting of results in `sites.go`), `OSM` (OpenStreetMap), `Unavailable` when search is off, and the `Static` fake |
 | [`webpage`](internal/webpage/) | integration | Reading company web pages safely for the agents: robots.txt, no private addresses, `Redact`, online booking. Not a frontend: web apps are TypeScript in `apps/` |
 | [`knowledge`](internal/knowledge/) | integration | The consultancy's docs, with the services from `services.md` |
+| [`comfyui`](internal/comfyui/) | integration | ComfyUI workflows: the workflow file format (`LoadWorkflows`, `Resolve`, `Fill`), the HTTP `Client`, and the `Fake` |
 
 Imports point down the table; shared packages never import an agent, and agents never import each other.
 
