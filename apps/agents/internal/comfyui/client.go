@@ -192,7 +192,10 @@ type output struct {
 	Gifs []fileRef `json:"gifs"`
 }
 
-func (o output) files() []fileRef { return append(o.Images, o.Gifs...) }
+func (o output) files() []fileRef {
+	all := make([]fileRef, 0, len(o.Images)+len(o.Gifs))
+	return append(append(all, o.Images...), o.Gifs...)
+}
 
 type fileRef struct {
 	Filename  string `json:"filename"`

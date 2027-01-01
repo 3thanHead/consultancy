@@ -266,6 +266,7 @@ func (a *Agent) Run(ctx context.Context, input json.RawMessage) (any, error) {
 	for _, f := range files {
 		img, err := a.keep(ctx, r, f)
 		if err != nil {
+			a.forget(out.Images)
 			return nil, err
 		}
 		out.Images = append(out.Images, img)
@@ -306,6 +307,17 @@ func (a *Agent) keep(ctx context.Context, r run, f comfyui.File) (Image, error) 
 	}
 	img.Key, img.Size = obj.Key, obj.Size
 	return img, nil
+}
+
+// forget deletes pictures a failed run already kept, so none waits for
+// review without a run that made it. It uses its own short deadline, since
+// the run's may have passed.
+func (a *Agent) forget(images []Image) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, img := range images {
+		_ = a.store.Delete(ctx, img.Key)
+	}
 }
 
 var extensions = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}

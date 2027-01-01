@@ -205,3 +205,27 @@ func TestNewRefusesAUseWithNoPrompt(t *testing.T) {
 		t.Error("New took a use with no prompt input")
 	}
 }
+
+func TestAFailedRunKeepsNoPictures(t *testing.T) {
+	w, err := Workflows()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := w[DefaultUse].Resolve(map[string]any{"prompt": "a", "seed": int64(1), "width": int64(256), "height": int64(256)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pictures, err := comfyui.Fake{}.Run(context.Background(), w[DefaultUse], v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first file is kept, then the second can't be.
+	files := append(pictures, comfyui.File{Name: "clip.mp4", ContentType: "video/mp4", Data: []byte("x")})
+	a, store := newAgent(t, &recorder{files: files})
+	if _, err := runAgent(t, a, `{"prompt": "a red door"}`); err == nil {
+		t.Fatal("the run worked")
+	}
+	if objs, _ := store.List(context.Background(), ""); len(objs) != 0 {
+		t.Errorf("kept %v after a failed run", objs)
+	}
+}
