@@ -5,7 +5,7 @@ description: Build, change or review an AI agent in apps/agents (Google ADK for 
 
 # Add or change an agent
 
-Every AI agent is a package in the one agents service, `apps/agents` (:8083), built with Google's Agent Development Kit (ADK) for Go. Read [apps/agents/README.md](../../../apps/agents/README.md) for the run API and the leads agent, and follow `hello` (one model call) and `leads` (a model with tools) as the examples.
+Every AI agent is a package in the one agents service, `apps/agents` (:8083), built with Google's Agent Development Kit (ADK) for Go. Read [apps/agents/README.md](../../../apps/agents/README.md) for the run API and the leads agent, and follow `hello` (one model call) and `leads` (a model with tools) as the examples. A new model or provider, a tool that reaches outside the platform, or anything that costs per call is the owner's decision: ask with the `architecture-decisions` skill first.
 
 ## Layout: repository, service, model
 

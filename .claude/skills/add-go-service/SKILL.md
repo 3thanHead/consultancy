@@ -5,7 +5,7 @@ description: Scaffold a new Go backend service in this monorepo (module, cmd, ht
 
 # Add a Go service
 
-Go services live in `apps/<name>/` next to the web apps (a `go.mod` marks a service), and names are unique across `apps/`. Follow the existing services (`apps/workflows` and `apps/gateway`). For a service named `<name>` on port `<port>`:
+Go services live in `apps/<name>/` next to the web apps (a `go.mod` marks a service), and names are unique across `apps/`. Follow the existing services (`apps/workflows` and `apps/gateway`). Whether a new service is needed at all, and its data store, are the owner's decisions: ask with the `architecture-decisions` skill first. For a service named `<name>` on port `<port>`:
 
 1. **Module**: create `apps/<name>/go.mod`:
    ```

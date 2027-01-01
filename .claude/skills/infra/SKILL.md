@@ -5,7 +5,7 @@ description: Add or change Google Cloud infrastructure in infra/terraform. Free-
 
 # Infrastructure (GCP, free tier first)
 
-The project runs on **Google Cloud's free tier**. Treat cost as a hard constraint.
+The project runs on **Google Cloud's free tier**. Treat cost as a hard constraint. Any choice this skill and `docs/decisions.md` don't already settle, such as a new service, provider or paid resource, is the owner's: walk them through it with the `architecture-decisions` skill before building it.
 
 ## Non-negotiable rules
 
