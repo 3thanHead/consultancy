@@ -5,7 +5,7 @@ description: Add a page or route to a React web app in apps/, a dashboard sectio
 
 # Add a web page, dashboard or app
 
-Web apps live in `apps/<name>/` next to the Go services (a `package.json` marks a web app), one npm workspace each, with one lockfile at the repo root (see "Layout" in CLAUDE.md). Pick the case:
+Web apps live in `apps/<name>/` next to the Go services (a `package.json` marks a web app), one npm workspace each, with one lockfile at the repo root (see "Layout" in CLAUDE.md). A new app, a new library or a new way to reach the backend is the owner's decision: ask with the `architecture-decisions` skill first. Pick the case:
 
 - **A page in an existing app** (the public site is `apps/site`): section 1.
 - **A staff dashboard** (lead, integrations, home lab admin, system monitor, or a new one): a section of the one staff app, `apps/staff`, behind IAP. If `apps/staff` doesn't exist yet, create it with section 3 first, then section 2.

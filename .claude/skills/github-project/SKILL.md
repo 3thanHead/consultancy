@@ -174,7 +174,7 @@ Where a step is a person's work in the flows, a person does it by hand: qualifyi
   - **Free tier:** anything that could cost money says "$0 or approved" or "confirm cost with the owner".
   - **Security:** least privilege and access logging, where they apply.
   - The rules themselves are in `CLAUDE.md` and the `infra` skill.
-- The QA checklist depends on the kind of work (`app`, `infra`, `ci`, `docs` or `research`). Use `research` for investigation tickets: the deliverable is a written recommendation, and any spend to run it needs approval. It is defined in `scripts/apply_plan.sh`, and #10 and #345 implement the QA flow it relies on.
+- The QA checklist depends on the kind of work (`app`, `infra`, `ci`, `docs` or `research`). Use `research` for investigation tickets: the owner decides each choice, walked through it with the `architecture-decisions` skill, and the write-up records what they chose. Any spend to run it needs approval. It is defined in `scripts/apply_plan.sh`, and #10 and #345 implement the QA flow it relies on.
 
 ## Bulk ticket creation (the process)
 
