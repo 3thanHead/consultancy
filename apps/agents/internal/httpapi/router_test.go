@@ -37,7 +37,7 @@ func newServer(t *testing.T) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(NewRouter(r, usage.NewMemoryStore(), slog.New(slog.NewTextHandler(io.Discard, nil))))
+	srv := httptest.NewServer(NewRouter(r, usage.NewMemoryStore(), newFiles(t), slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)
 	return srv
 }

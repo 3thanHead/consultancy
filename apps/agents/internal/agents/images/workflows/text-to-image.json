@@ -1,0 +1,51 @@
+{
+  "description": "A picture from a written prompt, with FLUX 3 Image Klein (int8). About 30 seconds for 1024×1024 on the home lab.",
+  "inputs": {
+    "prompt": {
+      "type": "string",
+      "max_length": 1000,
+      "targets": [{ "node": "104", "input": "text" }]
+    },
+    "width": {
+      "type": "integer",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "targets": [
+        { "node": "106", "input": "width" },
+        { "node": "132", "input": "width" }
+      ]
+    },
+    "height": {
+      "type": "integer",
+      "default": 1024,
+      "min": 256,
+      "max": 2048,
+      "multiple_of": 16,
+      "targets": [
+        { "node": "106", "input": "height" },
+        { "node": "132", "input": "height" }
+      ]
+    },
+    "seed": {
+      "type": "integer",
+      "min": 0,
+      "max": 9007199254740991,
+      "targets": [{ "node": "107", "input": "seed" }]
+    }
+  },
+  "output": "9",
+  "graph": {
+    "101": { "class_type": "UNETLoader", "inputs": { "unet_name": "flux3-image-klein-int8-convrot.safetensors", "weight_dtype": "default" } },
+    "102": { "class_type": "CLIPLoader", "inputs": { "clip_name": "qwen3vl_4b_int8_convrot.safetensors", "type": "flux3", "device": "default" } },
+    "103": { "class_type": "VAELoader", "inputs": { "vae_name": "flux2-vae.safetensors" } },
+    "132": { "class_type": "ModelSamplingFlux", "inputs": { "model": ["101", 0], "max_shift": 2.77259, "base_shift": 2.77259, "width": 1024, "height": 1024 } },
+    "104": { "class_type": "CLIPTextEncode", "inputs": { "clip": ["102", 0], "text": "" } },
+    "105": { "class_type": "CLIPTextEncode", "inputs": { "clip": ["102", 0], "text": "" } },
+    "106": { "class_type": "EmptyFlux2LatentImage", "inputs": { "width": 1024, "height": 1024, "batch_size": 1 } },
+    "107": { "class_type": "KSampler", "inputs": { "model": ["132", 0], "seed": 0, "steps": 16, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "positive": ["104", 0], "negative": ["105", 0], "latent_image": ["106", 0], "denoise": 1.0 } },
+    "108": { "class_type": "VAEDecode", "inputs": { "samples": ["107", 0], "vae": ["103", 0] } },
+    "9": { "class_type": "PreviewImage", "inputs": { "images": ["108", 0] } }
+  }
+}

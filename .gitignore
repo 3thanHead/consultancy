@@ -7,6 +7,9 @@ coverage/
 *.test
 *.out
 
+# Files services keep locally, such as the agents' pictures (AGENTS_STORAGE_DIR)
+.data/
+
 # Node
 node_modules/
 

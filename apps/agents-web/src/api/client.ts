@@ -71,6 +71,11 @@ export interface AgentInfo {
 
 export const listAgents = () => apiFetch<{ agents: AgentInfo[] }>("/agents").then((r) => r.agents);
 
+// fileURL is where the agents service serves a file an agent kept, such as
+// a picture from the image agent, by its storage key.
+export const fileURL = (key: string) =>
+  `/api/v1/agents/files/${key.split("/").map(encodeURIComponent).join("/")}`;
+
 // Estimate is what a session's tokens would cost on a hosted model, in US
 // dollars, at its price per million tokens.
 export interface Estimate {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { RunEvent } from "@/api/client";
+import { fileURL, type RunEvent } from "@/api/client";
 import type { Turn } from "@/hooks/useRuns";
 import { RunUsage } from "@/components/Usage";
 
@@ -92,6 +92,13 @@ function Step({ event: e, chat, answered }: { event: RunEvent; chat: boolean; an
   }
 }
 
+interface Picture {
+  key?: unknown;
+  width?: unknown;
+  height?: unknown;
+  review?: unknown;
+}
+
 interface Found {
   name?: unknown;
   website?: unknown;
@@ -103,8 +110,16 @@ interface Found {
 // (unless the answer already said it), why it stopped early, and what it
 // found, each by name. The whole output is folded under Details.
 function Result({ output, answered }: { output: unknown; answered: boolean }) {
-  const o = (output ?? {}) as { summary?: unknown; stopped?: unknown; leads?: unknown };
+  const o = (output ?? {}) as {
+    summary?: unknown;
+    stopped?: unknown;
+    leads?: unknown;
+    images?: unknown;
+  };
   const found = Array.isArray(o.leads) ? (o.leads as Found[]) : undefined;
+  const pictures = Array.isArray(o.images)
+    ? (o.images as Picture[]).filter((p) => typeof p.key === "string")
+    : undefined;
   return (
     <div className="result">
       {!answered && typeof o.summary === "string" && o.summary && (
@@ -112,6 +127,27 @@ function Result({ output, answered }: { output: unknown; answered: boolean }) {
       )}
       {typeof o.stopped === "string" && o.stopped && (
         <p className="stopped">Stopped early: {o.stopped}</p>
+      )}
+      {pictures && pictures.length > 0 && (
+        <ul className="pictures" aria-label="Pictures">
+          {pictures.map((p, i) => (
+            <li key={String(p.key)}>
+              <figure>
+                <a href={fileURL(String(p.key))} target="_blank" rel="noreferrer noopener">
+                  <img
+                    src={fileURL(String(p.key))}
+                    alt={`AI-generated picture ${i + 1}`}
+                    width={typeof p.width === "number" ? p.width : undefined}
+                    height={typeof p.height === "number" ? p.height : undefined}
+                  />
+                </a>
+                <figcaption>
+                  AI-generated{p.review === "pending" && ", waiting for review with its post"}
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
       )}
       {found &&
         (found.length ? (

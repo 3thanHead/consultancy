@@ -90,6 +90,9 @@ services:
       AGENTS_STORE: postgres
       DATABASE_URL: postgres://app:app@postgres:5432/consultancy?sslmode=disable
       AGENTS_DOCS_DIR: /docs
+      # ComfyUI listens only on the host's 127.0.0.1, so image runs fail in
+      # make up; use make dev for them. Pictures last until the container goes.
+      AGENTS_STORAGE_DIR: /tmp/media
     # Docker Desktop names the host on its own; this does it on Linux too.
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["./docs:/docs:ro"]

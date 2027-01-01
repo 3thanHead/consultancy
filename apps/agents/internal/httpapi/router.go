@@ -21,6 +21,7 @@ import (
 	"github.com/3thanHead/consultancy/apps/agents/internal/registry"
 	"github.com/3thanHead/consultancy/apps/agents/internal/usage"
 	"github.com/3thanHead/consultancy/packages/go/server"
+	"github.com/3thanHead/consultancy/packages/go/storage"
 )
 
 const (
@@ -39,18 +40,21 @@ const (
 var sessionID = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
 
 // NewRouter returns the service's HTTP routes. Each run's token usage is
-// added to its session in sessions.
-func NewRouter(agents *registry.Registry, sessions usage.Store, log *slog.Logger) http.Handler {
-	h := &handlers{agents: agents, sessions: sessions, log: log}
+// added to its session in sessions; files are what the agents keep, such as
+// the image agent's pictures, served by key.
+func NewRouter(agents *registry.Registry, sessions usage.Store, files storage.Store, log *slog.Logger) http.Handler {
+	h := &handlers{agents: agents, sessions: sessions, files: files, log: log}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/agents", h.list)
 	mux.HandleFunc("POST /v1/agents/{name}/runs", h.run)
+	mux.HandleFunc("GET /v1/agents/files/{key...}", h.file)
 	return mux
 }
 
 type handlers struct {
 	agents   *registry.Registry
 	sessions usage.Store
+	files    storage.Store
 	log      *slog.Logger
 }
 

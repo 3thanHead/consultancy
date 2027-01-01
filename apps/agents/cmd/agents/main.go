@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/3thanHead/consultancy/apps/agents/internal/agents/hello"
+	"github.com/3thanHead/consultancy/apps/agents/internal/agents/images"
 	"github.com/3thanHead/consultancy/apps/agents/internal/agents/leads"
+	"github.com/3thanHead/consultancy/apps/agents/internal/comfyui"
 	"github.com/3thanHead/consultancy/apps/agents/internal/httpapi"
 	"github.com/3thanHead/consultancy/apps/agents/internal/knowledge"
 	"github.com/3thanHead/consultancy/apps/agents/internal/lead"
@@ -27,6 +29,8 @@ import (
 	"github.com/3thanHead/consultancy/packages/go/config"
 	"github.com/3thanHead/consultancy/packages/go/logging"
 	"github.com/3thanHead/consultancy/packages/go/server"
+	"github.com/3thanHead/consultancy/packages/go/storage"
+	"github.com/3thanHead/consultancy/packages/go/storage/gcs"
 )
 
 func main() {
@@ -126,7 +130,24 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return fmt.Errorf("leads agent: %w", err)
 	}
 
-	agents, err := registry.New(log, helloAgent, leadsAgent)
+	files, err := newFileStore()
+	if err != nil {
+		return fmt.Errorf("agents storage: %w", err)
+	}
+	comfy, err := comfyui.NewClient(comfyui.ClientConfig{
+		URL:     config.String("AGENTS_COMFYUI_URL", comfyui.DefaultURL),
+		Timeout: config.Duration("AGENTS_COMFYUI_TIMEOUT", comfyui.DefaultTimeout),
+	})
+	if err != nil {
+		return err
+	}
+	imagesAgent, err := images.New(images.Config{ComfyUI: comfy, Store: files})
+	if err != nil {
+		return fmt.Errorf("images agent: %w", err)
+	}
+	log.Info("agents images", "comfyui", config.String("AGENTS_COMFYUI_URL", comfyui.DefaultURL), "storage", config.String("AGENTS_STORAGE", "local"))
+
+	agents, err := registry.New(log, helloAgent, leadsAgent, imagesAgent)
 	if err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
@@ -135,7 +156,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return fmt.Errorf("agents store: %w", err)
 	}
 	defer closeSessions()
-	return server.Run(cfg, log, httpapi.NewRouter(agents, sessions, log), ready...)
+	return server.Run(cfg, log, httpapi.NewRouter(agents, sessions, files, log), ready...)
 }
 
 // newSessionStore returns where each session's token total is kept, as
@@ -154,4 +175,19 @@ func newSessionStore(ctx context.Context, cfg config.Config, kind string) (usage
 		return s, s.Close, []server.Check{s.Ping}, nil
 	}
 	return nil, nil, nil, fmt.Errorf(`AGENTS_STORE is %q: use "memory" or "postgres"`, kind)
+}
+
+// newFileStore returns where the agents keep the files they make, such as
+// the image agent's pictures, as AGENTS_STORAGE says: "local" (the default),
+// a folder, AGENTS_STORAGE_DIR; or "gcs", the Cloud Storage bucket
+// AGENTS_STORAGE_BUCKET, which works only on Google Cloud (#216 makes it).
+func newFileStore() (storage.Store, error) {
+	switch kind := config.String("AGENTS_STORAGE", "local"); kind {
+	case "local":
+		return storage.NewLocal(config.String("AGENTS_STORAGE_DIR", ".data/media"))
+	case "gcs":
+		return gcs.New(gcs.Config{Bucket: config.String("AGENTS_STORAGE_BUCKET", "")})
+	default:
+		return nil, fmt.Errorf(`AGENTS_STORAGE is %q: use "local" or "gcs"`, kind)
+	}
 }
